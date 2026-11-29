@@ -97,7 +97,8 @@ func DefaultConfig() *Config {
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config
-			TokenPath:   "./spotify_token.json",
+			// #nosec G101 -- a path to the cached OAuth token, not a credential.
+			TokenPath: "./spotify_token.json",
 		},
 		LLM: LLMConfig{
 			Provider: "", // Must be explicitly configured - no default

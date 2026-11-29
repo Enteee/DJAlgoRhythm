@@ -156,6 +156,9 @@ linters:
     goconst:
       min-len: 2
       min-occurrences: 2
+      # Test tables repeat short literals (URLs, provider names) by nature;
+      # extracting them hurts readability. Production code stays covered.
+      ignore-tests: true
     gocritic:
       enabled-tags:
         - diagnostic
@@ -197,6 +200,15 @@ linters:
       allow-unused: false
       require-explanation: false
       require-specific: false
+  exclusions:
+    rules:
+      # The language catalogs are parallel maps keyed identically by design, so
+      # every message key necessarily appears once per language file. Since all
+      # catalogs live in package i18n, goconst counts each key twice and asks us
+      # to hoist it -- which would couple the catalogs to each other.
+      - path: internal/i18n/messages_.*\.go
+        linters:
+          - goconst
 
 formatters:
   enable:

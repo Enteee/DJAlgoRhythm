@@ -642,7 +642,9 @@ func (d *Dispatcher) startQueueTrackApprovalTimeout(ctx context.Context, message
 	d.pendingApprovalMessages[messageID] = approvalCtx
 	d.queueManagementMutex.Unlock()
 
-	// Start timeout goroutine
+	// Start timeout goroutine. timeoutCtx derives from the caller's ctx, so this
+	// is already request-scoped; gosec cannot see through context.WithTimeout.
+	// #nosec G118 -- timeoutCtx is derived from the caller's ctx.
 	go d.handleQueueTrackApprovalTimeout(timeoutCtx, messageID)
 }
 

@@ -24,6 +24,14 @@ const (
 	SpotifyLinkDomain = "spotify.link"
 	// SpotifyAppLinkDomain is the app link domain.
 	SpotifyAppLinkDomain = "spotify.app.link"
+	// SpotifyBareDomain is the apex Spotify domain.
+	SpotifyBareDomain = "spotify.com"
+	// YouTubeDomain is the canonical YouTube domain.
+	YouTubeDomain = "youtube.com"
+	// TidalDomain is the canonical Tidal domain.
+	TidalDomain = "tidal.com"
+	// BeatportDomain is the canonical Beatport domain.
+	BeatportDomain = "beatport.com"
 	// URLResolveTimeout is the timeout for resolving URLs.
 	URLResolveTimeout = 10 * time.Second
 	// MaxRedirects is the maximum number of redirects to follow.
@@ -38,19 +46,19 @@ var (
 
 	spotifyDomains = map[string]bool{
 		SpotifyOpenDomain:    true,
-		"spotify.com":        true,
+		SpotifyBareDomain:    true,
 		SpotifyLinkDomain:    true,
 		SpotifyAppLinkDomain: true,
 	}
 
 	nonSpotifyMusicDomains = map[string]bool{
-		"youtube.com":       true,
+		YouTubeDomain:       true,
 		"youtu.be":          true,
 		"music.youtube.com": true, // YouTube Music.
 		"music.apple.com":   true,
 		"itunes.apple.com":  true, // Legacy Apple Music/iTunes.
-		"tidal.com":         true,
-		"beatport.com":      true,
+		TidalDomain:         true,
+		BeatportDomain:      true,
 		"music.amazon.com":  true, // Amazon Music (various TLDs handled by prefix check).
 		"soundcloud.com":    true,
 	}
@@ -178,7 +186,7 @@ func (p *Parser) isSpotifyURL(rawURL string) bool {
 
 	if spotifyDomains[hostname] {
 		// For regular Spotify domains, check if it contains /track/
-		if hostname == SpotifyOpenDomain || hostname == "spotify.com" {
+		if hostname == SpotifyOpenDomain || hostname == SpotifyBareDomain {
 			return strings.Contains(u.Path, "/track/")
 		}
 		// For shortened URLs, assume they're Spotify track links
@@ -200,7 +208,7 @@ func (p *Parser) isMusicURL(rawURL string) bool {
 
 	// Normalize various YouTube domains.
 	if hostname == "www.youtube.com" || hostname == "m.youtube.com" {
-		hostname = "youtube.com"
+		hostname = YouTubeDomain
 	}
 
 	// Normalize TikTok domains.
@@ -210,12 +218,12 @@ func (p *Parser) isMusicURL(rawURL string) bool {
 
 	// Normalize Tidal domain.
 	if hostname == "www.tidal.com" {
-		hostname = "tidal.com"
+		hostname = TidalDomain
 	}
 
 	// Normalize Beatport domain.
 	if hostname == "www.beatport.com" {
-		hostname = "beatport.com"
+		hostname = BeatportDomain
 	}
 
 	// Check exact match in the whitelist.

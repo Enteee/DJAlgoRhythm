@@ -245,19 +245,24 @@ func (o *OpenAIClient) GenerateTrackMood(ctx context.Context, tracks []core.Trac
 	// Shuffle tracks to eliminate order bias
 	shuffledTracks := make([]core.Track, len(tracks))
 	copy(shuffledTracks, tracks)
+	// Shuffling only de-biases the order tracks appear in the prompt; it carries
+	// no security weight, so math/rand is the right tool here.
+	// #nosec G404 -- de-biases prompt order only, no security weight.
 	rand.Shuffle(len(shuffledTracks), func(i, j int) {
 		shuffledTracks[i], shuffledTracks[j] = shuffledTracks[j], shuffledTracks[i]
 	})
 
 	// Build user prompt with track information
-	userPrompt := "Based on all these songs:\n"
+	var userPromptBuilder strings.Builder
+	userPromptBuilder.WriteString("Based on all these songs:\n")
 	for _, track := range shuffledTracks {
-		userPrompt += fmt.Sprintf("- %s by %s", track.Title, track.Artist)
+		fmt.Fprintf(&userPromptBuilder, "- %s by %s", track.Title, track.Artist)
 		if track.Album != "" {
-			userPrompt += fmt.Sprintf(" (from %s)", track.Album)
+			fmt.Fprintf(&userPromptBuilder, " (from %s)", track.Album)
 		}
-		userPrompt += "\n"
+		userPromptBuilder.WriteString("\n")
 	}
+	userPrompt := userPromptBuilder.String()
 
 	systemPrompt := o.buildTrackMoodPrompt()
 
@@ -314,18 +319,20 @@ func (o *OpenAIClient) RankTracks(ctx context.Context, searchQuery string, track
 		zap.Int("trackCount", len(tracks)))
 
 	// Create a prompt for ranking tracks based on search query relevance
-	prompt := fmt.Sprintf("You are a music expert. Given the search query %q, rank these tracks by "+
+	var promptBuilder strings.Builder
+	fmt.Fprintf(&promptBuilder, "You are a music expert. Given the search query %q, rank these tracks by "+
 		"how well they match the search intent.\n\nTracks to rank:\n", searchQuery)
 	for i, track := range tracks {
-		prompt += fmt.Sprintf("%d. %s by %s", i+1, track.Title, track.Artist)
+		fmt.Fprintf(&promptBuilder, "%d. %s by %s", i+1, track.Title, track.Artist)
 		if track.Album != "" {
-			prompt += fmt.Sprintf(" (from %s)", track.Album)
+			fmt.Fprintf(&promptBuilder, " (from %s)", track.Album)
 		}
-		prompt += "\n"
+		promptBuilder.WriteString("\n")
 	}
-	prompt += fmt.Sprintf("\nRespond with only the track numbers in order of best match first "+
+	fmt.Fprintf(&promptBuilder, "\nRespond with only the track numbers in order of best match first "+
 		"(e.g., \"3,1,5,2,4\"). Consider genre, mood, tempo, and lyrical themes that would "+
 		"match the search query %q.", searchQuery)
+	prompt := promptBuilder.String()
 
 	// Use OpenAI to rank the tracks
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{

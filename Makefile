@@ -148,10 +148,14 @@ check-help-sync: build ## Verify CLI help output matches README.md
 
 pre-commit: ## Run all pre-commit hooks (devenv git-hooks)
 	@echo "Running pre-commit hooks..."
-	@if command -v pre-commit > /dev/null; then \
+	@# git-hooks.nix now drives the hooks with prek (a Rust reimplementation of
+	@# pre-commit); keep the pre-commit fallback for older devenv shells.
+	@if command -v prek > /dev/null; then \
+		prek run --all-files; \
+	elif command -v pre-commit > /dev/null; then \
 		pre-commit run --all-files; \
 	else \
-		echo "pre-commit not found. Run 'devenv shell' to enter the development environment with pre-commit hooks."; \
+		echo "Neither prek nor pre-commit found. Run 'devenv shell' to enter the development environment with git hooks."; \
 		exit 1; \
 	fi
 

@@ -295,6 +295,9 @@ func buildLogger(level, format string) *zap.Logger {
 
 const noneProvider = "none"
 
+// ollamaProvider is the Ollama LLM provider; it is the one provider that needs no API key.
+const ollamaProvider = "ollama"
+
 func runDJAlgoRhythm(cmd *cobra.Command, _ []string) error {
 	// Handle generate-env-example flag
 	if viper.GetBool("generate-env-example") {
@@ -559,7 +562,7 @@ func validateLLMConfig() error {
 	}
 
 	// Validate supported providers
-	validProviders := []string{"openai", "anthropic", "ollama"}
+	validProviders := []string{"openai", "anthropic", ollamaProvider}
 	isValid := false
 	for _, provider := range validProviders {
 		if config.LLM.Provider == provider {
@@ -573,7 +576,7 @@ func validateLLMConfig() error {
 	}
 
 	// API key required for cloud providers
-	if config.LLM.APIKey == "" && config.LLM.Provider != "ollama" {
+	if config.LLM.APIKey == "" && config.LLM.Provider != ollamaProvider {
 		return fmt.Errorf("API key is required for %s provider", config.LLM.Provider)
 	}
 

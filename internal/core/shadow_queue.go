@@ -438,19 +438,19 @@ func (d *Dispatcher) generateQueueSyncWarningMessage(ctx context.Context) string
 	for i, item := range shadowQueue {
 		if i >= MaxTracksInWarningMessage { // Limit to first 5 tracks to avoid very long messages
 			remaining := len(shadowQueue) - i
-			trackList.WriteString(fmt.Sprintf("... and %d more tracks", remaining))
+			fmt.Fprintf(&trackList, "... and %d more tracks", remaining)
 			break
 		}
 
 		// Get track details
 		track, err := d.spotify.GetTrack(ctx, item.TrackID)
 		if err != nil {
-			trackList.WriteString(fmt.Sprintf("• Unknown Track (ID: %s)\n", item.TrackID))
+			fmt.Fprintf(&trackList, "• Unknown Track (ID: %s)\n", item.TrackID)
 			continue
 		}
 
 		// Format track with Spotify link
-		trackList.WriteString(fmt.Sprintf("• %s - %s 🔗 %s\n", track.Artist, track.Title, track.URL))
+		fmt.Fprintf(&trackList, "• %s - %s 🔗 %s\n", track.Artist, track.Title, track.URL)
 	}
 
 	return d.localizer.T("admin.queue_sync_warning", trackList.String())

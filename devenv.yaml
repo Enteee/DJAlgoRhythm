@@ -1,10 +1,23 @@
 # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
+#
+# nixpkgs is pinned here as a flake input and locked in devenv.lock. devenv.lock
+# is the ONLY pin in this repository: the dev shell, the pre-commit hooks and CI
+# all resolve through it, so they agree by construction. Bump with
+# `devenv update`; never add a second nixpkgs reference.
+#
+# git-hooks must be declared explicitly: devenv 1.x injected it implicitly, but
+# devenv 2.x only passes the inputs listed here, and devenv.nix uses
+# `git-hooks.hooks`. It tracks master and is pinned by devenv.lock like nixpkgs.
 inputs:
+  # renovate: datasource=git-refs depName=nixpkgs packageName=https://github.com/NixOS/nixpkgs currentValue=nixos-26.11
   nixpkgs:
-    url: github:cachix/devenv-nixpkgs/rolling
+    url: github:NixOS/nixpkgs/nixos-26.11
 
-  nixpkgs-unstable:
-    url: github:NixOS/nixpkgs/nixpkgs-unstable
+  git-hooks:
+    url: github:cachix/git-hooks.nix
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
 
-# If you're using non-OSS software, you can set allowUnfree to true.
+# Required by claude-code and vscode-with-extensions.
 allowUnfree: true

@@ -145,7 +145,7 @@ func TestHomeHandler(t *testing.T) {
 	logger := zap.NewNop()
 	handler := homeHandler(logger)
 
-	req := httptest.NewRequest(http.MethodGet, "/", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 	rec := httptest.NewRecorder()
 
 	handler(rec, req)

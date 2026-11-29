@@ -2,15 +2,10 @@
   pkgs,
   lib,
   config,
-  inputs,
   ...
 }:
 
 let
-  nixpkgsWithConfig = nixpkgs: pkgs.callPackage (import nixpkgs) { };
-
-  pkgs-unstable = nixpkgsWithConfig inputs.nixpkgs-unstable;
-
   # fix locale (Linux only - glibc is not available on macOS)
   use-locale = "C.UTF-8";
   custom-locales =
@@ -78,6 +73,25 @@ in
       { }
   );
 
+  # https://devenv.sh/overlays/
+  # hadolint does not build in nixpkgs 26.11 (nor in nixpkgs-unstable): GHC 9.12
+  # ships Cabal-syntax 3.14 and time 1.14, which satisfy none of the version
+  # bounds declared by spdx and language-docker, so the Dockerfile-lint hook
+  # fails to realize. Jailbreak those two and skip hadolint's own test suite
+  # (3 JUnit-formatter failures, unrelated to linting).
+  # Drop this once nixpkgs ships a buildable hadolint again.
+  overlays = [
+    (_: prev: {
+      haskellPackages = prev.haskellPackages.override {
+        overrides = _: hprev: {
+          spdx = prev.haskell.lib.compose.doJailbreak hprev.spdx;
+          language-docker = prev.haskell.lib.compose.doJailbreak hprev.language-docker;
+          hadolint = prev.haskell.lib.compose.dontCheck (prev.haskell.lib.compose.doJailbreak hprev.hadolint);
+        };
+      };
+    })
+  ];
+
   # https://devenv.sh/profiles/
   # Define profiles for different environments
   profiles = {
@@ -141,7 +155,7 @@ in
   git-hooks.hooks = {
     trim-trailing-whitespace.enable = true;
 
-    nixfmt-rfc-style.enable = true;
+    nixfmt.enable = true;
 
     shellcheck = {
       enable = true;
@@ -169,7 +183,7 @@ in
       enable = true;
       settings = {
         strict = true;
-        configData = ''{ extends: default, rules: { document-start: disable, line-length: {max: 165}, comments-indentation: disable } }'';
+        configData = "{ extends: default, rules: { document-start: disable, line-length: {max: 165}, comments-indentation: disable } }";
       };
     };
 

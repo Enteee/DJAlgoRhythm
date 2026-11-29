@@ -85,7 +85,7 @@ automatically adds it to your shared Spotify playlist.
 ### 📋 **Prerequisites**
 
 | Requirement | Status | Notes |
-|-------------|--------|-------|
+| ------------- | -------- | ------- |
 | 🐹 **Go 1.25+** | ✅ Required | For building from source |
 | 📱 **Telegram Bot** | ✅ Required | Create with [@BotFather](https://t.me/botfather) |
 | 💚 **Spotify Premium** | ✅ Required | Free accounts can't control playback |
@@ -286,7 +286,7 @@ On first startup, DJAlgoRhythm will guide you through Spotify OAuth:
 <div align="center">
 
 | Type | Example | What Happens |
-|------|---------|--------------|
+| ------ | --------- | -------------- |
 | **🔗 Spotify Link** | `https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC` | ⚡ **Instant add** (if not duplicate) |
 | **🎥 Cross-Platform Link** | `https://www.youtube.com/watch?v=dQw4w9WgXcQ` | 🔍 **Resolves → Shows match** → 👍 confirm |
 | **💬 Natural Language** | `"play some chill arctic monkeys"` | 🤖 **AI figures it out** → 👍 confirm |
@@ -531,7 +531,7 @@ go test ./internal/chat/telegram/
 ## API Endpoints
 
 | Endpoint | Description |
-|----------|-------------|
+| ---------- | ------------- |
 | `GET /` | Service information and status |
 | `GET /healthz` | Health check (liveness probe) |
 | `GET /readyz` | Readiness check |
