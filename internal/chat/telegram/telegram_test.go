@@ -4,14 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-telegram/bot/models"
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/chat"
 )
 
 func TestNewFrontend(t *testing.T) {
 	config := &Config{
-		BotToken:            "test-token",
-		GroupID:             -123456789,
-		FloodLimitPerMinute: 10,
+		BotToken: "test-token",
+		GroupID:  -123456789,
 	}
 
 	logger := zap.NewNop()
@@ -29,18 +31,53 @@ func TestNewFrontend(t *testing.T) {
 	if frontend.config.GroupID != config.GroupID {
 		t.Errorf("Expected group ID %d, got %d", config.GroupID, frontend.config.GroupID)
 	}
+}
 
-	if frontend.floodgate == nil {
-		t.Error("Floodgate was not initialized")
+func TestRoomID(t *testing.T) {
+	tests := []struct {
+		name     string
+		groupID  int64
+		expected string
+	}{
+		{name: "Configured group", groupID: -123456789, expected: "-123456789"},
+		{name: "Unconfigured group yields empty", groupID: 0, expected: ""},
 	}
 
-	// Test floodgate functionality
-	stats := frontend.floodgate.GetStats()
-	if stats.LimitPerMinute != config.FloodLimitPerMinute {
-		t.Errorf("Expected flood limit %d, got %d", config.FloodLimitPerMinute, stats.LimitPerMinute)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frontend := NewFrontend(&Config{GroupID: tt.groupID}, zap.NewNop())
+			if got := frontend.RoomID(); got != tt.expected {
+				t.Errorf("Expected room ID %q, got %q", tt.expected, got)
+			}
+		})
 	}
-	if stats.WindowSeconds != 60 {
-		t.Errorf("Expected flood window 60 seconds, got %d", stats.WindowSeconds)
+}
+
+func TestTelegramMemberRole(t *testing.T) {
+	tests := []struct {
+		name       string
+		memberType models.ChatMemberType
+		expected   chat.Role
+		wantAdmin  bool
+	}{
+		{"Owner", models.ChatMemberTypeOwner, chat.RoleOwner, true},
+		{"Administrator", models.ChatMemberTypeAdministrator, chat.RoleAdmin, true},
+		{"Member", models.ChatMemberTypeMember, chat.RoleMember, false},
+		{"Restricted", models.ChatMemberTypeRestricted, chat.RoleMember, false},
+		{"Left", models.ChatMemberTypeLeft, chat.RoleMember, false},
+		{"Banned", models.ChatMemberTypeBanned, chat.RoleMember, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			role := telegramMemberRole(tt.memberType)
+			if role != tt.expected {
+				t.Errorf("Expected role %q, got %q", tt.expected, role)
+			}
+			if role.IsAdmin() != tt.wantAdmin {
+				t.Errorf("Expected IsAdmin %v for role %q", tt.wantAdmin, role)
+			}
+		})
 	}
 }
 

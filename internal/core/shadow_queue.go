@@ -396,7 +396,7 @@ func (d *Dispatcher) checkQueueSyncStatus(ctx context.Context) {
 
 // sendQueueSyncWarning sends a warning to admins about queue sync issues.
 func (d *Dispatcher) sendQueueSyncWarning(ctx context.Context) {
-	groupID := d.getGroupID()
+	groupID := d.roomID()
 	if groupID == "" {
 		return
 	}

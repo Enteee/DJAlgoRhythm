@@ -233,7 +233,7 @@ func (d *Dispatcher) sendDeviceWarningIfNeeded(ctx context.Context) {
 		return
 	}
 
-	groupID := d.getGroupID()
+	groupID := d.roomID()
 	if groupID == "" {
 		return
 	}

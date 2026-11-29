@@ -17,7 +17,6 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
-	"djalgorhythm/internal/flood"
 	"djalgorhythm/internal/i18n"
 	"djalgorhythm/pkg/text"
 )
@@ -28,7 +27,6 @@ const (
 	chatTypeSuperGroup    = "supergroup"
 	groupDiscoveryTimeout = 15 // seconds for group discovery
 	thumbsUpEmoji         = "👍"
-	floodEmoji            = "🌊"
 	// Sleep durations for group discovery.
 	botStopDelay       = 200 * time.Millisecond
 	discoveryFinalWait = 50 * time.Millisecond
@@ -37,13 +35,12 @@ const (
 
 // Config holds Telegram-specific configuration.
 type Config struct {
-	BotToken            string
-	GroupID             int64  // Chat ID of the group to monitor
-	AdminApproval       bool   // Whether admin approval is required for songs
-	AdminNeedsApproval  bool   // Whether admins also need approval (for testing)
-	CommunityApproval   int    // Number of 👍 reactions needed to bypass admin approval (0 disables)
-	Language            string // Bot language for user-facing messages
-	FloodLimitPerMinute int    // Maximum messages per user per minute
+	BotToken           string
+	GroupID            int64  // Chat ID of the group to monitor
+	AdminApproval      bool   // Whether admin approval is required for songs
+	AdminNeedsApproval bool   // Whether admins also need approval (for testing)
+	CommunityApproval  int    // Number of 👍 reactions needed to bypass admin approval (0 disables)
+	Language           string // Bot language for user-facing messages
 }
 
 // Frontend implements the chat.Frontend interface for Telegram.
@@ -53,7 +50,6 @@ type Frontend struct {
 	bot            *bot.Bot
 	parser         *text.Parser
 	localizer      *i18n.Localizer
-	floodgate      *flood.Floodgate
 	coreGroupIDPtr *int64 // Pointer to core config's GroupID for migration sync
 
 	// Message handling
@@ -102,7 +98,7 @@ type communityApprovalContext struct {
 	requiredReactions int
 	currentReactions  int
 	reactedUsers      map[int64]bool // track users who reacted to prevent double counting
-	requesterUserID   int64          // original song requester user ID (to prevent self-approval)
+	requesterUserID   string         // original song requester (to prevent self-approval)
 	approved          chan bool
 	cancelCtx         context.Context //nolint:containedctx // Required for timeout cancellation management
 	cancelFunc        context.CancelFunc
@@ -121,7 +117,6 @@ func NewFrontend(config *Config, logger *zap.Logger) *Frontend {
 		logger:                    logger,
 		parser:                    text.NewParser(),
 		localizer:                 i18n.NewLocalizer(language),
-		floodgate:                 flood.New(config.FloodLimitPerMinute),
 		pendingApprovals:          make(map[string]*approvalContext),
 		pendingAdminApprovals:     make(map[string]*adminApprovalContext),
 		pendingCommunityApprovals: make(map[string]*communityApprovalContext),
@@ -446,7 +441,7 @@ func (f *Frontend) handleUpdate(ctx context.Context, _ *bot.Bot, update *models.
 }
 
 // handleMessage processes incoming messages.
-func (f *Frontend) handleMessage(ctx context.Context, msg *models.Message) {
+func (f *Frontend) handleMessage(_ context.Context, msg *models.Message) {
 	// Only process messages from the configured group
 	if msg.Chat.ID != f.config.GroupID {
 		return
@@ -465,22 +460,6 @@ func (f *Frontend) handleMessage(ctx context.Context, msg *models.Message) {
 		return
 	}
 
-	// Check flood prevention - block messages that exceed rate limit
-	chatID := strconv.FormatInt(msg.Chat.ID, 10)
-	userID := strconv.FormatInt(msg.From.ID, 10)
-	if !f.floodgate.CheckMessage(chatID, userID) {
-		f.logger.Debug("Message blocked due to flood prevention",
-			zap.String("chatID", chatID),
-			zap.String("userID", userID),
-			zap.String("userName", f.getUserDisplayName(msg.From)))
-
-		// React with flood emoji to indicate the message was blocked
-		if err := f.React(ctx, chatID, strconv.Itoa(msg.ID), chat.ReactionYawning); err != nil {
-			f.logger.Debug("Failed to add flood reaction to message", zap.Error(err))
-		}
-		return
-	}
-
 	// Extract URLs from the message
 	urls := f.extractURLs(msg)
 
@@ -493,7 +472,6 @@ func (f *Frontend) handleMessage(ctx context.Context, msg *models.Message) {
 		Text:       msg.Text,
 		URLs:       urls,
 		IsGroup:    msg.Chat.Type == chatTypeGroup || msg.Chat.Type == chatTypeSuperGroup,
-		Raw:        msg,
 	}
 
 	// Call the message handler
@@ -619,10 +597,10 @@ func (f *Frontend) processIndividualReactionForCommunityApproval(
 	}
 
 	// Prevent self-approval: ignore reactions from the original song requester
-	if userID == approval.requesterUserID {
+	if strconv.FormatInt(userID, 10) == approval.requesterUserID {
 		f.logger.Debug("Ignoring reaction from original song requester (self-approval prevention)",
 			zap.Int("message_id", approval.messageID),
-			zap.Int64("requester_user_id", approval.requesterUserID),
+			zap.String("requester_user_id", approval.requesterUserID),
 			zap.Int64("actor_user_id", userID))
 		return
 	}
@@ -844,6 +822,15 @@ func (f *Frontend) IsAdminApprovalEnabled() bool {
 	return f.config.AdminApproval
 }
 
+// RoomID returns the configured group ID, or "" when no group is configured.
+func (f *Frontend) RoomID() string {
+	if f.config.GroupID == 0 {
+		return ""
+	}
+
+	return strconv.FormatInt(f.config.GroupID, 10)
+}
+
 // GetGroupAdmins returns a list of admin user IDs for the configured group.
 func (f *Frontend) GetGroupAdmins(ctx context.Context) ([]int64, error) {
 	admins, err := f.bot.GetChatAdministrators(ctx, &bot.GetChatAdministratorsParams{
@@ -875,23 +862,14 @@ func extractNonBotAdminIDs(admins []models.ChatMember) []int64 {
 	return adminIDs
 }
 
-// extractAdminUser extracts user from a chat member based on type.
+// extractAdminUser returns the user behind a chat member, or nil if they are
+// not an administrator.
 func extractAdminUser(admin *models.ChatMember) *models.User {
-	switch admin.Type {
-	case models.ChatMemberTypeOwner:
-		if admin.Owner != nil && admin.Owner.User != nil {
-			return admin.Owner.User
-		}
-	case models.ChatMemberTypeAdministrator:
-		if admin.Administrator != nil {
-			return &admin.Administrator.User
-		}
-	case models.ChatMemberTypeMember, models.ChatMemberTypeRestricted,
-		models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
-		// Non-admin types return nil
+	if !telegramMemberRole(admin.Type).IsAdmin() {
 		return nil
 	}
-	return nil
+
+	return telegramMemberUser(admin)
 }
 
 // AwaitAdminApproval requests approval from group administrators.
@@ -1570,7 +1548,7 @@ func (f *Frontend) logDiscoveryResults(groups []GroupInfo) {
 
 // AwaitCommunityApproval waits for enough community 👍 reactions to bypass admin approval.
 func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions, timeoutSec int,
-	requesterUserID int64) (bool, error) {
+	requesterUserID string) (bool, error) {
 	// If community approval is disabled (0), return false immediately
 	if f.config.CommunityApproval <= 0 || requiredReactions <= 0 {
 		return false, nil
@@ -1725,116 +1703,121 @@ func (f *Frontend) GetMe(ctx context.Context) (*chat.User, error) {
 	}
 
 	return &chat.User{
-		ID:        me.ID,
-		IsBot:     me.IsBot,
-		FirstName: me.FirstName,
-		LastName:  me.LastName,
-		Username:  me.Username,
+		ID:          strconv.FormatInt(me.ID, 10),
+		DisplayName: f.getUserDisplayName(me),
+		IsBot:       me.IsBot,
 	}, nil
 }
 
-// GetChatMember returns information about a chat member.
-func (f *Frontend) GetChatMember(ctx context.Context, chatID, userID int64) (*chat.ChatMember, error) {
+// GetMember returns a chat member together with their role in the room.
+func (f *Frontend) GetMember(ctx context.Context, chatID, userID string) (*chat.Member, error) {
+	chatIDInt, err := strconv.ParseInt(chatID, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid chat ID %q: %w", chatID, err)
+	}
+
+	userIDInt, err := strconv.ParseInt(userID, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid user ID %q: %w", userID, err)
+	}
+
 	member, err := f.bot.GetChatMember(ctx, &bot.GetChatMemberParams{
-		ChatID: chatID,
-		UserID: userID,
+		ChatID: chatIDInt,
+		UserID: userIDInt,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat member: %w", err)
 	}
 
-	return f.convertToChatMember(member), nil
+	return &chat.Member{
+		User: f.convertUser(telegramMemberUser(member)),
+		Role: telegramMemberRole(member.Type),
+	}, nil
 }
 
-// convertToChatMember converts a Telegram ChatMember to our internal ChatMember structure.
-func (f *Frontend) convertToChatMember(member *models.ChatMember) *chat.ChatMember {
-	chatMember := &chat.ChatMember{
-		Status: string(member.Type),
-	}
-
-	switch member.Type {
+// telegramMemberRole maps a Telegram member type onto a frontend-agnostic role.
+func telegramMemberRole(memberType models.ChatMemberType) chat.Role {
+	switch memberType {
 	case models.ChatMemberTypeOwner:
-		f.populateOwnerMember(chatMember, member.Owner)
+		return chat.RoleOwner
 	case models.ChatMemberTypeAdministrator:
-		f.populateAdministratorMember(chatMember, member.Administrator)
-	case models.ChatMemberTypeMember:
-		f.populateRegularMember(chatMember, member.Member)
-	case models.ChatMemberTypeRestricted:
-		f.populateRestrictedMember(chatMember, member.Restricted)
-	case models.ChatMemberTypeLeft:
-		f.populateLeftMember(chatMember, member.Left)
-	case models.ChatMemberTypeBanned:
-		f.populateBannedMember(chatMember, member.Banned)
+		return chat.RoleAdmin
+	case models.ChatMemberTypeMember, models.ChatMemberTypeRestricted,
+		models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
+		return chat.RoleMember
 	}
 
-	return chatMember
+	return chat.RoleMember
 }
 
-// convertUser converts a Telegram User to our internal User structure.
+// telegramMemberUserAccessors maps each Telegram member type to the field that
+// carries its user. Telegram models a chat member as a tagged union, so the
+// user lives on a different field per type; a table keeps the lookup flat.
+var telegramMemberUserAccessors = map[models.ChatMemberType]func(*models.ChatMember) *models.User{
+	models.ChatMemberTypeOwner: func(m *models.ChatMember) *models.User {
+		if m.Owner == nil {
+			return nil
+		}
+
+		return m.Owner.User
+	},
+	models.ChatMemberTypeAdministrator: func(m *models.ChatMember) *models.User {
+		if m.Administrator == nil {
+			return nil
+		}
+
+		return &m.Administrator.User
+	},
+	models.ChatMemberTypeMember: func(m *models.ChatMember) *models.User {
+		if m.Member == nil {
+			return nil
+		}
+
+		return m.Member.User
+	},
+	models.ChatMemberTypeRestricted: func(m *models.ChatMember) *models.User {
+		if m.Restricted == nil {
+			return nil
+		}
+
+		return m.Restricted.User
+	},
+	models.ChatMemberTypeLeft: func(m *models.ChatMember) *models.User {
+		if m.Left == nil {
+			return nil
+		}
+
+		return m.Left.User
+	},
+	models.ChatMemberTypeBanned: func(m *models.ChatMember) *models.User {
+		if m.Banned == nil {
+			return nil
+		}
+
+		return m.Banned.User
+	},
+}
+
+// telegramMemberUser pulls the user out of a Telegram member's type-specific payload.
+func telegramMemberUser(member *models.ChatMember) *models.User {
+	accessor, ok := telegramMemberUserAccessors[member.Type]
+	if !ok {
+		return nil
+	}
+
+	return accessor(member)
+}
+
+// convertUser converts a Telegram user to the frontend-agnostic user representation.
 func (f *Frontend) convertUser(telegramUser *models.User) *chat.User {
 	if telegramUser == nil {
 		return nil
 	}
+
 	return &chat.User{
-		ID:        telegramUser.ID,
-		IsBot:     telegramUser.IsBot,
-		FirstName: telegramUser.FirstName,
-		LastName:  telegramUser.LastName,
-		Username:  telegramUser.Username,
-	}
-}
-
-// populateOwnerMember populates owner-specific member information.
-func (f *Frontend) populateOwnerMember(chatMember *chat.ChatMember, owner *models.ChatMemberOwner) {
-	if owner != nil {
-		chatMember.User = f.convertUser(owner.User)
-		chatMember.IsAnonymous = owner.IsAnonymous
-	}
-}
-
-// populateAdministratorMember populates administrator-specific member information.
-func (f *Frontend) populateAdministratorMember(chatMember *chat.ChatMember, admin *models.ChatMemberAdministrator) {
-	if admin != nil {
-		chatMember.User = f.convertUser(&admin.User)
-		chatMember.CanDeleteMessages = admin.CanDeleteMessages
-		chatMember.CanRestrictMembers = admin.CanRestrictMembers
-		chatMember.CanPromoteMembers = admin.CanPromoteMembers
-		chatMember.CanChangeInfo = admin.CanChangeInfo
-		chatMember.CanInviteUsers = admin.CanInviteUsers
-		chatMember.CanPinMessages = admin.CanPinMessages
-		chatMember.CanManageVideoChats = admin.CanManageVideoChats
-		chatMember.IsAnonymous = admin.IsAnonymous
-		chatMember.CanManageChat = admin.CanManageChat
-		chatMember.CanPostMessages = admin.CanPostMessages
-		chatMember.CanEditMessages = admin.CanEditMessages
-	}
-}
-
-// populateRegularMember populates regular member information.
-func (f *Frontend) populateRegularMember(chatMember *chat.ChatMember, regular *models.ChatMemberMember) {
-	if regular != nil {
-		chatMember.User = f.convertUser(regular.User)
-	}
-}
-
-// populateRestrictedMember populates restricted member information.
-func (f *Frontend) populateRestrictedMember(chatMember *chat.ChatMember, restricted *models.ChatMemberRestricted) {
-	if restricted != nil {
-		chatMember.User = f.convertUser(restricted.User)
-	}
-}
-
-// populateLeftMember populates left member information.
-func (f *Frontend) populateLeftMember(chatMember *chat.ChatMember, left *models.ChatMemberLeft) {
-	if left != nil {
-		chatMember.User = f.convertUser(left.User)
-	}
-}
-
-// populateBannedMember populates banned member information.
-func (f *Frontend) populateBannedMember(chatMember *chat.ChatMember, banned *models.ChatMemberBanned) {
-	if banned != nil {
-		chatMember.User = f.convertUser(banned.User)
+		ID:          strconv.FormatInt(telegramUser.ID, 10),
+		DisplayName: f.getUserDisplayName(telegramUser),
+		IsBot:       telegramUser.IsBot,
 	}
 }
 

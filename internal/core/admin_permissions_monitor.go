@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"go.uber.org/zap"
@@ -37,7 +36,7 @@ func (d *Dispatcher) runAdminPermissionsMonitoring(ctx context.Context) {
 // checkAdminPermissionsCompliance checks bot admin permissions and sends warnings if needed.
 func (d *Dispatcher) checkAdminPermissionsCompliance(ctx context.Context) {
 	// Get group ID
-	groupID := d.getGroupID()
+	groupID := d.roomID()
 	if groupID == "" {
 		d.logger.Debug("No group ID available for admin permissions check")
 		return
@@ -99,25 +98,18 @@ func (d *Dispatcher) checkBotAdminPermissions(ctx context.Context, groupID strin
 		return false, fmt.Errorf("failed to get bot user info: %w", err)
 	}
 
-	// Convert group ID string to int64
-	groupIDInt, err := strconv.ParseInt(groupID, 10, 64)
-	if err != nil {
-		return false, fmt.Errorf("invalid group ID format: %w", err)
-	}
-
 	// Check bot's membership status in the group
-	member, err := d.frontend.GetChatMember(ctx, groupIDInt, botUser.ID)
+	member, err := d.frontend.GetMember(ctx, groupID, botUser.ID)
 	if err != nil {
 		return false, fmt.Errorf("failed to get bot chat member info: %w", err)
 	}
 
-	// Check if bot is admin (creator or administrator)
-	isAdmin := member.Status == "creator" || member.Status == "administrator"
+	isAdmin := member.Role.IsAdmin()
 
 	d.logger.Debug("Bot admin status check completed",
-		zap.Int64("botUserID", botUser.ID),
+		zap.String("botUserID", botUser.ID),
 		zap.String("groupID", groupID),
-		zap.String("memberStatus", member.Status),
+		zap.String("memberRole", string(member.Role)),
 		zap.Bool("isAdmin", isAdmin))
 
 	return isAdmin, nil

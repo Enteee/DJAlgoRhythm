@@ -70,7 +70,7 @@ func (d *Dispatcher) checkPlaybackSettingsCompliance(ctx context.Context) {
 		zap.Strings("issues", compliance.Issues))
 
 	// Get group ID and admin IDs
-	groupID := d.getGroupID()
+	groupID := d.roomID()
 	if groupID == "" {
 		d.logger.Warn("No group ID available for settings warning")
 		return

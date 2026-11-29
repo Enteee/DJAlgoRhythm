@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/flood"
 	"djalgorhythm/internal/i18n"
 )
 
@@ -38,6 +39,10 @@ type Dispatcher struct {
 	logger       *zap.Logger
 	localizer    *i18n.Localizer
 	musicLinkMgr MusicLinkResolver // Music link resolver for multi-provider support.
+
+	// Per-user rate limiting. Lives here rather than in a frontend so that
+	// every frontend is protected without reimplementing it.
+	floodgate *flood.Floodgate
 
 	messageContexts map[string]*MessageContext
 	contextMutex    sync.RWMutex
@@ -86,6 +91,7 @@ func NewDispatcher(
 		musicLinkMgr:            musicLinkMgr,
 		logger:                  logger,
 		localizer:               i18n.NewLocalizer(config.App.Language),
+		floodgate:               flood.New(config.App.FloodLimitPerMinute),
 		warningManager:          NewAdminWarningManager(frontend, logger),
 		messageContexts:         make(map[string]*MessageContext),
 		pendingApprovalMessages: make(map[string]*queueApprovalContext),
@@ -161,6 +167,10 @@ func (d *Dispatcher) handleMessage(msg *chat.Message) {
 		zap.String("text", msg.Text),
 	)
 
+	if !d.allowMessage(ctx, msg) {
+		return
+	}
+
 	// Convert chat message to internal format
 	inputMsg := d.convertToInputMessage(msg)
 
@@ -176,6 +186,25 @@ func (d *Dispatcher) handleMessage(msg *chat.Message) {
 	d.contextMutex.Unlock()
 
 	go d.processMessage(ctx, msgCtx, msg)
+}
+
+// allowMessage reports whether msg is within the sender's rate limit. Blocked
+// messages get a yawn reaction so the sender sees why nothing happened.
+func (d *Dispatcher) allowMessage(ctx context.Context, msg *chat.Message) bool {
+	if d.floodgate.CheckMessage(msg.ChatID, msg.SenderID) {
+		return true
+	}
+
+	d.logger.Debug("Message blocked due to flood prevention",
+		zap.String("chatID", msg.ChatID),
+		zap.String("userID", msg.SenderID),
+		zap.String("userName", msg.SenderName))
+
+	if err := d.frontend.React(ctx, msg.ChatID, msg.ID, chat.ReactionYawning); err != nil {
+		d.logger.Debug("Failed to add flood reaction to message", zap.Error(err))
+	}
+
+	return false
 }
 
 // processMessage handles the main message processing logic.

@@ -1,4 +1,4 @@
-// Package chat provides a unified interface for chat frontends (Telegram, etc.)
+// Package chat provides a unified interface for chat frontends (Telegram, web chat).
 package chat
 
 import (
@@ -14,7 +14,6 @@ type Message struct {
 	Text       string
 	URLs       []string
 	IsGroup    bool
-	Raw        any // underlying library message struct
 }
 
 // Reaction represents standard emoji reactions.
@@ -27,84 +26,104 @@ const (
 	ReactionYawning    Reaction = "🥱"
 )
 
-// User represents a Telegram user.
-type User struct {
-	ID        int64  `json:"id"`
-	IsBot     bool   `json:"is_bot"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name,omitempty"`
-	Username  string `json:"username,omitempty"`
+// Role describes a member's privilege level within a chat room.
+type Role string
+
+// Member roles, ordered from most to least privileged.
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+)
+
+// IsAdmin reports whether the role carries administrative privileges.
+func (r Role) IsAdmin() bool {
+	return r == RoleOwner || r == RoleAdmin
 }
 
-// ChatMember represents a chat member with their status and permissions
-//
-//nolint:revive // ChatMember is intentionally named for clarity across packages
-type ChatMember struct {
-	Status                 string `json:"status"`
-	User                   *User  `json:"user"`
-	CanDeleteMessages      bool   `json:"can_delete_messages,omitempty"`
-	CanRestrictMembers     bool   `json:"can_restrict_members,omitempty"`
-	CanPromoteMembers      bool   `json:"can_promote_members,omitempty"`
-	CanChangeInfo          bool   `json:"can_change_info,omitempty"`
-	CanInviteUsers         bool   `json:"can_invite_users,omitempty"`
-	CanPinMessages         bool   `json:"can_pin_messages,omitempty"`
-	CanManageVideoChats    bool   `json:"can_manage_video_chats,omitempty"`
-	IsAnonymous            bool   `json:"is_anonymous,omitempty"`
-	CanManageChat          bool   `json:"can_manage_chat,omitempty"`
-	CanPostMessages        bool   `json:"can_post_messages,omitempty"`
-	CanEditMessages        bool   `json:"can_edit_messages,omitempty"`
-	CanDeleteVideoChats    bool   `json:"can_delete_video_chats,omitempty"`
-	CanManageVideoChatsOld bool   `json:"can_manage_voice_chats,omitempty"` // Legacy field
+// User represents a chat participant.
+type User struct {
+	ID          string
+	DisplayName string
+	IsBot       bool
+}
+
+// Member represents a chat participant together with their role in a room.
+type Member struct {
+	User *User
+	Role Role
 }
 
 // Frontend defines the unified interface for all chat integrations.
+//
+// Every method must be implemented: the dispatcher calls them directly rather
+// than probing for support, so an unimplemented approval method would silently
+// let tracks through unapproved.
 type Frontend interface {
-	// Start initializes the chat frontend and begins listening for updates
+	// Start initializes the chat frontend and begins listening for updates.
 	Start(ctx context.Context) error
 
-	// Listen starts listening for messages and calls the handler for each message
+	// Listen routes each incoming message to handler. It blocks until ctx is canceled.
 	Listen(ctx context.Context, handler func(*Message)) error
 
-	// SendText sends a text message to the specified chat, optionally as a reply
-	SendText(ctx context.Context, chatID string, replyToID string, text string) (string, error)
+	// RoomID returns the room the bot broadcasts to. An empty string means no
+	// room is configured, and callers skip broadcasting rather than erroring.
+	RoomID() string
 
-	// React adds an emoji reaction to a message
-	React(ctx context.Context, chatID string, msgID string, r Reaction) error
+	// SendText sends a text message to the specified chat, optionally as a reply.
+	SendText(ctx context.Context, chatID, replyToID, text string) (string, error)
 
-	// AwaitApproval waits for user approval via reaction or inline buttons
-	// Returns true if approved within timeout, false otherwise
-	AwaitApproval(ctx context.Context, origin *Message, prompt string, timeoutSec int) (approved bool, err error)
-
-	// IsUserAdmin checks if a user is an administrator in the chat
-	IsUserAdmin(ctx context.Context, chatID, userID string) (bool, error)
-
-	// DeleteMessage deletes a message by its ID
-	DeleteMessage(ctx context.Context, chatID, msgID string) error
-
-	// AwaitCommunityApproval waits for enough community 👍 reactions to bypass admin approval
-	// Returns true if enough reactions received within timeout, false otherwise
-	AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-		requesterUserID int64) (approved bool, err error)
-
-	// GetAdminUserIDs returns a list of admin user IDs as strings for the group
-	GetAdminUserIDs(ctx context.Context, chatID string) ([]string, error)
-
-	// SendDirectMessage sends a direct message to a user and returns the message ID
+	// SendDirectMessage sends a message visible only to the given user and returns its ID.
 	SendDirectMessage(ctx context.Context, userID, text string) (string, error)
 
-	// SendQueueTrackApproval sends a queue track approval message with approve/deny buttons
-	// Returns the message ID for tracking responses
-	SendQueueTrackApproval(ctx context.Context, chatID, trackID, message string) (string, error)
-
-	// SetQueueTrackDecisionHandler sets the handler for queue track approval/denial decisions
-	SetQueueTrackDecisionHandler(handler func(ctx context.Context, trackID string, approved bool))
-
-	// EditMessage edits an existing message by ID (returns error if not supported)
+	// EditMessage replaces the text of an existing message. An empty newText means
+	// "leave the text alone but remove any interactive controls".
 	EditMessage(ctx context.Context, chatID, messageID, newText string) error
 
-	// GetMe returns information about the bot user
+	// DeleteMessage deletes a message by its ID.
+	DeleteMessage(ctx context.Context, chatID, msgID string) error
+
+	// React adds an emoji reaction to a message.
+	React(ctx context.Context, chatID, msgID string, r Reaction) error
+
+	// IsUserAdmin reports whether a user is an administrator in the chat.
+	IsUserAdmin(ctx context.Context, chatID, userID string) (bool, error)
+
+	// GetAdminUserIDs returns the non-bot admin user IDs for the given chat.
+	GetAdminUserIDs(ctx context.Context, chatID string) ([]string, error)
+
+	// GetMe returns information about the bot user.
 	GetMe(ctx context.Context) (*User, error)
 
-	// GetChatMember returns information about a chat member
-	GetChatMember(ctx context.Context, chatID, userID int64) (*ChatMember, error)
+	// GetMember returns a chat member together with their role in the room.
+	GetMember(ctx context.Context, chatID, userID string) (*Member, error)
+
+	// IsAdminApprovalEnabled reports whether tracks require admin approval.
+	IsAdminApprovalEnabled() bool
+
+	// AwaitApproval asks the origin message's sender to confirm a track.
+	// Only that sender's answer counts. Returns false on timeout.
+	AwaitApproval(ctx context.Context, origin *Message, prompt string, timeoutSec int) (approved bool, err error)
+
+	// AwaitAdminApproval asks the room's admins to approve a track; the first
+	// answer wins. Returns false on timeout.
+	AwaitAdminApproval(ctx context.Context, origin *Message, songInfo, songURL, trackMood string,
+		timeoutSec int) (approved bool, err error)
+
+	// CancelAdminApproval aborts an in-flight admin approval for origin and
+	// cleans up any messages it created.
+	CancelAdminApproval(ctx context.Context, origin *Message)
+
+	// AwaitCommunityApproval waits for enough community 👍 reactions to bypass admin
+	// approval. Reactions from requesterUserID are ignored so that a requester
+	// cannot approve their own track.
+	AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions, timeoutSec int,
+		requesterUserID string) (approved bool, err error)
+
+	// SendQueueTrackApproval sends a queue track prompt carrying approve/deny
+	// controls and returns the message ID used to track the response.
+	SendQueueTrackApproval(ctx context.Context, chatID, trackID, message string) (string, error)
+
+	// SetQueueTrackDecisionHandler sets the handler for queue track approval decisions.
+	SetQueueTrackDecisionHandler(handler func(ctx context.Context, trackID string, approved bool))
 }

@@ -25,6 +25,7 @@ const (
 
 // Config represents the main application configuration.
 type Config struct {
+	Chat     ChatConfig
 	Telegram TelegramConfig
 	Spotify  SpotifyConfig
 	LLM      LLMConfig
@@ -33,13 +34,21 @@ type Config struct {
 	App      AppConfig
 }
 
-// TelegramConfig holds Telegram bot configuration settings.
-type TelegramConfig struct {
-	BotToken           string
-	GroupID            int64
-	AdminApproval      bool
+// ChatConfig holds approval settings that apply to every chat frontend.
+type ChatConfig struct {
+	// AdminApproval requires an administrator to approve each track.
+	AdminApproval bool
+	// AdminNeedsApproval makes administrators' own requests need approval too.
 	AdminNeedsApproval bool
-	CommunityApproval  int
+	// CommunityApproval is the number of 👍 reactions that bypass admin
+	// approval. Zero disables community approval.
+	CommunityApproval int
+}
+
+// TelegramConfig holds configuration specific to the Telegram frontend.
+type TelegramConfig struct {
+	BotToken string
+	GroupID  int64
 }
 
 // SpotifyConfig holds Spotify API configuration settings.
@@ -92,8 +101,11 @@ type AppConfig struct {
 // DefaultConfig returns a new Config instance with sensible default values.
 func DefaultConfig() *Config {
 	return &Config{
+		Chat: ChatConfig{
+			// Approval is opt-in; zero CommunityApproval disables it.
+		},
 		Telegram: TelegramConfig{
-			// Telegram is always required
+			// Credentials must be supplied when the Telegram frontend is selected.
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config

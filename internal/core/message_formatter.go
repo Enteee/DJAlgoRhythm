@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"strconv"
 	"strings"
 	"time"
 
@@ -183,12 +182,12 @@ func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood stri
 	}
 
 	return d.localizer.T("admin.approval_required_community",
-		track.Artist, track.Title, albumInfo, yearInfo, urlPart, trackMood, d.config.Telegram.CommunityApproval)
+		track.Artist, track.Title, albumInfo, yearInfo, urlPart, trackMood, d.config.Chat.CommunityApproval)
 }
 
 // sendStartupMessage sends a startup notification to the group.
 func (d *Dispatcher) sendStartupMessage(ctx context.Context) {
-	if groupID := d.getGroupID(); groupID != "" {
+	if groupID := d.roomID(); groupID != "" {
 		playlistURL := "https://open.spotify.com/playlist/" + d.config.Spotify.PlaylistID
 		startupMessage := d.localizer.T("bot.startup", playlistURL)
 		if _, err := d.frontend.SendText(ctx, groupID, "", startupMessage); err != nil {
@@ -199,7 +198,7 @@ func (d *Dispatcher) sendStartupMessage(ctx context.Context) {
 
 // sendShutdownMessage sends a shutdown notification to the group.
 func (d *Dispatcher) sendShutdownMessage(ctx context.Context) {
-	if groupID := d.getGroupID(); groupID != "" {
+	if groupID := d.roomID(); groupID != "" {
 		playlistURL := "https://open.spotify.com/playlist/" + d.config.Spotify.PlaylistID
 		shutdownMessage := d.localizer.T("bot.shutdown", playlistURL)
 		if _, err := d.frontend.SendText(ctx, groupID, "", shutdownMessage); err != nil {
@@ -208,12 +207,10 @@ func (d *Dispatcher) sendShutdownMessage(ctx context.Context) {
 	}
 }
 
-// getGroupID returns the Telegram group ID.
-func (d *Dispatcher) getGroupID() string {
-	if d.config.Telegram.GroupID != 0 {
-		return strconv.FormatInt(d.config.Telegram.GroupID, 10)
-	}
-	return ""
+// roomID returns the room the bot broadcasts to, or "" when the frontend has
+// no room configured. Callers skip broadcasting on an empty value.
+func (d *Dispatcher) roomID() string {
+	return d.frontend.RoomID()
 }
 
 // convertToInputMessage converts a chat.Message to our internal InputMessage format.

@@ -159,9 +159,9 @@ func buildConfig() *core.Config {
 func configureTelegram(cfg *core.Config) {
 	cfg.Telegram.BotToken = viper.GetString("telegram-bot-token")
 	cfg.Telegram.GroupID = viper.GetInt64("telegram-group-id")
-	cfg.Telegram.AdminApproval = viper.GetBool("admin-approval")
-	cfg.Telegram.AdminNeedsApproval = viper.GetBool("admin-needs-approval")
-	cfg.Telegram.CommunityApproval = viper.GetInt("community-approval")
+	cfg.Chat.AdminApproval = viper.GetBool("admin-approval")
+	cfg.Chat.AdminNeedsApproval = viper.GetBool("admin-needs-approval")
+	cfg.Chat.CommunityApproval = viper.GetInt("community-approval")
 }
 
 func configureSpotify(cfg *core.Config) {
@@ -367,13 +367,12 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 func createChatFrontend() chat.Frontend {
 	telegramConfig := &telegram.Config{
-		BotToken:            config.Telegram.BotToken,
-		GroupID:             config.Telegram.GroupID,
-		AdminApproval:       config.Telegram.AdminApproval,
-		AdminNeedsApproval:  config.Telegram.AdminNeedsApproval,
-		CommunityApproval:   config.Telegram.CommunityApproval,
-		Language:            config.App.Language,
-		FloodLimitPerMinute: config.App.FloodLimitPerMinute,
+		BotToken:           config.Telegram.BotToken,
+		GroupID:            config.Telegram.GroupID,
+		AdminApproval:      config.Chat.AdminApproval,
+		AdminNeedsApproval: config.Chat.AdminNeedsApproval,
+		CommunityApproval:  config.Chat.CommunityApproval,
+		Language:           config.App.Language,
 	}
 	frontend := telegram.NewFrontend(telegramConfig, logger.Named("telegram"))
 
@@ -381,7 +380,7 @@ func createChatFrontend() chat.Frontend {
 	frontend.SetCoreGroupIDPointer(&config.Telegram.GroupID)
 
 	logger.Info("Using Telegram as chat frontend",
-		zap.Bool("admin_approval", config.Telegram.AdminApproval),
+		zap.Bool("admin_approval", config.Chat.AdminApproval),
 		zap.String("language", config.App.Language))
 	return frontend
 }
@@ -441,13 +440,12 @@ func promptForTelegramGroup() (int64, error) {
 
 	// Create a temporary Telegram frontend to list groups
 	telegramConfig := &telegram.Config{
-		BotToken:            config.Telegram.BotToken,
-		GroupID:             0, // Temporary - we'll set this after selection
-		AdminApproval:       config.Telegram.AdminApproval,
-		AdminNeedsApproval:  config.Telegram.AdminNeedsApproval,
-		CommunityApproval:   config.Telegram.CommunityApproval,
-		Language:            config.App.Language,
-		FloodLimitPerMinute: config.App.FloodLimitPerMinute,
+		BotToken:           config.Telegram.BotToken,
+		GroupID:            0, // Temporary - we'll set this after selection
+		AdminApproval:      config.Chat.AdminApproval,
+		AdminNeedsApproval: config.Chat.AdminNeedsApproval,
+		CommunityApproval:  config.Chat.CommunityApproval,
+		Language:           config.App.Language,
 	}
 
 	tempFrontend := telegram.NewFrontend(telegramConfig, logger.Named("telegram-setup"))

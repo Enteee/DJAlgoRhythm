@@ -2,9 +2,7 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"go.uber.org/zap"
@@ -128,18 +126,12 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 
 // isAdminApprovalRequired checks if admin approval is enabled.
 func (d *Dispatcher) isAdminApprovalRequired() bool {
-	// Check if the frontend supports admin approval
-	if telegramFrontend, ok := d.frontend.(interface {
-		IsAdminApprovalEnabled() bool
-	}); ok {
-		return telegramFrontend.IsAdminApprovalEnabled()
-	}
-	return false
+	return d.frontend.IsAdminApprovalEnabled()
 }
 
 // isAdminNeedsApproval checks if admins also need approval.
 func (d *Dispatcher) isAdminNeedsApproval() bool {
-	return d.config.Telegram.AdminNeedsApproval
+	return d.config.Chat.AdminNeedsApproval
 }
 
 // isUserAdmin checks if the message sender is an admin in the chat.
@@ -174,15 +166,8 @@ func (d *Dispatcher) awaitAdminApproval(ctx context.Context, msgCtx *MessageCont
 
 	approvalMsgID := d.sendApprovalNotification(ctx, originalMsg, track, trackMood)
 
-	adminFrontend, communityFrontend, err := d.validateApprovalSupport()
-	if err != nil {
-		d.logger.Error("Frontend doesn't support admin approval, proceeding without")
-		d.executePlaylistAddWithReaction(ctx, msgCtx, originalMsg, trackID)
-		return
-	}
-
 	d.executeApprovalStrategy(ctx, msgCtx, originalMsg, trackID, songInfo, songURL, trackMood,
-		approvalMsgID, adminFrontend, communityFrontend)
+		approvalMsgID)
 }
 
 // prepareTrackForApproval gets track information and mood for approval.
@@ -241,57 +226,16 @@ func (d *Dispatcher) sendApprovalNotification(ctx context.Context, originalMsg *
 	return approvalMsgID
 }
 
-// validateApprovalSupport checks if the frontend supports required approval methods.
-func (d *Dispatcher) validateApprovalSupport() (adminInterface interface {
-	AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-		timeoutSec int) (bool, error)
-}, communityInterface interface {
-	AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-		requesterUserID int64) (bool, error)
-}, err error) {
-	adminFrontend, supportsAdminApproval := d.frontend.(interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	})
-
-	communityFrontend, supportsCommunityApproval := d.frontend.(interface {
-		AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-			requesterUserID int64) (bool, error)
-	})
-
-	if !supportsAdminApproval {
-		return nil, nil, errors.New("frontend doesn't support admin approval")
-	}
-
-	var communityApprovalInterface interface {
-		AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-			requesterUserID int64) (bool, error)
-	}
-	if supportsCommunityApproval {
-		communityApprovalInterface = communityFrontend
-	}
-
-	return adminFrontend, communityApprovalInterface, nil
-}
-
 // executeApprovalStrategy decides between concurrent or admin-only approval.
 func (d *Dispatcher) executeApprovalStrategy(ctx context.Context, msgCtx *MessageContext,
-	originalMsg *chat.Message, trackID, songInfo, songURL, trackMood, approvalMsgID string,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	},
-	communityFrontend interface {
-		AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-			requesterUserID int64) (bool, error)
-	}) {
-	communityApprovalThreshold := d.config.Telegram.CommunityApproval
-	if communityFrontend != nil && communityApprovalThreshold > 0 && approvalMsgID != "" {
+	originalMsg *chat.Message, trackID, songInfo, songURL, trackMood, approvalMsgID string) {
+	communityApprovalThreshold := d.config.Chat.CommunityApproval
+	if communityApprovalThreshold > 0 && approvalMsgID != "" {
 		d.awaitConcurrentApproval(ctx, msgCtx, originalMsg, trackID, songInfo, songURL, trackMood,
-			approvalMsgID, adminFrontend, communityFrontend, communityApprovalThreshold)
+			approvalMsgID, communityApprovalThreshold)
 	} else {
 		d.awaitAdminApprovalOnly(ctx, msgCtx, originalMsg, trackID, songInfo, songURL, trackMood,
-			approvalMsgID, adminFrontend)
+			approvalMsgID)
 	}
 }
 
@@ -299,24 +243,16 @@ func (d *Dispatcher) executeApprovalStrategy(ctx context.Context, msgCtx *Messag
 func (d *Dispatcher) awaitConcurrentApproval(
 	ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
 	trackID, songInfo, songURL, trackMood, approvalMsgID string,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	},
-	communityFrontend interface {
-		AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-			requesterUserID int64) (bool, error)
-	},
 	communityThreshold int,
 ) {
 	adminResult, communityResult, errorResult := d.createApprovalChannels()
 
-	d.startAdminApproval(ctx, adminResult, errorResult, adminFrontend, originalMsg, songInfo, songURL, trackMood)
-	d.startCommunityApproval(ctx, communityResult, errorResult, communityFrontend, originalMsg,
+	d.startAdminApproval(ctx, adminResult, errorResult, originalMsg, songInfo, songURL, trackMood)
+	d.startCommunityApproval(ctx, communityResult, errorResult, originalMsg,
 		approvalMsgID, communityThreshold)
 
 	d.handleConcurrentApprovalResults(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID,
-		adminResult, communityResult, errorResult, adminFrontend)
+		adminResult, communityResult, errorResult)
 }
 
 // createApprovalChannels creates the channels needed for concurrent approval.
@@ -330,12 +266,9 @@ func (d *Dispatcher) createApprovalChannels() (adminResult, communityResult chan
 
 // startAdminApproval starts the admin approval process in a goroutine..
 func (d *Dispatcher) startAdminApproval(ctx context.Context, adminResult chan bool, errorResult chan error,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	}, originalMsg *chat.Message, songInfo, songURL, trackMood string) {
+	originalMsg *chat.Message, songInfo, songURL, trackMood string) {
 	go func() {
-		approved, err := adminFrontend.AwaitAdminApproval(ctx, originalMsg, songInfo, songURL, trackMood,
+		approved, err := d.frontend.AwaitAdminApproval(ctx, originalMsg, songInfo, songURL, trackMood,
 			d.config.App.ConfirmAdminTimeoutSecs)
 		if err != nil {
 			errorResult <- err
@@ -347,14 +280,10 @@ func (d *Dispatcher) startAdminApproval(ctx context.Context, adminResult chan bo
 
 // startCommunityApproval starts the community approval process in a goroutine..
 func (d *Dispatcher) startCommunityApproval(ctx context.Context, communityResult chan bool, errorResult chan error,
-	communityFrontend interface {
-		AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions int, timeoutSec int,
-			requesterUserID int64) (bool, error)
-	}, originalMsg *chat.Message, approvalMsgID string, communityThreshold int) {
+	originalMsg *chat.Message, approvalMsgID string, communityThreshold int) {
 	go func() {
-		requesterUserID := d.parseRequesterUserID(originalMsg.SenderID)
-		approved, err := communityFrontend.AwaitCommunityApproval(ctx, approvalMsgID, communityThreshold,
-			d.config.App.ConfirmAdminTimeoutSecs, requesterUserID)
+		approved, err := d.frontend.AwaitCommunityApproval(ctx, approvalMsgID, communityThreshold,
+			d.config.App.ConfirmAdminTimeoutSecs, originalMsg.SenderID)
 		if err != nil {
 			errorResult <- err
 			return
@@ -363,31 +292,16 @@ func (d *Dispatcher) startCommunityApproval(ctx context.Context, communityResult
 	}()
 }
 
-// parseRequesterUserID safely parses the requester user ID..
-func (d *Dispatcher) parseRequesterUserID(senderID string) int64 {
-	requesterUserID, err := strconv.ParseInt(senderID, 10, 64)
-	if err != nil {
-		d.logger.Warn("Failed to parse requester user ID, defaulting to 0",
-			zap.String("senderID", senderID), zap.Error(err))
-		return 0
-	}
-	return requesterUserID
-}
-
 // handleConcurrentApprovalResults handles the results from concurrent approval processes.
 func (d *Dispatcher) handleConcurrentApprovalResults(ctx context.Context, msgCtx *MessageContext,
 	originalMsg *chat.Message, trackID, songInfo, approvalMsgID string,
-	adminResult, communityResult chan bool, errorResult chan error,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	}) {
+	adminResult, communityResult chan bool, errorResult chan error) {
 	select {
 	case approved := <-adminResult:
 		d.handleApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID, approved, "admin")
 	case approved := <-communityResult:
 		d.handleCommunityApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID,
-			approved, adminResult, errorResult, adminFrontend)
+			approved, adminResult, errorResult)
 	case err := <-errorResult:
 		d.logger.Error("Approval process failed", zap.Error(err))
 		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.admin.process_failed"))
@@ -399,13 +313,9 @@ func (d *Dispatcher) handleConcurrentApprovalResults(ctx context.Context, msgCtx
 // handleCommunityApprovalResult handles community approval results and fallback to admin if needed.
 func (d *Dispatcher) handleCommunityApprovalResult(ctx context.Context, msgCtx *MessageContext,
 	originalMsg *chat.Message, trackID, songInfo, approvalMsgID string, approved bool,
-	adminResult chan bool, errorResult chan error,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	}) {
+	adminResult chan bool, errorResult chan error) {
 	if approved {
-		d.cancelAdminApproval(ctx, adminFrontend, originalMsg)
+		d.frontend.CancelAdminApproval(ctx, originalMsg)
 		d.handleApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID, true, "community")
 		return
 	}
@@ -422,29 +332,12 @@ func (d *Dispatcher) handleCommunityApprovalResult(ctx context.Context, msgCtx *
 	}
 }
 
-// cancelAdminApproval cancels admin approval if the frontend supports it.
-func (d *Dispatcher) cancelAdminApproval(ctx context.Context,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	}, originalMsg *chat.Message) {
-	if adminCanceller, ok := adminFrontend.(interface {
-		CancelAdminApproval(ctx context.Context, origin *chat.Message)
-	}); ok {
-		adminCanceller.CancelAdminApproval(ctx, originalMsg)
-	}
-}
-
 // awaitAdminApprovalOnly handles only admin approval (legacy behavior).
 func (d *Dispatcher) awaitAdminApprovalOnly(
 	ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
 	trackID, songInfo, songURL, trackMood, approvalMsgID string,
-	adminFrontend interface {
-		AwaitAdminApproval(ctx context.Context, origin *chat.Message, songInfo, songURL, trackMood string,
-			timeoutSec int) (bool, error)
-	},
 ) {
-	approved, err := adminFrontend.AwaitAdminApproval(ctx, originalMsg, songInfo, songURL, trackMood,
+	approved, err := d.frontend.AwaitAdminApproval(ctx, originalMsg, songInfo, songURL, trackMood,
 		d.config.App.ConfirmAdminTimeoutSecs)
 	if err != nil {
 		d.logger.Error("Admin approval failed", zap.Error(err))
@@ -554,7 +447,7 @@ func (d *Dispatcher) sendQueueTrackApprovalMessage(
 	ctx context.Context, trackID string, track *Track, messageKey, logContext string,
 	autoApprove bool, mood, newTrackMood string,
 ) {
-	groupID := d.getGroupID()
+	groupID := d.roomID()
 	if groupID == "" {
 		return
 	}
