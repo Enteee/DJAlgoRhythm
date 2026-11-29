@@ -40,6 +40,10 @@ let
 
     # Release management
     goreleaser
+
+    # Web chat UI build (see internal/chat/webchat/ui)
+    nodejs
+    pnpm
   ];
 
 in

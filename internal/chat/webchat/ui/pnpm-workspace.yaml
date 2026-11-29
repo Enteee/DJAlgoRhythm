@@ -1,0 +1,5 @@
+# pnpm blocks dependency build scripts by default. esbuild needs its own to
+# link the platform binary that Vite invokes, so it is allowed explicitly
+# rather than by disabling the protection wholesale.
+allowBuilds:
+  esbuild: true

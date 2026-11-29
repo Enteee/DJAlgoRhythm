@@ -1,0 +1,19 @@
+{
+  "name": "djalgorhythm-webchat",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Single-page client for the DJAlgoRhythm web chat frontend",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "svelte": "^5.42.2",
+    "vite": "^7.1.5"
+  }
+}

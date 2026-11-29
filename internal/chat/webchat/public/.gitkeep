@@ -1,0 +1,3 @@
+Build output for the web chat UI, produced by `make build-frontend`.
+This file is committed so that //go:embed always finds the directory on a
+clean checkout; the built bundle itself is gitignored.

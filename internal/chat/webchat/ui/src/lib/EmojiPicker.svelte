@@ -1,0 +1,96 @@
+<script>
+  // A compact picker: a curated row for the common cases, plus a free-text box
+  // so any emoji at all can be used.
+  const QUICK = ['👍', '👎', '🔥', '❤️', '😂', '🎉', '💃', '🤔', '🙌', '😴'];
+
+  let { onpick, onclose } = $props();
+
+  let custom = $state('');
+
+  function pick(emoji) {
+    const trimmed = emoji.trim();
+    if (!trimmed) return;
+    onpick(trimmed);
+    custom = '';
+    onclose?.();
+  }
+</script>
+
+<div class="picker" role="dialog" aria-label="Pick a reaction">
+  <div class="quick">
+    {#each QUICK as emoji (emoji)}
+      <button type="button" aria-label={`React with ${emoji}`} onclick={() => pick(emoji)}>
+        {emoji}
+      </button>
+    {/each}
+  </div>
+  <form
+    class="custom"
+    onsubmit={(event) => {
+      event.preventDefault();
+      pick(custom);
+    }}
+  >
+    <input bind:value={custom} placeholder="Any emoji…" aria-label="Custom emoji" maxlength="8" />
+    <button type="submit">Add</button>
+  </form>
+</div>
+
+<style>
+  .picker {
+    position: absolute;
+    bottom: calc(100% + 0.35rem);
+    left: 0;
+    z-index: 5;
+    background: var(--panel-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.5rem;
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 45%);
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 2rem));
+  }
+
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem;
+  }
+
+  .quick button {
+    background: transparent;
+    border: 0;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.35rem;
+    font-size: 1.15rem;
+  }
+
+  .quick button:hover {
+    background: var(--line);
+  }
+
+  .custom {
+    display: flex;
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .custom input {
+    flex: 1;
+    min-width: 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .custom button {
+    background: var(--line);
+    border: 0;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.85em;
+  }
+</style>

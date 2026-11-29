@@ -25,11 +25,15 @@ const (
 	assetPrefix = "/chat/assets/"
 )
 
-// uiFiles holds the built single-page application. The directory is a build
-// output, so it contains only a placeholder until `make build-frontend` runs;
-// handleApp falls back to a built-in page in that case.
+// uiFiles holds the built single-page application. The directory holds only a
+// placeholder until `make build-frontend` runs; handleApp falls back to a
+// built-in page in that case.
 //
-//go:embed all:dist
+// It is named "public" rather than "dist" because .gitignore carries a bare
+// "dist/" for GoReleaser output, which would silently exclude the placeholder
+// and break //go:embed on a clean checkout.
+//
+//go:embed all:public
 var uiFiles embed.FS
 
 // fallbackPage is a minimal self-contained client used when the SPA bundle has
@@ -52,8 +56,12 @@ func (f *Frontend) Handler() http.Handler {
 }
 
 // MountPaths lists the path patterns Handler expects to receive.
+//
+// chatPath is listed alongside chatPrefix so that "/chat" is served directly;
+// with only the subtree pattern registered, ServeMux answers "/chat" with a
+// redirect to "/chat/".
 func MountPaths() []string {
-	return []string{joinPath, chatPrefix}
+	return []string{joinPath, chatPath, chatPrefix}
 }
 
 // handleJoin validates an invite token, issues a session cookie and redirects
@@ -134,7 +142,7 @@ func (f *Frontend) handleApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page, err := fs.ReadFile(uiFiles, "dist/index.html")
+	page, err := fs.ReadFile(uiFiles, "public/index.html")
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			f.logger.Warn("Failed to read the SPA shell", zap.Error(err))
@@ -153,7 +161,7 @@ func (f *Frontend) handleApp(w http.ResponseWriter, r *http.Request) {
 
 // handleAssets serves the built SPA bundle.
 func (f *Frontend) handleAssets(w http.ResponseWriter, r *http.Request) {
-	assets, err := fs.Sub(uiFiles, "dist/assets")
+	assets, err := fs.Sub(uiFiles, "public/assets")
 	if err != nil {
 		http.NotFound(w, r)
 

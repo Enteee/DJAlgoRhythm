@@ -113,3 +113,9 @@ __debug_bin*
 # Cache directories
 .cache/
 node_modules/
+
+# Web chat UI: node modules and the built bundle. The directory itself is kept
+# (via .gitkeep) because //go:embed needs it to exist on a clean checkout.
+internal/chat/webchat/ui/node_modules/
+internal/chat/webchat/public/*
+!internal/chat/webchat/public/.gitkeep

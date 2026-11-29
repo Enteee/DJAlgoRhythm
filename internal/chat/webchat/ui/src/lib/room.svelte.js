@@ -1,0 +1,243 @@
+// Room state and the WebSocket client that keeps it in sync.
+//
+// The server speaks one flat envelope per direction, so this is a single
+// switch over `type` plus the small amount of local state the UI needs
+// (reply target, transient notices, who is typing).
+
+const RECONNECT_DELAY_MS = 1500;
+const RECONNECT_MAX_MS = 15000;
+const TYPING_ECHO_MS = 1500;
+const TYPING_CLEAR_MS = 2500;
+const NOTICE_CLEAR_MS = 4000;
+
+/** Roles that may answer admin-only prompts. */
+const ADMIN_ROLES = new Set(['admin', 'owner']);
+
+class Room {
+  /** @type {{id: string, name: string, role: string} | null} */
+  self = $state(null);
+  /** @type {Array<object>} */
+  messages = $state([]);
+  /** @type {Array<{id: string, name: string, role: string}>} */
+  presence = $state([]);
+  /** @type {{guest: string, admin?: string} | null} */
+  invites = $state(null);
+  /** @type {Array<string>} */
+  typingNames = $state([]);
+  connected = $state(false);
+  notice = $state('');
+  /** @type {object | null} */
+  replyTo = $state(null);
+
+  #socket = null;
+  #reconnectDelay = RECONNECT_DELAY_MS;
+  #typingTimers = new Map();
+  #typingNames = new Map();
+  #lastTypingSent = 0;
+  #noticeTimer = null;
+
+  get isAdmin() {
+    return this.self ? ADMIN_ROLES.has(this.self.role) : false;
+  }
+
+  /** Opens the socket and keeps it open across drops. */
+  connect() {
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    const socket = new WebSocket(`${scheme}://${location.host}/chat/ws`);
+    this.#socket = socket;
+
+    socket.onopen = () => {
+      this.connected = true;
+      this.#reconnectDelay = RECONNECT_DELAY_MS;
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        this.#apply(JSON.parse(event.data));
+      } catch {
+        // A malformed frame is not worth tearing the room down for.
+      }
+    };
+
+    socket.onclose = () => {
+      this.connected = false;
+      setTimeout(() => this.connect(), this.#reconnectDelay);
+      // Back off so a server that stays down is not hammered.
+      this.#reconnectDelay = Math.min(this.#reconnectDelay * 2, RECONNECT_MAX_MS);
+    };
+  }
+
+  /** @param {object} action */
+  #send(action) {
+    if (this.#socket && this.#socket.readyState === WebSocket.OPEN) {
+      this.#socket.send(JSON.stringify(action));
+    }
+  }
+
+  /** @param {object} event */
+  #apply(event) {
+    switch (event.type) {
+      case 'hello':
+        this.#applyHello(event);
+        break;
+      case 'message':
+        this.#upsert(event.message);
+        break;
+      case 'reaction':
+        this.#applyReaction(event.reaction);
+        break;
+      case 'resolved':
+        this.#resolveQuestion(event.questionId);
+        break;
+      case 'deleted':
+        this.messages = this.messages.filter((m) => m.id !== event.messageId);
+        break;
+      case 'edited':
+        this.#patch(event.messageId, (m) => ({ ...m, text: event.text }));
+        break;
+      case 'presence':
+        this.presence = event.presence ?? [];
+        break;
+      case 'typing':
+        this.#applyTyping(event.typing);
+        break;
+      case 'error':
+        this.flash(event.reason);
+        break;
+      default:
+        break;
+    }
+  }
+
+  #applyHello(event) {
+    if (event.self) {
+      this.self = event.self;
+    }
+    // A rename echoes a hello carrying only `self`; keep the rest intact.
+    if (event.history) {
+      this.messages = event.history;
+    }
+    if (event.presence) {
+      this.presence = event.presence;
+    }
+    if (event.invites) {
+      this.invites = event.invites;
+    }
+  }
+
+  #upsert(message) {
+    if (!message) return;
+    const index = this.messages.findIndex((m) => m.id === message.id);
+    if (index === -1) {
+      this.messages = [...this.messages, message];
+    } else {
+      this.messages = this.messages.with(index, message);
+    }
+  }
+
+  #patch(messageId, update) {
+    const index = this.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return;
+    this.messages = this.messages.with(index, update(this.messages[index]));
+  }
+
+  #applyReaction(reaction) {
+    if (!reaction) return;
+    this.#patch(reaction.messageId, (message) => {
+      const others = (message.reactions ?? []).filter((r) => r.emoji !== reaction.emoji);
+      const next = reaction.users?.length ? [...others, reaction] : others;
+      // Stable ordering so chips do not jump around as counts change.
+      next.sort((a, b) => a.emoji.localeCompare(b.emoji));
+      return { ...message, reactions: next };
+    });
+  }
+
+  #resolveQuestion(questionId) {
+    const index = this.messages.findIndex((m) => m.question?.id === questionId);
+    if (index === -1) return;
+    this.messages = this.messages.with(index, { ...this.messages[index], question: null });
+  }
+
+  #applyTyping(user) {
+    if (!user || user.id === this.self?.id) return;
+
+    clearTimeout(this.#typingTimers.get(user.id));
+    this.#typingTimers.set(
+      user.id,
+      setTimeout(() => {
+        this.#typingTimers.delete(user.id);
+        this.#refreshTyping();
+      }, TYPING_CLEAR_MS),
+    );
+
+    this.#typingNames.set(user.id, user.name);
+    this.#refreshTyping();
+  }
+
+  #refreshTyping() {
+    this.typingNames = [...this.#typingTimers.keys()]
+      .map((id) => this.#typingNames.get(id))
+      .filter(Boolean);
+  }
+
+  /** Shows a transient notice, used for server-side rejections. */
+  flash(text) {
+    this.notice = text;
+    clearTimeout(this.#noticeTimer);
+    this.#noticeTimer = setTimeout(() => {
+      this.notice = '';
+    }, NOTICE_CLEAR_MS);
+  }
+
+  /** Looks up a message by ID, for rendering reply quotes. */
+  find(messageId) {
+    return this.messages.find((m) => m.id === messageId);
+  }
+
+  /** Reports whether the viewer may answer a question. */
+  mayAnswer(question) {
+    if (!question || !this.self) return false;
+    if (question.targetId && question.targetId !== this.self.id) return false;
+    if (question.adminOnly && !this.isAdmin) return false;
+    return true;
+  }
+
+  post(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    this.#send({ type: 'send', text: trimmed, replyTo: this.replyTo?.id ?? '' });
+    this.replyTo = null;
+  }
+
+  react(messageId, emoji) {
+    this.#send({ type: 'react', messageId, emoji });
+  }
+
+  setName(name) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    this.#send({ type: 'setName', name: trimmed });
+  }
+
+  answer(questionId, { approved = false, answer = '' } = {}) {
+    this.#send({ type: 'answer', questionId, approved, answer });
+  }
+
+  /** Throttled so each keystroke does not become a frame. */
+  signalTyping() {
+    const now = Date.now();
+    if (now - this.#lastTypingSent < TYPING_ECHO_MS) return;
+    this.#lastTypingSent = now;
+    this.#send({ type: 'typing' });
+  }
+
+  startReply(message) {
+    this.replyTo = message;
+  }
+
+  cancelReply() {
+    this.replyTo = null;
+  }
+}
+
+export const room = new Room();

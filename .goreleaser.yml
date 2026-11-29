@@ -6,6 +6,9 @@ before:
   hooks:
     - go mod tidy
     - go generate ./...
+    # The web chat UI is embedded with //go:embed, so it must exist before the
+    # Go build runs.
+    - make build-frontend
 
 builds:
   - id: djalgorhythm

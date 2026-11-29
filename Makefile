@@ -22,6 +22,22 @@ help: ## Show this help message
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  %-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # Development targets
+FRONTEND_DIR := internal/chat/webchat/ui
+FRONTEND_OUT := internal/chat/webchat/public
+
+build-frontend: ## Build the web chat UI bundle into the embedded asset directory
+	@echo "Building web chat UI..."
+	@if command -v pnpm > /dev/null; then \
+		rm -rf "$(FRONTEND_OUT)/assets" "$(FRONTEND_OUT)/index.html"; \
+		cd "$(FRONTEND_DIR)" && pnpm install --frozen-lockfile && pnpm build; \
+	else \
+		echo "❌ pnpm not found. Run: devenv shell"; \
+		exit 1; \
+	fi
+
+# NOTE: the UI bundle is built by GoReleaser's before-hook rather than as a
+# prerequisite here, so that `make build` and `goreleaser release` go through
+# exactly the same path and the bundle is never built twice.
 build: ## Build binary for current platform (fast, local dev)
 	@echo "Building $(BINARY_NAME) for current platform..."
 	@if command -v goreleaser > /dev/null; then \

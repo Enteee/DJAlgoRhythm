@@ -2,6 +2,7 @@ package webchat
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,6 +93,10 @@ func waitFor(t *testing.T, done func() bool, what string) {
 type httpResult struct {
 	status  int
 	cookies []*http.Cookie
+	// rawBody is always captured; body is set by getBody for tests that assert
+	// on content.
+	rawBody string
+	body    string
 }
 
 // cookie returns the named cookie value, or "" when absent.
@@ -132,7 +137,22 @@ func (r *testRoom) get(t *testing.T, path, cookie string) *httpResult {
 
 	defer func() { _ = resp.Body.Close() }()
 
-	return &httpResult{status: resp.StatusCode, cookies: resp.Cookies()}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("Failed to read the response body for %s: %v", path, err)
+	}
+
+	return &httpResult{status: resp.StatusCode, cookies: resp.Cookies(), rawBody: string(body)}
+}
+
+// getBody performs a GET and keeps the response body for assertions.
+func (r *testRoom) getBody(t *testing.T, path, cookie string) *httpResult {
+	t.Helper()
+
+	res := r.get(t, path, cookie)
+	res.body = res.rawBody
+
+	return res
 }
 
 // join exchanges an invite token for a session cookie.
