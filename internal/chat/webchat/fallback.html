@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DJAlgoRhythm</title>
+<style>
+:root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --line:#262b36; --fg:#e7e9ee; --dim:#9aa3b2; --accent:#1DB954; }
+* { box-sizing:border-box; }
+body { margin:0; font:15px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; height:100vh; }
+header { padding:.6rem .9rem; border-bottom:1px solid var(--line); display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
+header strong { color:var(--accent); }
+#who { color:var(--dim); font-size:.85em; }
+#log { flex:1; overflow-y:auto; padding:.75rem; display:flex; flex-direction:column; gap:.5rem; }
+.msg { background:var(--panel); border:1px solid var(--line); border-radius:.6rem; padding:.5rem .65rem; max-width:48rem; }
+.msg.bot { border-color:#2d4a35; }
+.msg.private { border-style:dashed; }
+.meta { font-size:.78em; color:var(--dim); margin-bottom:.15rem; }
+.quote { font-size:.8em; color:var(--dim); border-left:2px solid var(--line); padding-left:.4rem; margin-bottom:.25rem; }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; }
+.rx { margin-top:.35rem; display:flex; gap:.3rem; flex-wrap:wrap; }
+.rx button, .q button { background:#222835; color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:.1rem .5rem; cursor:pointer; font-size:.85em; }
+.rx button.mine { border-color:var(--accent); }
+.q { margin-top:.4rem; display:flex; gap:.4rem; flex-wrap:wrap; }
+form { display:flex; gap:.5rem; padding:.6rem; border-top:1px solid var(--line); }
+input { flex:1; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:.5rem; padding:.5rem .6rem; }
+button.send { background:var(--accent); color:#06250f; border:0; border-radius:.5rem; padding:.5rem 1rem; font-weight:600; cursor:pointer; }
+#typing { min-height:1.1em; padding:0 .75rem; color:var(--dim); font-size:.82em; }
+#invites { padding:.5rem .9rem; border-top:1px solid var(--line); font-size:.8em; color:var(--dim); overflow-wrap:anywhere; }
+#banner { background:#3a2c12; color:#f0d9a8; padding:.4rem .9rem; font-size:.82em; }
+</style>
+</head>
+<body>
+<div id="banner">Minimal built-in client. Run <code>make build-frontend</code> for the full interface.</div>
+<header><strong>DJAlgoRhythm</strong><span id="who"></span><span id="present"></span></header>
+<div id="log"></div>
+<div id="typing"></div>
+<form id="composer"><input id="box" placeholder="Request a song, or just chat…" autocomplete="off"><button class="send">Send</button></form>
+<div id="invites"></div>
+<script>
+const log = document.getElementById('log');
+const state = { self: null, messages: new Map(), replyTo: '' };
+let socket;
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function send(action) { if (socket && socket.readyState === 1) socket.send(JSON.stringify(action)); }
+
+function renderOne(m) {
+  let el = document.getElementById('m' + m.id);
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'm' + m.id;
+    log.appendChild(el);
+  }
+  el.className = 'msg ' + (m.kind === 'user' ? 'user' : 'bot') + (m.private ? ' private' : '');
+  const quoted = m.replyTo && state.messages.get(m.replyTo);
+  const who = m.kind === 'user' ? esc(m.senderName) : 'DJAlgoRhythm';
+  const when = new Date(m.ts).toLocaleTimeString();
+  let html = '<div class="meta">' + who + ' · ' + when + (m.private ? ' · only you' : '') + '</div>';
+  if (quoted) html += '<div class="quote">↳ ' + esc(quoted.text.slice(0, 120)) + '</div>';
+  html += '<div class="text">' + esc(m.text) + '</div>';
+  html += '<div class="rx">';
+  for (const r of (m.reactions || [])) {
+    const mine = state.self && r.users.includes(state.self.id) ? ' mine' : '';
+    html += '<button class="rx-btn' + mine + '" data-emoji="' + esc(r.emoji) + '">' + esc(r.emoji) + ' ' + r.users.length + '</button>';
+  }
+  html += '<button class="rx-btn" data-emoji="👍">👍</button><button class="rx-btn" data-emoji="👎">👎</button>';
+  html += '<button class="reply-btn">reply</button></div>';
+  if (m.question) {
+    const q = m.question;
+    const mayAnswer = !q.targetId || (state.self && q.targetId === state.self.id);
+    const adminOK = !q.adminOnly || (state.self && (state.self.role === 'admin' || state.self.role === 'owner'));
+    if (mayAnswer && adminOK) {
+      html += '<div class="q" data-qid="' + esc(q.id) + '">';
+      html += q.kind === 'text'
+        ? '<input class="q-text" placeholder="Your answer…"><button class="q-send">Reply</button>'
+        : '<button class="q-yes">Yes</button><button class="q-no">No</button>';
+      html += '</div>';
+    }
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('.rx-btn').forEach(b =>
+    b.onclick = () => send({ type: 'react', messageId: m.id, emoji: b.dataset.emoji }));
+  const replyBtn = el.querySelector('.reply-btn');
+  if (replyBtn) replyBtn.onclick = () => {
+    state.replyTo = m.id;
+    document.getElementById('box').placeholder = 'Replying to ' + (m.senderName || 'bot') + '…';
+  };
+  const q = el.querySelector('.q');
+  if (q) {
+    const qid = q.dataset.qid;
+    const yes = q.querySelector('.q-yes'), no = q.querySelector('.q-no'), go = q.querySelector('.q-send');
+    if (yes) yes.onclick = () => send({ type: 'answer', questionId: qid, approved: true });
+    if (no) no.onclick = () => send({ type: 'answer', questionId: qid, approved: false });
+    if (go) go.onclick = () => send({ type: 'answer', questionId: qid, answer: q.querySelector('.q-text').value });
+  }
+}
+
+function upsert(m) {
+  state.messages.set(m.id, m);
+  renderOne(m);
+  log.scrollTop = log.scrollHeight;
+}
+
+function onEvent(e) {
+  if (e.type === 'hello') {
+    if (e.self) {
+      state.self = e.self;
+      document.getElementById('who').textContent = e.self.name + ' (' + e.self.role + ')';
+    }
+    if (e.history) { log.innerHTML = ''; state.messages.clear(); e.history.forEach(upsert); }
+    if (e.presence) showPresence(e.presence);
+    if (e.invites) showInvites(e.invites);
+  } else if (e.type === 'message') {
+    upsert(e.message);
+  } else if (e.type === 'reaction') {
+    const m = state.messages.get(e.reaction.messageId);
+    if (!m) return;
+    m.reactions = (m.reactions || []).filter(r => r.emoji !== e.reaction.emoji);
+    if (e.reaction.users.length) m.reactions.push(e.reaction);
+    renderOne(m);
+  } else if (e.type === 'resolved') {
+    for (const m of state.messages.values()) {
+      if (m.question && m.question.id === e.questionId) { m.question = null; renderOne(m); }
+    }
+  } else if (e.type === 'deleted') {
+    state.messages.delete(e.messageId);
+    const el = document.getElementById('m' + e.messageId);
+    if (el) el.remove();
+  } else if (e.type === 'edited') {
+    const m = state.messages.get(e.messageId);
+    if (m) { m.text = e.text; renderOne(m); }
+  } else if (e.type === 'presence') {
+    showPresence(e.presence);
+  } else if (e.type === 'typing') {
+    if (state.self && e.typing.id === state.self.id) return;
+    const t = document.getElementById('typing');
+    t.textContent = e.typing.name + ' is typing…';
+    clearTimeout(t.timer);
+    t.timer = setTimeout(() => { t.textContent = ''; }, 2500);
+  } else if (e.type === 'error') {
+    const t = document.getElementById('typing');
+    t.textContent = e.reason;
+    setTimeout(() => { t.textContent = ''; }, 3000);
+  }
+}
+
+function showPresence(users) {
+  document.getElementById('present').textContent = '· ' + users.length + ' online: ' +
+    users.map(u => u.name).join(', ');
+}
+
+function showInvites(inv) {
+  let html = 'Guest link: <a href="' + esc(inv.guest) + '">' + esc(inv.guest) + '</a>';
+  if (inv.admin) html += '<br>Admin link: <a href="' + esc(inv.admin) + '">' + esc(inv.admin) + '</a>';
+  document.getElementById('invites').innerHTML = html;
+}
+
+function connect() {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  socket = new WebSocket(scheme + '://' + location.host + '/chat/ws');
+  socket.onmessage = ev => onEvent(JSON.parse(ev.data));
+  socket.onclose = () => setTimeout(connect, 1500);
+}
+
+let lastTyped = 0;
+document.getElementById('box').addEventListener('input', () => {
+  const now = Date.now();
+  if (now - lastTyped > 1500) { lastTyped = now; send({ type: 'typing' }); }
+});
+
+document.getElementById('composer').onsubmit = ev => {
+  ev.preventDefault();
+  const box = document.getElementById('box');
+  const text = box.value.trim();
+  if (!text) return;
+  if (text.startsWith('/name ')) {
+    send({ type: 'setName', name: text.slice(6).trim() });
+  } else {
+    send({ type: 'send', text, replyTo: state.replyTo });
+  }
+  box.value = '';
+  box.placeholder = 'Request a song, or just chat…';
+  state.replyTo = '';
+};
+
+connect();
+</script>
+</body>
+</html>

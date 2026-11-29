@@ -1,0 +1,150 @@
+// Package webchat implements a self-hosted, Telegram-like group chat that
+// serves as a chat.Frontend. Guests join by scanning a QR code; a second
+// invite link grants administrator privileges.
+package webchat
+
+// Message kinds carried on the wire.
+const (
+	// kindUser is a message typed by a human participant.
+	kindUser = "user"
+	// kindBot is a message produced by DJAlgoRhythm.
+	kindBot = "bot"
+)
+
+// Question kinds. They determine who may answer and how the client renders
+// the controls.
+const (
+	// questionConfirm asks the original requester to confirm a track match.
+	questionConfirm = "confirm"
+	// questionAdmin asks any administrator to approve a track.
+	questionAdmin = "admin"
+	// questionQueue asks any administrator to approve an auto-queued track.
+	questionQueue = "queue"
+	// questionText asks one specific user a free-text question.
+	questionText = "text"
+)
+
+// Server-to-client envelope types.
+const (
+	// eventHello carries the initial room state for a joining client.
+	eventHello = "hello"
+	// eventMessage carries a single new message.
+	eventMessage = "message"
+	// eventReaction carries the current reactors for one emoji on one message.
+	eventReaction = "reaction"
+	// eventPresence carries the full list of connected users.
+	eventPresence = "presence"
+	// eventTyping signals that a user is composing a message.
+	eventTyping = "typing"
+	// eventResolved tells clients a question no longer accepts answers.
+	eventResolved = "resolved"
+	// eventDeleted tells clients to drop a message.
+	eventDeleted = "deleted"
+	// eventEdited carries replacement text for an existing message.
+	eventEdited = "edited"
+	// eventError reports a rejected client action.
+	eventError = "error"
+)
+
+// Client-to-server envelope types.
+const (
+	// actionSend posts a new message to the room.
+	actionSend = "send"
+	// actionReact toggles one emoji reaction on a message.
+	actionReact = "react"
+	// actionTyping signals that the sender is composing.
+	actionTyping = "typing"
+	// actionSetName changes the sender's display name.
+	actionSetName = "setName"
+	// actionAnswer answers a pending question.
+	actionAnswer = "answer"
+)
+
+// wireUser is a participant as seen by clients.
+type wireUser struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+// wireReaction lists everyone who reacted to a message with one emoji. The
+// client derives both the count and whether the viewer is among them, which
+// keeps the payload identical for every recipient.
+type wireReaction struct {
+	MessageID string   `json:"messageId"`
+	Emoji     string   `json:"emoji"`
+	Users     []string `json:"users"`
+}
+
+// wireQuestion is a prompt awaiting an answer.
+type wireQuestion struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Prompt string `json:"prompt"`
+	// TargetID, when set, is the only user whose answer counts. Clients use it
+	// to decide whether to show the controls at all.
+	TargetID string `json:"targetId,omitempty"`
+	// AdminOnly marks questions answerable by any administrator.
+	AdminOnly bool `json:"adminOnly,omitempty"`
+}
+
+// wireMessage is a message as seen by clients.
+type wireMessage struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	SenderID   string `json:"senderId,omitempty"`
+	SenderName string `json:"senderName,omitempty"`
+	Text       string `json:"text"`
+	ReplyTo    string `json:"replyTo,omitempty"`
+	Timestamp  int64  `json:"ts"`
+	// Private marks a message only its recipient can see.
+	Private   bool           `json:"private,omitempty"`
+	Reactions []wireReaction `json:"reactions,omitempty"`
+	Question  *wireQuestion  `json:"question,omitempty"`
+}
+
+// inviteLinks holds the join URLs shown in the UI. Guests only ever receive
+// Guest; Admin is populated for administrators.
+type inviteLinks struct {
+	Guest string `json:"guest"`
+	Admin string `json:"admin,omitempty"`
+}
+
+// serverEvent is the single envelope used for every server-to-client message.
+// A flat union keeps the client's dispatch to one switch on Type.
+type serverEvent struct {
+	Type string `json:"type"`
+
+	Self     *wireUser     `json:"self,omitempty"`
+	Room     string        `json:"room,omitempty"`
+	Invites  *inviteLinks  `json:"invites,omitempty"`
+	History  []wireMessage `json:"history,omitempty"`
+	Presence []wireUser    `json:"presence,omitempty"`
+	Message  *wireMessage  `json:"message,omitempty"`
+	Reaction *wireReaction `json:"reaction,omitempty"`
+	Typing   *wireUser     `json:"typing,omitempty"`
+	Question *wireQuestion `json:"question,omitempty"`
+
+	// MessageID is the subject of edited and deleted events.
+	MessageID string `json:"messageId,omitempty"`
+	// Text carries replacement text for edited events.
+	Text string `json:"text,omitempty"`
+	// QuestionID is the subject of resolved events.
+	QuestionID string `json:"questionId,omitempty"`
+	// Reason explains an error event.
+	Reason string `json:"reason,omitempty"`
+}
+
+// clientAction is the single envelope used for every client-to-server message.
+type clientAction struct {
+	Type string `json:"type"`
+
+	Text       string `json:"text,omitempty"`
+	ReplyTo    string `json:"replyTo,omitempty"`
+	MessageID  string `json:"messageId,omitempty"`
+	Emoji      string `json:"emoji,omitempty"`
+	Name       string `json:"name,omitempty"`
+	QuestionID string `json:"questionId,omitempty"`
+	Approved   bool   `json:"approved,omitempty"`
+	Answer     string `json:"answer,omitempty"`
+}

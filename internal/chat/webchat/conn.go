@@ -1,0 +1,171 @@
+package webchat
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+	"go.uber.org/zap"
+)
+
+const (
+	// frameWriteTimeout bounds a single outbound frame.
+	frameWriteTimeout = 10 * time.Second
+	// readLimit caps an inbound frame. Chat messages are small; anything
+	// larger is either a bug or an attempt to exhaust memory.
+	readLimit = 32 * 1024
+	// pingInterval keeps idle connections alive through proxies that would
+	// otherwise time them out.
+	pingInterval = 30 * time.Second
+)
+
+// errUnknownAction reports a client action this server does not implement.
+var errUnknownAction = errors.New("webchat: unknown action")
+
+// connection is one connected WebSocket client. Only the write loop ever
+// writes to the underlying socket, because concurrent writes are not allowed.
+type connection struct {
+	id     int64
+	userID string
+	out    chan *serverEvent
+
+	closeOnce sync.Once
+	cancel    context.CancelFunc
+}
+
+// newConnection creates a connection whose lifetime is bounded by cancel.
+func newConnection(userID string, cancel context.CancelFunc) *connection {
+	return &connection{
+		userID: userID,
+		out:    make(chan *serverEvent, outboundBuffer),
+		cancel: cancel,
+	}
+}
+
+// send queues an event. A client too slow to keep up loses updates rather than
+// stalling the whole room; it will resynchronise on reconnect.
+func (c *connection) send(event *serverEvent) {
+	select {
+	case c.out <- event:
+	default:
+	}
+}
+
+// close ends the connection's context, unwinding both loops.
+func (c *connection) close() {
+	c.closeOnce.Do(c.cancel)
+}
+
+// serveConn runs one client until its context ends or the socket fails.
+func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess session) {
+	socket.SetReadLimit(readLimit)
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	c := newConnection(sess.UserID, cancel)
+	hello := h.register(c, sess.Role)
+
+	defer h.unregister(c)
+
+	c.send(hello)
+	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+
+	var writers sync.WaitGroup
+
+	writers.Add(1)
+
+	go func() {
+		defer writers.Done()
+
+		h.writeLoop(ctx, socket, c)
+	}()
+
+	h.readLoop(ctx, socket, c)
+	cancel()
+	writers.Wait()
+}
+
+// writeLoop is the only writer on the socket. It drains queued events and
+// pings periodically to keep the connection alive.
+func (h *Hub) writeLoop(ctx context.Context, socket *websocket.Conn, c *connection) {
+	ticker := time.NewTicker(pingInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event := <-c.out:
+			if err := h.writeEvent(ctx, socket, event); err != nil {
+				h.logger.Debug("Dropping client after write failure",
+					zap.String("userID", c.userID), zap.Error(err))
+
+				return
+			}
+		case <-ticker.C:
+			pingCtx, cancelPing := context.WithTimeout(ctx, frameWriteTimeout)
+			err := socket.Ping(pingCtx)
+
+			cancelPing()
+
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+// writeEvent writes one event with its own deadline.
+func (h *Hub) writeEvent(ctx context.Context, socket *websocket.Conn, event *serverEvent) error {
+	writeCtx, cancel := context.WithTimeout(ctx, frameWriteTimeout)
+	defer cancel()
+
+	return wsjson.Write(writeCtx, socket, event)
+}
+
+// readLoop consumes client actions until the socket closes.
+func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connection) {
+	for {
+		var action clientAction
+
+		if err := wsjson.Read(ctx, socket, &action); err != nil {
+			h.logger.Debug("Client read loop ended",
+				zap.String("userID", c.userID), zap.Error(err))
+
+			return
+		}
+
+		if err := h.handleAction(c, &action); err != nil {
+			h.logger.Debug("Rejected client action",
+				zap.String("userID", c.userID),
+				zap.String("action", action.Type),
+				zap.Error(err))
+
+			c.send(&serverEvent{Type: eventError, Reason: err.Error()})
+		}
+	}
+}
+
+// handleAction applies one client action to the room.
+func (h *Hub) handleAction(c *connection, action *clientAction) error {
+	switch action.Type {
+	case actionSend:
+		return h.postUserMessage(c.userID, action.Text, action.ReplyTo)
+	case actionReact:
+		return h.toggleReaction(action.MessageID, action.Emoji, c.userID)
+	case actionTyping:
+		h.signalTyping(c.userID)
+
+		return nil
+	case actionSetName:
+		return h.setName(c.userID, action.Name)
+	case actionAnswer:
+		return h.answerQuestion(c.userID, action.QuestionID, action.Answer, action.Approved)
+	default:
+		return errUnknownAction
+	}
+}

@@ -1,0 +1,526 @@
+package webchat
+
+import (
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"djalgorhythm/internal/chat"
+)
+
+// register attaches a connection to the room and returns the hello event that
+// brings the client up to date. Presence must be broadcast by the caller.
+func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	user := h.userLocked(c.userID, role)
+	user.conns++
+
+	c.id = h.nextConnID
+	h.nextConnID++
+	h.conns[c.id] = c
+
+	// Guests must never learn the admin link.
+	invites := h.invites
+	if !user.role.IsAdmin() {
+		invites.Admin = ""
+	}
+
+	return &serverEvent{
+		Type:     eventHello,
+		Self:     &wireUser{ID: user.id, Name: user.name, Role: string(user.role)},
+		Room:     h.roomID,
+		Invites:  &invites,
+		History:  h.historyFor(user.id),
+		Presence: h.presenceLocked(),
+	}
+}
+
+// unregister detaches a connection from the room.
+func (h *Hub) unregister(c *connection) {
+	h.mu.Lock()
+	delete(h.conns, c.id)
+
+	if user, ok := h.users[c.userID]; ok && user.conns > 0 {
+		user.conns--
+	}
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+}
+
+// truncate clips s to at most limit bytes without splitting a rune.
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+
+	clipped := s[:limit]
+	for clipped != "" && !utf8.ValidString(clipped) {
+		clipped = clipped[:len(clipped)-1]
+	}
+
+	return clipped
+}
+
+// postUserMessage records a message from a participant, broadcasts it, and
+// hands it to the dispatcher.
+func (h *Hub) postUserMessage(userID, text, replyTo string) error {
+	text = truncate(strings.TrimSpace(text), maxTextLength)
+	if text == "" {
+		return errEmptyMessage
+	}
+
+	h.mu.Lock()
+	user := h.userLocked(userID, chat.RoleMember)
+	msg := &storedMessage{
+		id:         h.nextID(),
+		kind:       kindUser,
+		senderID:   user.id,
+		senderName: user.name,
+		text:       text,
+		replyTo:    replyTo,
+		timestamp:  time.Now(),
+	}
+	h.append(msg)
+
+	event := &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg))}
+	handler := h.handler
+	inbound := &chat.Message{
+		ID:         msg.id,
+		ChatID:     h.roomID,
+		SenderID:   msg.senderID,
+		SenderName: msg.senderName,
+		Text:       msg.text,
+		URLs:       h.parser.ExtractURLs(msg.text),
+		IsGroup:    true,
+	}
+	h.mu.Unlock()
+
+	h.broadcast(event)
+
+	if handler != nil {
+		handler(inbound)
+	}
+
+	return nil
+}
+
+// ptr returns a pointer to v. Used to inline wire values into event structs.
+func ptr[T any](v T) *T {
+	return &v
+}
+
+// postBot records a message from the bot and broadcasts it.
+func (h *Hub) postBot(replyTo, text string) string {
+	return h.postInternal("", replyTo, text, "")
+}
+
+// postPrivate records a message only userID can see.
+func (h *Hub) postPrivate(userID, text string) string {
+	return h.postInternal(userID, "", text, "")
+}
+
+// postInternal records a bot message and broadcasts it to its audience.
+func (h *Hub) postInternal(visibleTo, replyTo, text, questionID string) string {
+	h.mu.Lock()
+	msg := &storedMessage{
+		id:         h.nextID(),
+		kind:       kindBot,
+		senderID:   h.bot.ID,
+		senderName: h.bot.DisplayName,
+		text:       truncate(text, maxTextLength),
+		replyTo:    replyTo,
+		timestamp:  time.Now(),
+		visibleTo:  visibleTo,
+		questionID: questionID,
+	}
+	h.append(msg)
+
+	event := &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg))}
+	h.mu.Unlock()
+
+	h.deliver(event, visibleTo)
+
+	return msg.id
+}
+
+// questionSpec describes a prompt to post.
+type questionSpec struct {
+	kind   string
+	prompt string
+	// targetUser restricts answering to one user.
+	targetUser string
+	// adminOnly restricts answering to administrators.
+	adminOnly bool
+	// replyTo quotes an existing message.
+	replyTo string
+	// recipients, when non-empty, posts one private copy per user instead of a
+	// single public message. This mirrors Telegram's per-admin direct messages,
+	// which keep admin approval out of the room's view.
+	recipients []string
+}
+
+// postQuestion records a prompt awaiting an answer and posts the message(s)
+// carrying it. The returned IDs are every message created for the prompt.
+func (h *Hub) postQuestion(spec *questionSpec) (question *pendingQuestion, messageIDs []string) {
+	h.mu.Lock()
+	question = &pendingQuestion{
+		id:         "q" + h.nextID(),
+		kind:       spec.kind,
+		prompt:     spec.prompt,
+		targetUser: spec.targetUser,
+		adminOnly:  spec.adminOnly,
+		boolAnswer: make(chan bool, 1),
+		textAnswer: make(chan string, 1),
+	}
+	h.questions[question.id] = question
+	h.mu.Unlock()
+
+	if len(spec.recipients) == 0 {
+		messageIDs = append(messageIDs, h.postInternal("", spec.replyTo, spec.prompt, question.id))
+	} else {
+		for _, recipient := range spec.recipients {
+			messageIDs = append(messageIDs,
+				h.postInternal(recipient, spec.replyTo, spec.prompt, question.id))
+		}
+	}
+
+	h.mu.Lock()
+	question.messageIDs = messageIDs
+	h.mu.Unlock()
+
+	return question, messageIDs
+}
+
+// retireQuestion stops a question accepting answers and removes the prompts it
+// created, which is how a resolved or timed-out prompt disappears.
+func (h *Hub) retireQuestion(question *pendingQuestion) {
+	h.mu.Lock()
+	messageIDs := append([]string(nil), question.messageIDs...)
+	h.mu.Unlock()
+
+	h.resolveQuestion(question.id)
+
+	for _, messageID := range messageIDs {
+		h.deleteMessage(messageID)
+	}
+
+	h.forgetQuestion(question.id)
+}
+
+// authorizeAnswer reports whether userID may answer question.
+func (h *Hub) authorizeAnswer(question *pendingQuestion, userID string, role chat.Role) error {
+	if question.targetUser != "" && question.targetUser != userID {
+		return errNotYourQuestion
+	}
+
+	if question.adminOnly && !role.IsAdmin() {
+		return errAdminOnly
+	}
+
+	return nil
+}
+
+// answerQuestion records a client's answer to a pending question.
+func (h *Hub) answerQuestion(userID, questionID, answer string, approved bool) error {
+	h.mu.Lock()
+	question, ok := h.questions[questionID]
+	if !ok || question.resolved {
+		h.mu.Unlock()
+
+		return errUnknownQuestion
+	}
+
+	role := chat.RoleMember
+	if user, known := h.users[userID]; known {
+		role = user.role
+	}
+
+	if err := h.authorizeAnswer(question, userID, role); err != nil {
+		h.mu.Unlock()
+
+		return err
+	}
+
+	question.resolved = true
+	h.mu.Unlock()
+
+	// Buffered channels, so neither send can block even if the waiter is gone.
+	if question.kind == questionText {
+		question.textAnswer <- answer
+	} else {
+		question.boolAnswer <- approved
+	}
+
+	h.broadcast(&serverEvent{Type: eventResolved, QuestionID: questionID})
+
+	return nil
+}
+
+// resolveQuestion marks a question answered without an answer, which is what
+// a timeout or a cancellation looks like to clients.
+func (h *Hub) resolveQuestion(questionID string) {
+	h.mu.Lock()
+	question, ok := h.questions[questionID]
+	if ok {
+		question.resolved = true
+	}
+	h.mu.Unlock()
+
+	if !ok {
+		return
+	}
+
+	h.broadcast(&serverEvent{Type: eventResolved, QuestionID: questionID})
+}
+
+// forgetQuestion drops a question's bookkeeping once nobody is waiting.
+func (h *Hub) forgetQuestion(questionID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	delete(h.questions, questionID)
+}
+
+// setReaction adds or removes one user's reaction. Callers must hold h.mu.
+func (h *Hub) setReaction(messageID, emoji, userID string, on bool) {
+	byEmoji, ok := h.reactions[messageID]
+	if !ok {
+		if !on {
+			return
+		}
+
+		byEmoji = make(map[string]map[string]bool)
+		h.reactions[messageID] = byEmoji
+	}
+
+	users, ok := byEmoji[emoji]
+	if !ok {
+		if !on {
+			return
+		}
+
+		users = make(map[string]bool)
+		byEmoji[emoji] = users
+	}
+
+	if on {
+		users[userID] = true
+	} else {
+		delete(users, userID)
+	}
+
+	if len(users) == 0 {
+		delete(byEmoji, emoji)
+	}
+}
+
+// toggleReaction flips one user's reaction on a message and broadcasts the result.
+func (h *Hub) toggleReaction(messageID, emoji, userID string) error {
+	emoji = truncate(strings.TrimSpace(emoji), maxEmojiLength)
+	if emoji == "" {
+		return errEmptyMessage
+	}
+
+	h.mu.Lock()
+	already := h.reactions[messageID][emoji][userID]
+	h.setReaction(messageID, emoji, userID, !already)
+
+	event := &serverEvent{
+		Type:     eventReaction,
+		Reaction: ptr(h.reactionFor(messageID, emoji)),
+	}
+	h.mu.Unlock()
+
+	h.broadcast(event)
+	h.notifyReactionWatchers(messageID)
+
+	return nil
+}
+
+// botReact adds the bot's own reaction, which is idempotent so repeated calls
+// do not toggle it off.
+func (h *Hub) botReact(messageID, emoji string) {
+	h.mu.Lock()
+	h.setReaction(messageID, emoji, h.bot.ID, true)
+	event := &serverEvent{
+		Type:     eventReaction,
+		Reaction: ptr(h.reactionFor(messageID, emoji)),
+	}
+	h.mu.Unlock()
+
+	h.broadcast(event)
+	h.notifyReactionWatchers(messageID)
+}
+
+// reactionFor renders one emoji's reactors on a message. Callers must hold h.mu.
+func (h *Hub) reactionFor(messageID, emoji string) wireReaction {
+	users := h.reactions[messageID][emoji]
+	reactors := make([]string, 0, len(users))
+	for userID := range users {
+		reactors = append(reactors, userID)
+	}
+
+	return wireReaction{MessageID: messageID, Emoji: emoji, Users: reactors}
+}
+
+// countReactors counts distinct users who reacted to messageID with emoji,
+// ignoring the bot's own seed reaction and the excluded user.
+func (h *Hub) countReactors(messageID, emoji, exclude string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	count := 0
+	for userID := range h.reactions[messageID][emoji] {
+		if userID == h.bot.ID || userID == exclude {
+			continue
+		}
+
+		count++
+	}
+
+	return count
+}
+
+// watchReactions returns a channel signaled whenever reactions on messageID
+// change, plus a function that stops watching.
+func (h *Hub) watchReactions(messageID string) (changed <-chan struct{}, stop func()) {
+	signal := make(chan struct{}, 1)
+
+	h.mu.Lock()
+	h.watchers[messageID] = append(h.watchers[messageID], signal)
+	h.mu.Unlock()
+
+	return signal, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+
+		remaining := h.watchers[messageID][:0]
+		for _, existing := range h.watchers[messageID] {
+			if existing != signal {
+				remaining = append(remaining, existing)
+			}
+		}
+
+		if len(remaining) == 0 {
+			delete(h.watchers, messageID)
+
+			return
+		}
+
+		h.watchers[messageID] = remaining
+	}
+}
+
+// notifyReactionWatchers wakes anyone counting reactions on messageID.
+func (h *Hub) notifyReactionWatchers(messageID string) {
+	h.mu.Lock()
+	signals := append([]chan struct{}(nil), h.watchers[messageID]...)
+	h.mu.Unlock()
+
+	for _, signal := range signals {
+		select {
+		case signal <- struct{}{}:
+		default:
+			// A signal is already pending; the watcher will re-read the count.
+		}
+	}
+}
+
+// setName changes a participant's display name and announces the new presence.
+func (h *Hub) setName(userID, name string) error {
+	name = truncate(strings.TrimSpace(name), maxNameLength)
+	if name == "" {
+		return errEmptyMessage
+	}
+
+	h.mu.Lock()
+	user := h.userLocked(userID, chat.RoleMember)
+	user.name = name
+	self := &wireUser{ID: user.id, Name: user.name, Role: string(user.role)}
+	h.mu.Unlock()
+
+	h.deliver(&serverEvent{Type: eventHello, Self: self}, userID)
+	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+
+	return nil
+}
+
+// signalTyping tells the room that userID is composing.
+func (h *Hub) signalTyping(userID string) {
+	h.mu.Lock()
+	user, ok := h.users[userID]
+	if !ok {
+		h.mu.Unlock()
+
+		return
+	}
+
+	typing := &wireUser{ID: user.id, Name: user.name, Role: string(user.role)}
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventTyping, Typing: typing})
+}
+
+// deleteMessage drops a message from the room.
+func (h *Hub) deleteMessage(messageID string) {
+	h.mu.Lock()
+	remaining := make([]*storedMessage, 0, len(h.history))
+	for _, msg := range h.history {
+		if msg.id != messageID {
+			remaining = append(remaining, msg)
+		}
+	}
+
+	h.history = remaining
+	delete(h.reactions, messageID)
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventDeleted, MessageID: messageID})
+}
+
+// editMessage replaces a message's text. An empty newText means "keep the text
+// but drop the controls", which is how the dispatcher retires a stale prompt.
+func (h *Hub) editMessage(messageID, newText string) {
+	h.mu.Lock()
+	var questionID string
+
+	for _, msg := range h.history {
+		if msg.id != messageID {
+			continue
+		}
+
+		questionID = msg.questionID
+		if newText != "" {
+			msg.text = truncate(newText, maxTextLength)
+		}
+
+		break
+	}
+	h.mu.Unlock()
+
+	if questionID != "" {
+		h.resolveQuestion(questionID)
+	}
+
+	if newText != "" {
+		h.broadcast(&serverEvent{Type: eventEdited, MessageID: messageID, Text: newText})
+	}
+}
+
+// closeAll disconnects every client. Used on shutdown, because the HTTP
+// server's own graceful shutdown does not close hijacked connections.
+func (h *Hub) closeAll() {
+	h.mu.Lock()
+	conns := make([]*connection, 0, len(h.conns))
+	for _, c := range h.conns {
+		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+
+	for _, c := range conns {
+		c.close()
+	}
+}

@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/bits-and-blooms/bloom/v3 v3.6.0
+	github.com/coder/websocket v1.8.15
 	github.com/go-telegram/bot v1.17.0
 	github.com/hashicorp/golang-lru/v2 v2.0.7
 	github.com/openai/openai-go v1.12.0

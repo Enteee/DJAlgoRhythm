@@ -57,6 +57,7 @@ var englishMessages = map[string]string{
 	"button.not_this": "👎 Not this",
 
 	// Bot status messages
+	"bot.name":     "DJAlgoRhythm",
 	"bot.startup":  "🎵 I am now online and ready to add music to your playlist!\n\n📀 Playlist: %s",
 	"bot.shutdown": "🎵 I am going offline. See you later!\n\n📀 All songs from this session: %s",
 	"bot.help_message": "🎵 DJAlgoRhythm Music Bot Help\n\n" +

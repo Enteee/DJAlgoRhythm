@@ -26,7 +26,7 @@ func TestCreateHTTPServer(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	server := createHTTPServer(config, mux)
+	server := createHTTPServer(config, mux, nil)
 
 	expectedAddr := "0.0.0.0:9090"
 	if server.Addr != expectedAddr {
@@ -37,12 +37,52 @@ func TestCreateHTTPServer(t *testing.T) {
 		t.Errorf("createHTTPServer() Handler mismatch")
 	}
 
-	if server.ReadTimeout != config.ReadTimeout {
-		t.Errorf("createHTTPServer() ReadTimeout = %v, expected %v", server.ReadTimeout, config.ReadTimeout)
+	// The configured read timeout applies to headers only. A whole-request
+	// ReadTimeout would cut off a long-lived WebSocket.
+	if server.ReadHeaderTimeout != config.ReadTimeout {
+		t.Errorf("createHTTPServer() ReadHeaderTimeout = %v, expected %v",
+			server.ReadHeaderTimeout, config.ReadTimeout)
 	}
 
-	if server.WriteTimeout != config.WriteTimeout {
-		t.Errorf("createHTTPServer() WriteTimeout = %v, expected %v", server.WriteTimeout, config.WriteTimeout)
+	if server.ReadTimeout != 0 {
+		t.Errorf("createHTTPServer() ReadTimeout = %v, expected 0 so streaming requests survive",
+			server.ReadTimeout)
+	}
+
+	// WriteTimeout applies per connection, so any non-zero value severs
+	// WebSockets. Ordinary routes get a per-response deadline instead.
+	if server.WriteTimeout != 0 {
+		t.Errorf("createHTTPServer() WriteTimeout = %v, expected 0 so WebSockets survive",
+			server.WriteTimeout)
+	}
+
+	if server.IdleTimeout == 0 {
+		t.Error("createHTTPServer() IdleTimeout is unset; abandoned keep-alive connections would never close")
+	}
+}
+
+func TestCreateHTTPServerRegistersShutdownHooks(t *testing.T) {
+	config := &core.ServerConfig{Host: "127.0.0.1", Port: 9090, ReadTimeout: 10 * time.Second}
+
+	called := make(chan struct{}, 1)
+	mounts := []Mount{{
+		Patterns:   []string{"/chat/"},
+		Handler:    http.NewServeMux(),
+		OnShutdown: func() { called <- struct{}{} },
+	}}
+
+	server := createHTTPServer(config, http.NewServeMux(), mounts)
+
+	// Shutdown runs the registered hooks. Without them, hijacked connections
+	// stay open and Shutdown blocks until its timeout.
+	if err := server.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown returned error: %v", err)
+	}
+
+	select {
+	case <-called:
+	case <-time.After(2 * time.Second):
+		t.Error("Shutdown did not run the mount's OnShutdown hook")
 	}
 }
 

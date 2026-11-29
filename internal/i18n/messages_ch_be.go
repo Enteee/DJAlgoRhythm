@@ -57,6 +57,7 @@ var berneseGermanMessages = map[string]string{
 	"button.not_this": "👎 Nö, nid das",
 
 	// Bot status messages
+	"bot.name":     "DJAlgoRhythm",
 	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 Playlist: %s",
 	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 Aui Lieder vo dere Session: %s",
 	"bot.help_message": "🎵 DJAlgoRhythm Musig Bot Hiuf\n\n" +

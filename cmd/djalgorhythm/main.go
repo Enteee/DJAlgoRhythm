@@ -22,6 +22,7 @@ import (
 
 	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/chat/telegram"
+	"djalgorhythm/internal/chat/webchat"
 	"djalgorhythm/internal/core"
 	httpserver "djalgorhythm/internal/http"
 	"djalgorhythm/internal/i18n"
@@ -78,6 +79,14 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is .env)")
 	rootCmd.PersistentFlags().String("log-level", "info", "log level (debug, info, warn, error)")
 	rootCmd.PersistentFlags().String("log-format", "text", "log format (json, text)")
+	rootCmd.PersistentFlags().String("chat-frontend", core.FrontendWebchat,
+		fmt.Sprintf("Chat frontend to run (%s, %s)", core.FrontendWebchat, core.FrontendTelegram))
+	rootCmd.PersistentFlags().String("public-url", "",
+		"Externally reachable base URL for web chat invite links (defaults to the LAN address)")
+	rootCmd.PersistentFlags().Int("webchat-history-size", core.DefaultWebchatHistoryLimit,
+		"Number of recent web chat messages replayed to joining clients")
+	rootCmd.PersistentFlags().String("webchat-session-secret", "",
+		"Secret signing web chat identity cookies (random each run when empty)")
 	rootCmd.PersistentFlags().String("telegram-bot-token", "", "Telegram bot token")
 	rootCmd.PersistentFlags().Int64("telegram-group-id", 0, "Telegram group ID")
 	rootCmd.PersistentFlags().String("spotify-client-id", "", "Spotify client ID")
@@ -147,7 +156,7 @@ func initConfig() {
 func buildConfig() *core.Config {
 	cfg := core.DefaultConfig()
 
-	configureTelegram(cfg)
+	configureChat(cfg)
 	configureSpotify(cfg)
 	configureLLM(cfg)
 	configureServer(cfg)
@@ -156,12 +165,26 @@ func buildConfig() *core.Config {
 	return cfg
 }
 
-func configureTelegram(cfg *core.Config) {
-	cfg.Telegram.BotToken = viper.GetString("telegram-bot-token")
-	cfg.Telegram.GroupID = viper.GetInt64("telegram-group-id")
+func configureChat(cfg *core.Config) {
+	cfg.Chat.Frontend = viper.GetString("chat-frontend")
+	if cfg.Chat.Frontend == "" {
+		cfg.Chat.Frontend = core.FrontendWebchat
+	}
+
 	cfg.Chat.AdminApproval = viper.GetBool("admin-approval")
 	cfg.Chat.AdminNeedsApproval = viper.GetBool("admin-needs-approval")
 	cfg.Chat.CommunityApproval = viper.GetInt("community-approval")
+
+	cfg.Webchat.PublicURL = viper.GetString("public-url")
+	cfg.Webchat.HistoryLimit = viper.GetInt("webchat-history-size")
+	if cfg.Webchat.HistoryLimit <= 0 {
+		cfg.Webchat.HistoryLimit = core.DefaultWebchatHistoryLimit
+	}
+
+	cfg.Webchat.SessionSecret = viper.GetString("webchat-session-secret")
+
+	cfg.Telegram.BotToken = viper.GetString("telegram-bot-token")
+	cfg.Telegram.GroupID = viper.GetInt64("telegram-group-id")
 }
 
 func configureSpotify(cfg *core.Config) {
@@ -336,7 +359,10 @@ type services struct {
 func initializeServices(ctx context.Context) (*services, error) {
 	dedup := store.NewDedupStore(defaultDedupStoreCapacity, defaultDedupStoreFalsePositiveRate)
 
-	frontend := createChatFrontend()
+	frontend, mounts, err := createChatFrontend()
+	if err != nil {
+		return nil, err
+	}
 
 	llmProvider, err := createLLMProvider()
 	if err != nil {
@@ -351,7 +377,7 @@ func initializeServices(ctx context.Context) (*services, error) {
 	// Create music link manager for multi-provider support.
 	musicLinkMgr := core.NewMusicLinkManagerAdapter()
 
-	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"))
+	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), mounts...)
 	dispatcher := core.NewDispatcher(config, frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
@@ -365,7 +391,21 @@ func initializeServices(ctx context.Context) (*services, error) {
 	}, nil
 }
 
-func createChatFrontend() chat.Frontend {
+// createChatFrontend builds the configured chat frontend. The web chat also
+// returns HTTP mounts, because it is served by the application's own server.
+func createChatFrontend() (chat.Frontend, []httpserver.Mount, error) {
+	switch config.Chat.Frontend {
+	case core.FrontendTelegram:
+		return createTelegramFrontend(), nil, nil
+	case core.FrontendWebchat:
+		return createWebchatFrontend()
+	default:
+		return nil, nil, fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
+			config.Chat.Frontend, core.FrontendWebchat, core.FrontendTelegram)
+	}
+}
+
+func createTelegramFrontend() chat.Frontend {
 	telegramConfig := &telegram.Config{
 		BotToken:           config.Telegram.BotToken,
 		GroupID:            config.Telegram.GroupID,
@@ -382,7 +422,43 @@ func createChatFrontend() chat.Frontend {
 	logger.Info("Using Telegram as chat frontend",
 		zap.Bool("admin_approval", config.Chat.AdminApproval),
 		zap.String("language", config.App.Language))
+
 	return frontend
+}
+
+func createWebchatFrontend() (chat.Frontend, []httpserver.Mount, error) {
+	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
+
+	frontend, err := webchat.NewFrontend(&webchat.Config{
+		PublicURL:         publicURL,
+		HistoryLimit:      config.Webchat.HistoryLimit,
+		SessionSecret:     config.Webchat.SessionSecret,
+		AdminApproval:     config.Chat.AdminApproval,
+		CommunityApproval: config.Chat.CommunityApproval,
+		Language:          config.App.Language,
+	}, logger.Named("webchat"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to create web chat frontend: %w", err)
+	}
+
+	guestInvite, adminInvite := frontend.InviteLinks()
+	logger.Info("Using the built-in web chat as chat frontend",
+		zap.String("public_url", publicURL),
+		zap.Bool("admin_approval", config.Chat.AdminApproval),
+		zap.String("language", config.App.Language))
+	logger.Info("Share this link with guests", zap.String("guest_invite", guestInvite))
+	logger.Info("Keep this link private; it grants playback control",
+		zap.String("admin_invite", adminInvite))
+
+	mounts := []httpserver.Mount{{
+		Patterns: webchat.MountPaths(),
+		Handler:  frontend.Handler(),
+		// WebSockets are hijacked connections, which http.Server.Shutdown
+		// leaves open; without this, shutdown waits for the full timeout.
+		OnShutdown: frontend.Close,
+	}}
+
+	return frontend, mounts, nil
 }
 
 func createLLMProvider() (core.LLMProvider, error) {
@@ -520,16 +596,30 @@ func validateConfig() error {
 }
 
 func validateChatFrontends() error {
-	// Validate Telegram configuration (required)
-	if config.Telegram.BotToken == "" {
-		return errors.New("telegram bot token is required")
+	switch config.Chat.Frontend {
+	case core.FrontendWebchat:
+		// The web chat needs no credentials; it mints its own invite tokens.
+		return nil
+	case core.FrontendTelegram:
+		return validateTelegramConfig()
+	default:
+		return fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
+			config.Chat.Frontend, core.FrontendWebchat, core.FrontendTelegram)
 	}
+}
+
+func validateTelegramConfig() error {
+	if config.Telegram.BotToken == "" {
+		return errors.New("telegram bot token is required when --chat-frontend=telegram")
+	}
+
 	if config.Telegram.GroupID == 0 {
 		// Interactive group selection if group ID not provided
 		groupID, err := promptForTelegramGroup()
 		if err != nil {
 			return fmt.Errorf("failed to select Telegram group: %w", err)
 		}
+
 		config.Telegram.GroupID = groupID
 		logger.Info("Selected Telegram group interactively", zap.Int64("groupID", groupID))
 	}
@@ -609,10 +699,11 @@ func generateEnvExampleContent(cmd *cobra.Command) string {
 	content.WriteString("## CLI equivalent: --<section>-<setting>\n")
 	content.WriteString("#\n")
 	content.WriteString("## =============================================================================\n")
-	content.WriteString("## TELEGRAM CONFIGURATION - Required\n")
+	content.WriteString("## CHAT CONFIGURATION - Required\n")
 	content.WriteString("## =============================================================================\n\n")
 
 	// Generate sections
+	generateChatSection(&content, cmd)
 	generateTelegramSection(&content, cmd)
 	generateSpotifySection(&content, cmd)
 	generateLLMSection(&content, cmd)
@@ -635,19 +726,48 @@ func getDefaultValueString(cmd *cobra.Command, flagName string) string {
 	return ""
 }
 
-func generateTelegramSection(content *strings.Builder, cmd *cobra.Command) {
+func generateChatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## Telegram Bot Setup\n")
+	content.WriteString("## Chat Frontend\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --telegram-bot-token, --telegram-group-id\n")
+	content.WriteString("## CLI: --chat-frontend\n")
 
-	content.WriteString("## Bot token from @BotFather (REQUIRED)\n")
-	fmt.Fprintf(content, "%s=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11\n",
-		flagToEnvVar("telegram-bot-token"))
-	content.WriteString("## Group ID (auto-detected if not set, get from @userinfobot)\n")
-	fmt.Fprintf(content, "%s=-100xxxxxxxxxx\n", flagToEnvVar("telegram-group-id"))
+	frontendDefault := getDefaultValueString(cmd, "chat-frontend")
+
+	fmt.Fprintf(content, "## Which chat frontend to run: %s or %s (default: %s)\n",
+		core.FrontendWebchat, core.FrontendTelegram, frontendDefault)
+	content.WriteString("## NOTE: existing Telegram deployments must set this to 'telegram' explicitly.\n")
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("chat-frontend"), frontendDefault)
 	content.WriteString("\n")
-	content.WriteString("## Admin and Community Approval\n")
+
+	generateWebchatSection(content, cmd)
+	generateApprovalSection(content, cmd)
+}
+
+func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
+	content.WriteString("## -----------------------------------------------------------------------------\n")
+	content.WriteString("## Built-in Web Chat (used when chat-frontend=webchat)\n")
+	content.WriteString("## -----------------------------------------------------------------------------\n")
+	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret\n")
+
+	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
+	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("public-url"))
+
+	historyDefault := getDefaultValueString(cmd, "webchat-history-size")
+
+	fmt.Fprintf(content, "## Recent messages replayed to a joining client (default: %s)\n", historyDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("webchat-history-size"), historyDefault)
+	content.WriteString("## Secret signing identity cookies. Empty means a new random secret each\n")
+	content.WriteString("## run, which signs everyone out on restart. Set it to keep sessions.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("webchat-session-secret"))
+	content.WriteString("\n")
+}
+
+func generateApprovalSection(content *strings.Builder, cmd *cobra.Command) {
+	content.WriteString("## -----------------------------------------------------------------------------\n")
+	content.WriteString("## Admin and Community Approval (applies to every frontend)\n")
+	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## CLI: --admin-needs-approval, --community-approval\n")
 
 	adminDefault := getDefaultValueString(cmd, "admin-needs-approval")
@@ -659,6 +779,20 @@ func generateTelegramSection(content *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("admin-needs-approval"), adminDefault)
 	fmt.Fprintf(content, "## 👍 reactions to bypass admin approval, 0=disabled (default: %s)\n", communityDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("community-approval"), communityDefault)
+	content.WriteString("\n")
+}
+
+func generateTelegramSection(content *strings.Builder, _ *cobra.Command) {
+	content.WriteString("## -----------------------------------------------------------------------------\n")
+	content.WriteString("## Telegram Bot Setup (used when chat-frontend=telegram)\n")
+	content.WriteString("## -----------------------------------------------------------------------------\n")
+	content.WriteString("## CLI: --telegram-bot-token, --telegram-group-id\n")
+
+	content.WriteString("## Bot token from @BotFather (required for the Telegram frontend)\n")
+	fmt.Fprintf(content, "%s=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11\n",
+		flagToEnvVar("telegram-bot-token"))
+	content.WriteString("## Group ID (auto-detected if not set, get from @userinfobot)\n")
+	fmt.Fprintf(content, "%s=-100xxxxxxxxxx\n", flagToEnvVar("telegram-group-id"))
 	content.WriteString("\n")
 }
 

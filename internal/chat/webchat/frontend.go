@@ -1,0 +1,263 @@
+package webchat
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"go.uber.org/zap"
+
+	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
+)
+
+const (
+	// RoomID identifies the single room this frontend serves. It is a fixed,
+	// non-empty value because an empty room ID makes the dispatcher skip every
+	// broadcast, including startup messages and admin warnings.
+	RoomID = "webchat"
+	// DefaultHistoryLimit is how many recent messages a joining client replays.
+	DefaultHistoryLimit = 200
+	// botUserID identifies the bot within the room.
+	botUserID = "bot"
+	// queueDecisionTTL bounds how long the frontend waits for an answer to an
+	// auto-queue prompt before giving up on its goroutine. The dispatcher runs
+	// its own, much shorter timeout and auto-accepts; this only stops the
+	// waiter leaking if nobody ever answers.
+	queueDecisionTTL = time.Hour
+)
+
+// Config configures the web chat frontend.
+type Config struct {
+	// PublicURL is the externally reachable base URL used to build invite
+	// links. It must be reachable from a phone for the QR code to work.
+	PublicURL string
+	// HistoryLimit is how many recent messages a joining client receives.
+	HistoryLimit int
+	// SessionSecret signs identity cookies. A random per-run secret is used
+	// when empty, which invalidates existing sessions on restart.
+	SessionSecret string
+	// AdminApproval requires an administrator to approve each track.
+	AdminApproval bool
+	// CommunityApproval is the 👍 count that bypasses admin approval.
+	CommunityApproval int
+	// Language selects the localized strings shown to users.
+	Language string
+}
+
+// Frontend is a self-hosted web chat that implements chat.Frontend.
+type Frontend struct {
+	config    *Config
+	logger    *zap.Logger
+	localizer *i18n.Localizer
+	hub       *Hub
+	sessions  *sessionCodec
+	invites   *invites
+
+	mu      sync.RWMutex
+	baseCtx context.Context //nolint:containedctx // bounds async queue-decision waiters
+	// adminQuestions maps an origin message ID to its in-flight admin prompt so
+	// that CancelAdminApproval can retire it when the community approves first.
+	adminQuestions map[string]*pendingQuestion
+	queueDecision  func(ctx context.Context, trackID string, approved bool)
+}
+
+// NewFrontend creates a web chat frontend. It mints the per-run invite tokens,
+// so it fails only if the system cannot provide randomness.
+func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
+	historyLimit := config.HistoryLimit
+	if historyLimit <= 0 {
+		historyLimit = DefaultHistoryLimit
+	}
+
+	secret, err := resolveSessionSecret(config.SessionSecret)
+	if err != nil {
+		return nil, err
+	}
+
+	invites, err := newInvites(config.PublicURL)
+	if err != nil {
+		return nil, err
+	}
+
+	language := config.Language
+	if language == "" {
+		language = i18n.DefaultLanguage
+	}
+
+	localizer := i18n.NewLocalizer(language)
+	bot := &chat.User{ID: botUserID, DisplayName: localizer.T("bot.name"), IsBot: true}
+
+	hub := NewHub(logger, RoomID, historyLimit, bot)
+	hub.setInvites(invites.links)
+
+	return &Frontend{
+		config:    config,
+		logger:    logger,
+		localizer: localizer,
+		hub:       hub,
+		sessions:  newSessionCodec(secret, isHTTPS(config.PublicURL)),
+		invites:   invites,
+		baseCtx:   context.Background(),
+	}, nil
+}
+
+// resolveSessionSecret returns the configured secret, or a fresh random one.
+func resolveSessionSecret(configured string) ([]byte, error) {
+	if configured != "" {
+		return []byte(configured), nil
+	}
+
+	return randomBytes(sessionSecretSize)
+}
+
+// InviteLinks returns the guest and admin join URLs, for logging at startup.
+func (f *Frontend) InviteLinks() (guest, admin string) {
+	return f.invites.links.Guest, f.invites.links.Admin
+}
+
+// Start records the lifecycle context and logs how to join.
+func (f *Frontend) Start(ctx context.Context) error {
+	f.mu.Lock()
+	f.baseCtx = ctx
+	f.mu.Unlock()
+
+	f.logger.Info("Web chat ready",
+		zap.String("room", RoomID),
+		zap.String("guest_invite", f.invites.links.Guest),
+		zap.String("admin_invite", f.invites.links.Admin))
+
+	return nil
+}
+
+// Listen registers the dispatcher's message handler and blocks until ctx is
+// canceled, which is the contract the dispatcher depends on.
+func (f *Frontend) Listen(ctx context.Context, handler func(*chat.Message)) error {
+	f.hub.setMessageHandler(handler)
+
+	<-ctx.Done()
+
+	f.hub.closeAll()
+
+	return nil
+}
+
+// RoomID returns the fixed room identifier.
+func (f *Frontend) RoomID() string {
+	return RoomID
+}
+
+// SendText posts a bot message to the room. The chat ID is accepted for
+// interface compatibility; this frontend serves exactly one room.
+func (f *Frontend) SendText(_ context.Context, _, replyToID, text string) (string, error) {
+	return f.hub.postBot(replyToID, text), nil
+}
+
+// SendDirectMessage posts a message only the given user can see.
+func (f *Frontend) SendDirectMessage(_ context.Context, userID, text string) (string, error) {
+	return f.hub.postPrivate(userID, text), nil
+}
+
+// EditMessage replaces a message's text. An empty newText retires the prompt's
+// controls while leaving the text in place.
+func (f *Frontend) EditMessage(_ context.Context, _, messageID, newText string) error {
+	f.hub.editMessage(messageID, newText)
+
+	return nil
+}
+
+// DeleteMessage removes a message from the room.
+func (f *Frontend) DeleteMessage(_ context.Context, _, msgID string) error {
+	f.hub.deleteMessage(msgID)
+
+	return nil
+}
+
+// React adds the bot's reaction to a message.
+func (f *Frontend) React(_ context.Context, _, msgID string, r chat.Reaction) error {
+	f.hub.botReact(msgID, string(r))
+
+	return nil
+}
+
+// IsUserAdmin reports whether the user joined through the admin invite.
+func (f *Frontend) IsUserAdmin(_ context.Context, _, userID string) (bool, error) {
+	role, known := f.hub.role(userID)
+	if !known {
+		return false, nil
+	}
+
+	return role.IsAdmin(), nil
+}
+
+// GetAdminUserIDs returns the administrators currently known to the room.
+func (f *Frontend) GetAdminUserIDs(_ context.Context, _ string) ([]string, error) {
+	return f.hub.adminIDs(), nil
+}
+
+// GetMe returns the bot user.
+func (f *Frontend) GetMe(_ context.Context) (*chat.User, error) {
+	return f.hub.bot, nil
+}
+
+// GetMember returns a participant and their role.
+func (f *Frontend) GetMember(_ context.Context, _, userID string) (*chat.Member, error) {
+	role, known := f.hub.role(userID)
+	if !known {
+		return nil, fmt.Errorf("webchat: unknown member %q", userID)
+	}
+
+	name := userID
+	if presence := f.hub.presence(); len(presence) > 0 {
+		for _, user := range presence {
+			if user.ID == userID {
+				name = user.Name
+
+				break
+			}
+		}
+	}
+
+	return &chat.Member{
+		User: &chat.User{ID: userID, DisplayName: name},
+		Role: role,
+	}, nil
+}
+
+// IsAdminApprovalEnabled reports whether tracks require admin approval.
+func (f *Frontend) IsAdminApprovalEnabled() bool {
+	return f.config.AdminApproval
+}
+
+// SetQueueTrackDecisionHandler registers the callback invoked when an
+// administrator answers an auto-queue prompt.
+func (f *Frontend) SetQueueTrackDecisionHandler(handler func(ctx context.Context, trackID string, approved bool)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.queueDecision = handler
+}
+
+// lifecycleContext returns the context bounding background waiters.
+func (f *Frontend) lifecycleContext() context.Context {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+
+	return f.baseCtx
+}
+
+// decisionHandler returns the registered queue decision callback.
+func (f *Frontend) decisionHandler() func(ctx context.Context, trackID string, approved bool) {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+
+	return f.queueDecision
+}
+
+// Close disconnects every client. It is registered as the HTTP server's
+// shutdown hook because http.Server.Shutdown leaves hijacked connections
+// (WebSockets) open, which would otherwise stall shutdown until its timeout.
+func (f *Frontend) Close() {
+	f.hub.closeAll()
+}

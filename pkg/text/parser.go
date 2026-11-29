@@ -105,6 +105,13 @@ func (p *Parser) normalizeText(text string) string {
 	return strings.Join(normalizedLines, " ")
 }
 
+// ExtractURLs returns the cleaned URLs found in text. Chat frontends that
+// receive plain text (rather than pre-parsed link entities) use this to
+// populate chat.Message.URLs, which is what the dispatcher classifies on.
+func (p *Parser) ExtractURLs(text string) []string {
+	return p.extractURLs(text)
+}
+
 func (p *Parser) extractURLs(text string) []string {
 	matches := urlRegex.FindAllString(text, -1)
 	var cleanURLs []string

@@ -21,11 +21,13 @@ const (
 	DefaultShadowQueueMaxAgeHours             = 2
 	DefaultQueueSyncWarningTimeoutMinutes     = 30
 	DefaultFloodLimitPerMinute                = 6
+	DefaultWebchatHistoryLimit                = 200
 )
 
 // Config represents the main application configuration.
 type Config struct {
 	Chat     ChatConfig
+	Webchat  WebchatConfig
 	Telegram TelegramConfig
 	Spotify  SpotifyConfig
 	LLM      LLMConfig
@@ -34,8 +36,18 @@ type Config struct {
 	App      AppConfig
 }
 
-// ChatConfig holds approval settings that apply to every chat frontend.
+// Chat frontend identifiers accepted by ChatConfig.Frontend.
+const (
+	// FrontendWebchat serves the built-in, self-hosted web chat.
+	FrontendWebchat = "webchat"
+	// FrontendTelegram connects to a Telegram group.
+	FrontendTelegram = "telegram"
+)
+
+// ChatConfig holds settings that apply to every chat frontend.
 type ChatConfig struct {
+	// Frontend selects the chat implementation to run.
+	Frontend string
 	// AdminApproval requires an administrator to approve each track.
 	AdminApproval bool
 	// AdminNeedsApproval makes administrators' own requests need approval too.
@@ -43,6 +55,18 @@ type ChatConfig struct {
 	// CommunityApproval is the number of 👍 reactions that bypass admin
 	// approval. Zero disables community approval.
 	CommunityApproval int
+}
+
+// WebchatConfig holds configuration specific to the built-in web chat.
+type WebchatConfig struct {
+	// PublicURL is the externally reachable base URL embedded in invite links
+	// and QR codes. Leave empty to derive it from the server's bind address.
+	PublicURL string
+	// HistoryLimit is how many recent messages a joining client replays.
+	HistoryLimit int
+	// SessionSecret signs identity cookies. Empty means a fresh random secret
+	// each run, which invalidates existing sessions on restart.
+	SessionSecret string
 }
 
 // TelegramConfig holds configuration specific to the Telegram frontend.
@@ -103,6 +127,10 @@ func DefaultConfig() *Config {
 	return &Config{
 		Chat: ChatConfig{
 			// Approval is opt-in; zero CommunityApproval disables it.
+			Frontend: FrontendWebchat,
+		},
+		Webchat: WebchatConfig{
+			HistoryLimit: DefaultWebchatHistoryLimit,
 		},
 		Telegram: TelegramConfig{
 			// Credentials must be supplied when the Telegram frontend is selected.

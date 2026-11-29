@@ -396,6 +396,7 @@ djalgorhythm --help
 
 Flags:
       --admin-needs-approval                         Require approval even for admins (for testing)
+      --chat-frontend string                         Chat frontend to run (webchat, telegram) (default "webchat")
       --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature)
       --config string                                config file (default is .env)
       --confirm-admin-timeout-secs int               Admin confirmation timeout in seconds (default 3600)
@@ -410,6 +411,7 @@ Flags:
       --log-format string                            log format (json, text) (default "text")
       --log-level string                             log level (debug, info, warn, error) (default "info")
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
+      --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
       --queue-ahead-duration-secs int                Target queue duration in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)
       --queue-track-approval-timeout-secs int        Queue track approval timeout in seconds (default 30)
@@ -423,6 +425,8 @@ Flags:
       --spotify-playlist-id string                   Spotify playlist ID
       --telegram-bot-token string                    Telegram bot token
       --telegram-group-id int                        Telegram group ID
+      --webchat-history-size int                     Number of recent web chat messages replayed to joining clients (default 200)
+      --webchat-session-secret string                Secret signing web chat identity cookies (random each run when empty)
 ```
 <!-- markdownlint-enable MD013 -->
 
