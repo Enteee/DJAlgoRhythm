@@ -660,3 +660,62 @@ func TestAdminLinkUpgradesAnExistingGuest(t *testing.T) {
 		t.Errorf("Role after using the admin link = %q, want %q", admin.self.Role, chat.RoleAdmin)
 	}
 }
+
+func TestReplyToIsCarriedOnTheMessage(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	first := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	second := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	first.send(t, &clientAction{Type: actionSend, Text: "anyone got requests?"})
+	original := first.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "anyone got requests?" })
+
+	// The inline reply box posts with replyTo set; clients render the quote
+	// from it, so it has to survive the round trip to every recipient.
+	second.send(t, &clientAction{
+		Type:    actionSend,
+		Text:    "arctic monkeys please",
+		ReplyTo: original.ID,
+	})
+
+	reply := second.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "arctic monkeys please" })
+
+	if reply.ReplyTo != original.ID {
+		t.Errorf("Reply carries replyTo %q, want %q", reply.ReplyTo, original.ID)
+	}
+
+	// And the other client sees it too, not just the sender.
+	seen := first.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "arctic monkeys please" })
+	if seen.ReplyTo != original.ID {
+		t.Errorf("Other client sees replyTo %q, want %q", seen.ReplyTo, original.ID)
+	}
+}
+
+func TestReplyToSurvivesHistoryReplay(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	cookie := room.join(t, room.frontend.invites.guestToken)
+	client := room.connect(t, cookie)
+
+	client.send(t, &clientAction{Type: actionSend, Text: "original"})
+	original := client.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "original" })
+
+	client.send(t, &clientAction{Type: actionSend, Text: "quoted reply", ReplyTo: original.ID})
+	client.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "quoted reply" })
+
+	// Reconnecting must still render the quote, so replyTo has to be stored
+	// rather than only broadcast.
+	again := room.connect(t, cookie)
+
+	for _, msg := range again.hello.History {
+		if msg.Text == "quoted reply" {
+			if msg.ReplyTo != original.ID {
+				t.Errorf("Replayed reply carries replyTo %q, want %q", msg.ReplyTo, original.ID)
+			}
+
+			return
+		}
+	}
+
+	t.Error("The reply was not present in the replayed history")
+}

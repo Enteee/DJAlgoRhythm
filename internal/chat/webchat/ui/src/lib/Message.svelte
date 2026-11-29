@@ -6,10 +6,12 @@
 
   let pickerOpen = $state(false);
   let answerText = $state('');
+  let replyText = $state('');
 
   const isOwn = $derived(message.kind === 'user' && message.senderId === room.self?.id);
   const quoted = $derived(message.replyTo ? room.find(message.replyTo) : null);
   const canAnswer = $derived(room.mayAnswer(message.question));
+  const replying = $derived(room.replyingTo === message.id);
 
   const time = $derived(
     new Date(message.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -72,9 +74,45 @@
           />
         {/if}
       </div>
-      <button type="button" class="ghost" onclick={() => room.startReply(message)}>reply</button>
+      <button
+        type="button"
+        class="ghost"
+        aria-expanded={replying}
+        onclick={() => room.startReply(message.id)}
+      >
+        reply
+      </button>
     </div>
   </footer>
+
+  {#if replying}
+    <form
+      class="reply-box"
+      onsubmit={(event) => {
+        event.preventDefault();
+        room.post(replyText, message.id);
+        replyText = '';
+      }}
+    >
+      <!-- svelte-ignore a11y_autofocus -->
+      <input
+        bind:value={replyText}
+        placeholder={`Reply to ${message.kind === 'bot' ? 'DJAlgoRhythm' : message.senderName}…`}
+        aria-label="Your reply"
+        autocomplete="off"
+        maxlength="2000"
+        autofocus
+        oninput={() => room.signalTyping()}
+        onkeydown={(event) => {
+          if (event.key === 'Escape') {
+            room.cancelReply();
+          }
+        }}
+      />
+      <button type="submit" class="primary" disabled={!replyText.trim()}>Send</button>
+      <button type="button" class="secondary" onclick={() => room.cancelReply()}>Cancel</button>
+    </form>
+  {/if}
 
   {#if message.question && canAnswer}
     <div class="question">
@@ -223,6 +261,7 @@
     position: relative;
   }
 
+  .reply-box,
   .question {
     display: flex;
     gap: 0.4rem;
@@ -230,6 +269,20 @@
     margin-top: 0.5rem;
     padding-top: 0.5rem;
     border-top: 1px solid var(--line);
+  }
+
+  .reply-box input {
+    flex: 1;
+    min-width: 8rem;
+    background: var(--panel-raised);
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .reply-box button:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .question form {

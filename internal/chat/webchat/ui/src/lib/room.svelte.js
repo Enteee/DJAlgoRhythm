@@ -26,8 +26,13 @@ class Room {
   typingNames = $state([]);
   connected = $state(false);
   notice = $state('');
-  /** @type {object | null} */
-  replyTo = $state(null);
+  /**
+   * ID of the message whose inline reply box is open, or '' for none. Only one
+   * is open at a time, the way a single composer would behave.
+   *
+   * @type {string}
+   */
+  replyingTo = $state('');
 
   #socket = null;
   #reconnectDelay = RECONNECT_DELAY_MS;
@@ -202,11 +207,19 @@ class Room {
     return true;
   }
 
-  post(text) {
+  /**
+   * Posts a message, optionally as a reply to replyToID.
+   *
+   * @param {string} text
+   * @param {string} [replyToID]
+   */
+  post(text, replyToID = '') {
     const trimmed = text.trim();
     if (!trimmed) return;
-    this.#send({ type: 'send', text: trimmed, replyTo: this.replyTo?.id ?? '' });
-    this.replyTo = null;
+    this.#send({ type: 'send', text: trimmed, replyTo: replyToID });
+    if (replyToID && this.replyingTo === replyToID) {
+      this.replyingTo = '';
+    }
   }
 
   react(messageId, emoji) {
@@ -231,12 +244,13 @@ class Room {
     this.#send({ type: 'typing' });
   }
 
-  startReply(message) {
-    this.replyTo = message;
+  /** Opens the inline reply box on a message, closing any other. */
+  startReply(messageID) {
+    this.replyingTo = this.replyingTo === messageID ? '' : messageID;
   }
 
   cancelReply() {
-    this.replyTo = null;
+    this.replyingTo = '';
   }
 }
 
