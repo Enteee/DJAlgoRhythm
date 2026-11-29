@@ -72,6 +72,12 @@ func (h *Hub) postUserMessage(userID, text, replyTo string) error {
 		return errEmptyMessage
 	}
 
+	// A message from someone with an outstanding question answers it, rather
+	// than entering the pipeline as a new request.
+	if h.answerPendingQuestion(userID, text) {
+		return nil
+	}
+
 	h.mu.Lock()
 	user := h.userLocked(userID, chat.RoleMember)
 	msg := &storedMessage{
@@ -523,4 +529,34 @@ func (h *Hub) closeAll() {
 	for _, c := range conns {
 		c.close()
 	}
+}
+
+// answerPendingQuestion routes text to an outstanding free-text question aimed
+// at userID. It reports whether a question consumed the text.
+func (h *Hub) answerPendingQuestion(userID, text string) bool {
+	h.mu.Lock()
+
+	var pending *pendingQuestion
+
+	for _, question := range h.questions {
+		if question.kind == questionText && !question.resolved && question.targetUser == userID {
+			pending = question
+
+			break
+		}
+	}
+
+	if pending == nil {
+		h.mu.Unlock()
+
+		return false
+	}
+
+	pending.resolved = true
+	h.mu.Unlock()
+
+	pending.textAnswer <- text
+	h.broadcast(&serverEvent{Type: eventResolved, QuestionID: pending.id})
+
+	return true
 }

@@ -69,6 +69,17 @@ type Frontend struct {
 	// Community approval tracking
 	communityApprovalMutex    sync.RWMutex
 	pendingCommunityApprovals map[string]*communityApprovalContext
+
+	// Directed free-text questions, keyed by "chatID:userID"
+	userQuestionMutex    sync.Mutex
+	pendingUserQuestions map[string]*userQuestion
+}
+
+// userQuestion tracks a free-text question put to one specific user. Their
+// next message in the chat answers it.
+type userQuestion struct {
+	answer    chan string
+	messageID int
 }
 
 // approvalContext tracks pending user approvals.
@@ -120,6 +131,7 @@ func NewFrontend(config *Config, logger *zap.Logger) *Frontend {
 		pendingApprovals:          make(map[string]*approvalContext),
 		pendingAdminApprovals:     make(map[string]*adminApprovalContext),
 		pendingCommunityApprovals: make(map[string]*communityApprovalContext),
+		pendingUserQuestions:      make(map[string]*userQuestion),
 	}
 }
 
@@ -457,6 +469,12 @@ func (f *Frontend) handleMessage(_ context.Context, msg *models.Message) {
 		f.logger.Debug("Ignoring service message",
 			zap.String("type", f.getServiceMessageType(msg)),
 			zap.String("text", msg.Text))
+		return
+	}
+
+	// A message from someone the bot has asked a question answers it, rather
+	// than entering the pipeline as a new request.
+	if f.answerUserQuestion(msg) {
 		return
 	}
 
@@ -1965,4 +1983,92 @@ func (f *Frontend) sendMessageWithMigrationHandling(
 		return nil, fmt.Errorf("failed to send message after migration: %w", retryErr)
 	}
 	return retryMsg, nil
+}
+
+// userQuestionKey identifies a directed question by chat and user.
+func userQuestionKey(chatID, userID string) string {
+	return chatID + ":" + userID
+}
+
+// AskUser puts a free-text question to one user and waits for their answer.
+//
+// Telegram has no inline reply box, so the user's next message in the chat is
+// taken as the answer and is not delivered as a new request. An empty answer
+// means the question timed out.
+func (f *Frontend) AskUser(ctx context.Context, chatID, userID, prompt string,
+	timeoutSec int) (string, error) {
+	key := userQuestionKey(chatID, userID)
+	question := &userQuestion{answer: make(chan string, 1)}
+
+	f.userQuestionMutex.Lock()
+	// A second question to the same user supersedes the first.
+	if previous, ok := f.pendingUserQuestions[key]; ok {
+		close(previous.answer)
+	}
+
+	f.pendingUserQuestions[key] = question
+	f.userQuestionMutex.Unlock()
+
+	defer func() {
+		f.userQuestionMutex.Lock()
+		if f.pendingUserQuestions[key] == question {
+			delete(f.pendingUserQuestions, key)
+		}
+		f.userQuestionMutex.Unlock()
+	}()
+
+	messageID, err := f.SendText(ctx, chatID, "", prompt)
+	if err != nil {
+		return "", err
+	}
+
+	if id, convErr := strconv.Atoi(messageID); convErr == nil {
+		f.userQuestionMutex.Lock()
+		question.messageID = id
+		f.userQuestionMutex.Unlock()
+	}
+
+	timeout := time.NewTimer(time.Duration(timeoutSec) * time.Second)
+	defer timeout.Stop()
+
+	select {
+	case answer, ok := <-question.answer:
+		if !ok {
+			return "", nil
+		}
+
+		return answer, nil
+	case <-timeout.C:
+		return "", nil
+	case <-ctx.Done():
+		return "", nil
+	}
+}
+
+// answerUserQuestion routes a message to an outstanding question for its
+// sender. It reports whether a question consumed the message.
+func (f *Frontend) answerUserQuestion(msg *models.Message) bool {
+	if msg.Text == "" {
+		return false
+	}
+
+	key := userQuestionKey(strconv.FormatInt(msg.Chat.ID, 10), strconv.FormatInt(msg.From.ID, 10))
+
+	f.userQuestionMutex.Lock()
+	question, ok := f.pendingUserQuestions[key]
+	if ok {
+		delete(f.pendingUserQuestions, key)
+	}
+	f.userQuestionMutex.Unlock()
+
+	if !ok {
+		return false
+	}
+
+	question.answer <- msg.Text
+
+	f.logger.Debug("Routed a message to a pending question",
+		zap.Int64("userID", msg.From.ID))
+
+	return true
 }

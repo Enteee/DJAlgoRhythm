@@ -120,6 +120,14 @@ type Frontend interface {
 	AwaitCommunityApproval(ctx context.Context, msgID string, requiredReactions, timeoutSec int,
 		requesterUserID string) (approved bool, err error)
 
+	// AskUser puts a question to one specific user and waits for their free-text
+	// answer. An empty answer means the question timed out.
+	//
+	// While a question is outstanding, that user's next message is consumed as
+	// the answer rather than being delivered as a new message, so the reply is
+	// not also processed as a fresh request.
+	AskUser(ctx context.Context, chatID, userID, prompt string, timeoutSec int) (answer string, err error)
+
 	// SendQueueTrackApproval sends a queue track prompt carrying approve/deny
 	// controls and returns the message ID used to track the response.
 	SendQueueTrackApproval(ctx context.Context, chatID, trackID, message string) (string, error)

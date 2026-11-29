@@ -204,3 +204,29 @@ func (f *Frontend) takeAdminQuestion(origin *chat.Message) *pendingQuestion {
 
 	return question
 }
+
+// AskUser puts a free-text question to one user and waits for their answer.
+//
+// The prompt is private to that user and carries an inline reply box. Their
+// next ordinary message also answers it, so the reply never doubles as a new
+// request. An empty answer means the question timed out.
+func (f *Frontend) AskUser(_ context.Context, _, userID, prompt string,
+	timeoutSec int) (string, error) {
+	question, _ := f.hub.postQuestion(&questionSpec{
+		kind:       questionText,
+		prompt:     prompt,
+		targetUser: userID,
+		recipients: []string{userID},
+	})
+	defer f.hub.retireQuestion(question)
+
+	timeout := time.NewTimer(time.Duration(timeoutSec) * time.Second)
+	defer timeout.Stop()
+
+	select {
+	case answer := <-question.textAnswer:
+		return answer, nil
+	case <-timeout.C:
+		return "", nil
+	}
+}

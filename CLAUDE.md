@@ -256,7 +256,11 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **`cmd/djalgorhythm/main.go`** - Application entry point using Cobra CLI framework
 - **`internal/core/dispatcher.go`** - Central message dispatcher that coordinates all components
 - **`internal/core/config.go`** - Configuration management with environment variables and CLI flags
-- **`internal/chat/`** - Unified chat frontend interface with platform-specific implementations
+- **`internal/chat/frontend.go`** - The single `chat.Frontend` interface every frontend implements
+- **`internal/chat/webchat/`** - Self-hosted web chat (WebSocket hub + Svelte UI in `ui/`)
+- **`internal/chat/telegram/`** - Telegram Bot API frontend
+- **`internal/chat/chattest/`** - `FakeFrontend` and `RunComplianceSuite`; use these to test
+  anything that touches a frontend
 - **`internal/spotify/`** - Spotify Web API client for playlist management
 - **`internal/llm/`** - LLM provider abstraction (OpenAI primary, others experimental)
 
@@ -279,7 +283,8 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 ### Testing Strategy
 
 - **Unit tests** for all core components (use `go test ./...`)
-- **Integration tests** for chat frontends with disabled configurations
+- **Frontend tests** use `internal/chat/chattest`: `FakeFrontend` as a double, and
+  `RunComplianceSuite` as the contract every implementation must satisfy
 - **Race detection** enabled by default in `make test`
 - **Test-specific patterns**: Mock external dependencies, test error conditions
 

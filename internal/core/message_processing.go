@@ -14,7 +14,13 @@ import (
 // This module handles the core message processing logic including LLM disambiguation,
 // Spotify matching, and user clarification workflows
 
-// askWhichSong asks for clarification on non-Spotify links.
+// maxClarifications bounds how many times one request may be clarified before
+// the dispatcher gives up. Each clarification re-enters disambiguation, so
+// without a cap a user who keeps rejecting matches would loop indefinitely.
+const maxClarifications = 2
+
+// askWhichSong asks the requester which song they meant and retries
+// disambiguation with their answer.
 func (d *Dispatcher) askWhichSong(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message) {
 	msgCtx.State = StateAskWhichSong
 
@@ -23,11 +29,46 @@ func (d *Dispatcher) askWhichSong(ctx context.Context, msgCtx *MessageContext, o
 		d.logger.Debug("Failed to react with thumbs down", zap.Error(err))
 	}
 
-	message := d.formatMessageWithMention(originalMsg, d.localizer.T("prompt.which_song"))
-	_, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, message)
+	prompt := d.formatMessageWithMention(originalMsg, d.localizer.T("prompt.which_song"))
+
+	if msgCtx.RetryCount >= maxClarifications {
+		// Out of retries: leave the prompt up so the requester can simply send
+		// a fresh request, which is the pre-clarification behavior.
+		if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, prompt); err != nil {
+			d.logger.Error("Failed to ask which song", zap.Error(err))
+		}
+
+		return
+	}
+
+	msgCtx.RetryCount++
+
+	answer, err := d.frontend.AskUser(ctx, originalMsg.ChatID, originalMsg.SenderID, prompt,
+		d.config.App.ConfirmTimeoutSecs)
 	if err != nil {
 		d.logger.Error("Failed to ask which song", zap.Error(err))
+
+		return
 	}
+
+	if strings.TrimSpace(answer) == "" {
+		d.logger.Debug("Clarification timed out",
+			zap.String("messageID", originalMsg.ID), zap.String("userID", originalMsg.SenderID))
+
+		return
+	}
+
+	// Retry with the clarified text, keeping the original message's identity so
+	// reactions and replies still land on what the requester sent.
+	clarified := *originalMsg
+	clarified.Text = answer
+	clarified.URLs = nil
+
+	msgCtx.Input.Text = answer
+	msgCtx.Candidates = nil
+	msgCtx.TrackMood = ""
+
+	d.llmDisambiguate(ctx, msgCtx, &clarified)
 }
 
 // llmDisambiguate uses enhanced four-stage LLM disambiguation with Spotify search.

@@ -68,12 +68,15 @@ type FakeFrontend struct {
 	CommunityApproveReply bool
 	// SendErr, when non-nil, is returned by every send-style method.
 	SendErr error
+	// AskReply is returned by AskUser.
+	AskReply string
 
 	sent            []SentMessage
 	reactions       []AppliedReaction
 	edits           []EditedMessage
 	deletions       []DeletedMessage
 	canceled        []string
+	asked           []AskedQuestion
 	nextID          int
 	handler         func(*chat.Message)
 	decisionHandler func(ctx context.Context, trackID string, approved bool)
@@ -367,4 +370,29 @@ func (f *FakeFrontend) CancelledApprovals() []string {
 	defer f.mu.Unlock()
 
 	return append([]string(nil), f.canceled...)
+}
+
+// AskedQuestion records one directed question.
+type AskedQuestion struct {
+	ChatID string
+	UserID string
+	Prompt string
+}
+
+// AskUser records the question and returns the scripted answer.
+func (f *FakeFrontend) AskUser(_ context.Context, chatID, userID, prompt string, _ int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.asked = append(f.asked, AskedQuestion{ChatID: chatID, UserID: userID, Prompt: prompt})
+
+	return f.AskReply, nil
+}
+
+// Asked returns a copy of every recorded directed question.
+func (f *FakeFrontend) Asked() []AskedQuestion {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]AskedQuestion(nil), f.asked...)
 }

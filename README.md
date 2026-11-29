@@ -29,8 +29,11 @@ own risk and have fun with it!
 ## 🎯 **What is DJAlgoRhythm?**
 
 DJAlgoRhythm transforms your group chat into an intelligent music curator. Simply drop a song name, artist, Spotify link,
-or even cross-platform music links (YouTube, Apple Music, Tidal, etc.) into your Telegram group, and watch as the bot
+or even cross-platform music links (YouTube, Apple Music, Tidal, etc.) into the chat, and watch as the bot
 automatically adds it to your shared Spotify playlist.
+
+It ships with its own **self-hosted web chat**: guests scan a QR code, pick a name, and start requesting songs — no
+accounts, no apps, nothing to install. **Telegram** remains fully supported as an alternative.
 
 **✨ The magic happens when someone says:** *"Play some Arctic Monkeys"* and the AI figures out exactly which song they meant!
 
@@ -55,10 +58,11 @@ automatically adds it to your shared Spotify playlist.
 </td>
 <td width="50%">
 
-### 💬 **Telegram Integration**
+### 💬 **Two Chat Frontends**
 
-- **Interactive Group Selection** → No more manual setup headaches
-- **Rich Bot Features** → Reactions, inline buttons, group management
+- **Built-in Web Chat** → QR code to join, no accounts needed
+- **Telegram** → Reactions, inline buttons, group management
+- **Guest and Admin invite links** → admins get priority requests
 
 ### 🛡️ **Smart Safeguards**
 
@@ -87,7 +91,7 @@ automatically adds it to your shared Spotify playlist.
 | Requirement | Status | Notes |
 | ------------- | -------- | ------- |
 | 🐹 **Go 1.25+** | ✅ Required | For building from source |
-| 📱 **Telegram Bot** | ✅ Required | Create with [@BotFather](https://t.me/botfather) |
+| 📱 **Telegram Bot** | ⬜ Optional | Only for `--chat-frontend=telegram`; create with [@BotFather](https://t.me/botfather) |
 | 💚 **Spotify Premium** | ✅ Required | Free accounts can't control playback |
 | 🤖 **AI Provider** | ✅ Required | OpenAI GPT (fully supported), Anthropic and Ollama (stubs only) |
 
@@ -137,6 +141,66 @@ docker run --env-file .env -p 8080:8080 ghcr.io/enteee/djalgorhythm:latest
 ```
 
 </details>
+
+### 💬 **Choosing a Chat Frontend**
+
+DJAlgoRhythm runs exactly one chat frontend per process, selected with `--chat-frontend`
+(`DJALGORHYTHM_CHAT_FRONTEND`).
+
+> [!IMPORTANT]
+> **Upgrading from a release before the web chat?** The default is now `webchat`. Existing
+> Telegram deployments must set `DJALGORHYTHM_CHAT_FRONTEND=telegram`, otherwise the bot
+> starts the web chat instead of connecting to your group.
+
+#### 🌐 Web chat (default)
+
+A self-hosted, Telegram-like group chat served by DJAlgoRhythm itself. Nobody needs an account.
+
+```bash
+# Bind to all interfaces so phones on the same network can reach it
+djalgorhythm --chat-frontend=webchat --server-host=0.0.0.0
+```
+
+Two invite links are printed at startup and shown in the UI:
+
+| Link | Grants |
+| ------ | -------- |
+| **Guest** | Join the room, chat, request songs, react |
+| **Admin** | Everything a guest can do, plus **priority requests** (`prio: <song>` plays next) and approving other people's tracks |
+
+The UI shows a QR code for each link, so guests join by scanning. What you get in the room:
+normal messages everyone sees, replies with quoted context, emoji reactions (👍/👎 plus any
+emoji you like), live presence and typing indicators, a name you can change at any time, and
+the bot asking *you* directly which song you meant when a request is ambiguous.
+
+**Set `--public-url` if the auto-detected address is wrong.** Left empty, DJAlgoRhythm uses the
+server's bind address, falling back to the primary LAN address when bound to `0.0.0.0`. Behind
+a reverse proxy or a tunnel, set it explicitly so the QR code points somewhere reachable:
+
+```bash
+djalgorhythm --chat-frontend=webchat --public-url=https://dj.party.example
+```
+
+> [!WARNING]
+> The web chat has no password: **anyone who gets a link can use it.** The guest link lets people
+> queue songs; the admin link lets them control playback. Invite tokens are regenerated on every
+> restart, so a leaked admin link stops working once you restart — but a printed QR code stops
+> working too. Do not expose the port to the public internet unless that is what you want.
+> Note that the Docker image defaults to `DJALGORHYTHM_SERVER_HOST=0.0.0.0`.
+
+Sessions live in memory: a restart clears the room's history and signs everyone out, leaving the
+playlist and queue untouched. Set `--webchat-session-secret` to keep people signed in across
+restarts.
+
+#### 📱 Telegram
+
+```bash
+djalgorhythm --chat-frontend=telegram
+```
+
+Requires `DJALGORHYTHM_TELEGRAM_BOT_TOKEN`; the group is auto-detected if
+`DJALGORHYTHM_TELEGRAM_GROUP_ID` is unset. Admin status comes from the Telegram group's own
+administrator list, so whoever administers the group gets priority requests.
 
 ### ⚙️ **Configuration**
 
@@ -260,6 +324,17 @@ go run ./cmd/djalgorhythm
 # Custom config and debug logging
 ./bin/djalgorhythm --config myconfig.env --log-level debug
 ```
+
+#### 🎉 **Hosting a party with the web chat**
+
+```bash
+# Reachable from phones on the same network
+./bin/djalgorhythm --chat-frontend=webchat --server-host=0.0.0.0
+```
+
+The startup logs print a guest and an admin invite link. Open the guest link yourself to show
+the QR code on a laptop or a TV, and let people scan it. See
+[Choosing a Chat Frontend](#-choosing-a-chat-frontend) for what each link grants.
 
 #### 🔐 **First Run: Spotify Authorization**
 
@@ -443,12 +518,14 @@ with detailed comments, examples, and setup guides.
 cmd/djalgorhythm/           # Main application entry point
 internal/
   ├── chat/           # Unified chat frontend interface
-  │   └── telegram/   # Telegram Bot API client
+  │   ├── chattest/   # Fake frontend + contract suite for any implementation
+  │   ├── telegram/   # Telegram Bot API client
+  │   └── webchat/    # Self-hosted web chat (WebSocket hub + Svelte UI in ui/)
   ├── core/           # Domain types and message dispatcher
   ├── spotify/        # Spotify Web API client (zmb3/spotify)
   ├── llm/            # LLM providers (OpenAI, Anthropic stub, Ollama stub)
   ├── store/          # Dedup store (Bloom filter + LRU cache)
-  ├── http/           # HTTP server, metrics, and web UI
+  ├── http/           # HTTP server, metrics, and service page
   ├── flood/          # Flood protection and rate limiting
   └── i18n/           # Internationalization (en, ch_be)
 pkg/
@@ -482,8 +559,11 @@ Included tools:
 ### Building
 
 ```bash
-# Build binary
+# Build binary (also builds the web chat UI via GoReleaser's before-hook)
 make build
+
+# Build only the web chat UI bundle
+make build-frontend
 
 # Run tests
 make test
@@ -540,6 +620,9 @@ go test ./internal/chat/telegram/
 | `GET /healthz` | Health check (liveness probe) |
 | `GET /readyz` | Readiness check |
 | `GET /metrics` | Prometheus metrics |
+| `GET /join?t=<token>` | Exchange an invite token for a session (web chat only) |
+| `GET /chat` | Web chat UI (web chat only) |
+| `GET /chat/ws` | Room WebSocket (web chat only) |
 
 ### Metrics
 
@@ -566,6 +649,11 @@ docker run --env-file .env -p 8080:8080 enteee/djalgorhythm:latest
 - **Backup**: Chat frontend sessions and Spotify tokens
 - **Scaling**: Single instance recommended (chat sessions are stateful)
 - **Compliance**: Be aware of chat platform ToS
+- **Web chat exposure**: The room is protected only by its invite links, so do not expose the
+  port publicly unless you intend to. Put it behind a reverse proxy with TLS and set
+  `--public-url` so cookies are marked `Secure` and the QR code is reachable.
+- **Web chat sessions**: Set `--webchat-session-secret` in production; without it, a fresh
+  random secret each run signs everyone out on restart.
 
 ## Troubleshooting
 
