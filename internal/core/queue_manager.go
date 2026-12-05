@@ -182,24 +182,63 @@ func (d *Dispatcher) runQueueAndPlaylistManagement(ctx context.Context) {
 	// Run immediately on startup
 	d.checkAndManageQueue(ctx)
 
-	interval := time.Duration(d.config.App.QueueCheckIntervalSecs) * time.Second
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	// A timer rather than a ticker, because the interesting moment is the end of
+	// the playing track, not a fixed point on the clock. The configured interval
+	// is only the ceiling, so a manual skip or seek is still picked up.
+	timer := time.NewTimer(d.nextQueueCheckDelay(ctx))
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			d.logger.Info("Queue and playlist management stopped")
+
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			d.checkAndManageQueue(ctx)
 		case <-d.queueManagementWakeup:
 			d.logger.Info("Queue manager woken up by playlist update")
 
-			// Check and manage queue with updated playlist.
-			// Natural queue fullness checks will prevent adding autodj tracks if queue is already full.
+			// A new request may need to go in at once, if the push for this
+			// track is already due.
 			d.checkAndManageQueue(ctx)
 		}
+
+		timer.Reset(d.nextQueueCheckDelay(ctx))
+	}
+}
+
+// nextQueueCheckDelay returns how long to wait before looking at the queue
+// again.
+//
+// It aims at the moment the next track is due to be handed over, so that the
+// push can land within seconds of the end of a track rather than wherever a
+// fixed tick happens to fall. The configured check interval caps it, which is
+// what keeps the loop responsive to a skip nobody told us about.
+func (d *Dispatcher) nextQueueCheckDelay(ctx context.Context) time.Duration {
+	interval := time.Duration(d.config.App.QueueCheckIntervalSecs) * time.Second
+
+	remaining := d.currentTrackRemaining(ctx)
+	if remaining <= 0 {
+		// Paused, stopped, or unreadable: there is no end of track to aim at,
+		// so fall back to the plain interval.
+		return interval
+	}
+
+	// With our track already queued, the next decision is only due once it
+	// starts. Aiming at the push moment instead would spin for the whole lead.
+	due := remaining - d.queuePushLead()
+	if d.GetShadowQueueSize() > 0 {
+		due = remaining
+	}
+
+	switch {
+	case due < minQueueCheckDelay:
+		return minQueueCheckDelay
+	case due > interval:
+		return interval
+	default:
+		return due
 	}
 }
 
@@ -280,37 +319,134 @@ func (d *Dispatcher) acquireQueueManagementLock() bool {
 	return true
 }
 
-// performQueueManagement handles the core queue management logic.
+// performQueueManagement hands Spotify the next track, as late as it dares.
+//
+// Spotify's queue is append-only, so everything we push is beyond recall: it
+// cannot be reordered, removed, or kept from playing except by skipping. The
+// whole point of pushing one track at the last moment is that everything behind
+// it stays in our own pending queue, where the room can still vote on it.
 func (d *Dispatcher) performQueueManagement(ctx context.Context) {
+	if d.ownsWhatPlaysNext(ctx) {
+		d.logger.Debug("Our track is already next, nothing to push")
+
+		return
+	}
+
+	candidates, err := d.getNextPlaylistTracks(ctx)
+	if err != nil {
+		d.logger.Warn("Failed to fill from playlist tracks, skipping autodj to avoid adding tracks when position unknown",
+			zap.Error(err))
+
+		return
+	}
+
+	if len(candidates) == 0 {
+		// Nothing requested and the playlist is spent, so ask for a
+		// recommendation. This runs on the much longer queue-ahead window
+		// rather than the push lead, because an auto-queued track may need an
+		// administrator's approval and that round trip needs the time.
+		d.prepareAutoQueuedTrack(ctx)
+
+		return
+	}
+
+	d.pushNextTrack(ctx, &candidates[0])
+}
+
+// ownsWhatPlaysNext reports whether we have already handed Spotify the track
+// that plays after this one.
+func (d *Dispatcher) ownsWhatPlaysNext(ctx context.Context) bool {
+	if d.GetShadowQueueSize() == 0 {
+		return false
+	}
+
+	// Reconcile before believing it: a track that has already started playing
+	// has to leave the shadow queue, or we would never push its successor. The
+	// maintenance loop does this too, but on a coarser tick than the push lead.
+	if currentTrackID, err := d.spotify.GetCurrentTrackID(ctx); err == nil {
+		d.checkCurrentTrackChanged(currentTrackID)
+	}
+
+	return d.GetShadowQueueSize() > 0
+}
+
+// pushNextTrack hands one track to Spotify once the current one is nearly over.
+func (d *Dispatcher) pushNextTrack(ctx context.Context, track *Track) {
+	remaining := d.currentTrackRemaining(ctx)
+	lead := d.queuePushLead()
+
+	if remaining > lead {
+		d.logger.Debug("Too early to hand the next track to Spotify",
+			zap.Duration("remaining", remaining),
+			zap.Duration("lead", lead))
+
+		return
+	}
+
+	if err := d.AddToQueueWithShadowTracking(ctx, track, sourcePlaylist); err != nil {
+		d.logger.Warn("Failed to add track to queue",
+			zap.String("trackID", track.ID), zap.Error(err))
+
+		return
+	}
+
+	d.logger.Info("Handed the next track to Spotify",
+		zap.String("trackID", track.ID),
+		zap.String("artist", track.Artist),
+		zap.String("title", track.Title),
+		zap.Duration("remaining", remaining))
+}
+
+// prepareAutoQueuedTrack asks for a recommendation when there is nothing left
+// to play, early enough that an approval can still be answered in time.
+func (d *Dispatcher) prepareAutoQueuedTrack(ctx context.Context) {
 	targetDuration := d.calculateTargetQueueDuration()
-	d.logger.Debug("Target queue duration calculated",
-		zap.Duration("targetDuration", targetDuration))
 
 	currentDuration, err := d.GetQueueRemainingDurationWithShadow(ctx)
 	if err != nil {
 		d.logger.Warn("Failed to get current queue duration, skipping queue management", zap.Error(err))
+
 		return
 	}
-
-	d.logger.Debug("Current queue duration",
-		zap.Duration("currentDuration", currentDuration),
-		zap.Duration("targetDuration", targetDuration))
 
 	if currentDuration >= targetDuration {
-		d.logger.Debug("Queue duration sufficient, no action needed")
+		d.logger.Debug("Still enough music to play, not asking for a recommendation yet",
+			zap.Duration("currentDuration", currentDuration),
+			zap.Duration("targetDuration", targetDuration))
+
 		return
 	}
 
-	updatedDuration, err := d.tryFillFromPlaylistTracks(ctx, targetDuration, currentDuration)
+	d.fillQueueToTargetDuration(ctx, targetDuration, currentDuration)
+}
+
+// currentTrackRemaining returns how much of the playing track is left.
+//
+// A paused or stopped player reports zero, which reads as "due now" and lines a
+// track up ready for playback to start. That is also what an unreadable player
+// state falls back to, because a track queued early only costs the room some
+// control, where a track queued late costs it the choice entirely.
+func (d *Dispatcher) currentTrackRemaining(ctx context.Context) time.Duration {
+	remaining, err := d.spotify.GetCurrentTrackRemainingTime(ctx)
 	if err != nil {
-		d.logger.Warn("Failed to fill from playlist tracks, skipping autodj to avoid adding tracks when position unknown",
-			zap.Error(err))
-		return
+		d.logger.Debug("Could not read the current track's remaining time", zap.Error(err))
+
+		return 0
 	}
 
-	if updatedDuration < targetDuration {
-		d.fillQueueToTargetDuration(ctx, targetDuration, updatedDuration)
+	return remaining
+}
+
+// queuePushLead returns how long before the end of a track its successor is
+// handed over, floored so that a misconfigured value cannot land after Spotify
+// has already picked something itself.
+func (d *Dispatcher) queuePushLead() time.Duration {
+	lead := time.Duration(d.config.App.QueuePushLeadSecs) * time.Second
+	if lead < minQueuePushLead {
+		return minQueuePushLead
 	}
+
+	return lead
 }
 
 // calculateTargetQueueDuration calculates the target queue duration including approval overhead.
@@ -328,90 +464,6 @@ func (d *Dispatcher) calculateTargetQueueDuration() time.Duration {
 		zap.Duration("targetDuration", targetDuration))
 
 	return targetDuration
-}
-
-// tryFillFromPlaylistTracks attempts to fill the queue with tracks from the existing playlist.
-// Returns the updated duration after adding playlist tracks (may still be < targetDuration).
-// Returns an error if playlist tracks cannot be retrieved.
-func (d *Dispatcher) tryFillFromPlaylistTracks(ctx context.Context, targetDuration,
-	currentDuration time.Duration) (time.Duration, error) {
-	d.logger.Debug("tryFillFromPlaylistTracks called",
-		zap.Duration("targetDuration", targetDuration),
-		zap.Duration("currentDuration", currentDuration))
-
-	// Calculate how much duration we need to add
-	neededDuration := targetDuration - currentDuration
-	if neededDuration <= 0 {
-		d.logger.Debug("No additional tracks needed based on duration calculation")
-		return currentDuration, nil
-	}
-
-	nextTracks, err := d.getNextPlaylistTracks(ctx)
-	if err != nil {
-		return currentDuration, fmt.Errorf("failed to get playlist tracks: %w", err)
-	}
-
-	if len(nextTracks) == 0 {
-		d.logger.Debug("No more tracks available in playlist")
-		return currentDuration, nil
-	}
-
-	// Add tracks one by one until we reach target duration
-	var addedDuration time.Duration
-	successCount := 0
-
-	d.logger.Info("Adding playlist tracks to queue until target duration reached",
-		zap.Duration("neededDuration", neededDuration),
-		zap.Int("availableTracks", len(nextTracks)))
-
-	for _, track := range nextTracks {
-		if currentDuration+addedDuration >= targetDuration {
-			d.logger.Debug("Target duration reached, stopping playlist track addition")
-			break
-		}
-
-		// Skip if track is already in shadow queue (already queued but not yet played)
-		if d.GetShadowQueuePosition(track.ID) >= 0 {
-			d.logger.Debug("Skipping track already in shadow queue",
-				zap.String("trackID", track.ID),
-				zap.String("artist", track.Artist),
-				zap.String("title", track.Title))
-
-			// Already with Spotify, so it does not belong in the pending list
-			// either. Without this an entry could sit there until its track had
-			// played and then be queued a second time.
-			d.promotePending(ctx, track.ID)
-
-			continue
-		}
-
-		if err := d.AddToQueueWithShadowTracking(ctx, &track, sourcePlaylist); err != nil {
-			d.logger.Warn("Failed to add track to queue",
-				zap.String("trackID", track.ID), zap.Error(err))
-			continue
-		}
-
-		addedDuration += track.Duration
-		successCount++
-		d.logger.Debug("Added playlist track to queue",
-			zap.String("trackID", track.ID),
-			zap.Duration("trackDuration", track.Duration),
-			zap.Duration("totalAddedDuration", addedDuration))
-	}
-
-	if successCount > 0 {
-		d.logger.Info("Successfully added playlist tracks to queue",
-			zap.Int("tracksAdded", successCount),
-			zap.Duration("addedDuration", addedDuration))
-	}
-
-	finalDuration := currentDuration + addedDuration
-	d.logger.Debug("Playlist track addition completed",
-		zap.Duration("finalDuration", finalDuration),
-		zap.Duration("targetDuration", targetDuration),
-		zap.Bool("stillNeedsMore", finalDuration < targetDuration))
-
-	return finalDuration, nil
 }
 
 // getNextPlaylistTracks retrieves the next tracks from the playlist based on current position.

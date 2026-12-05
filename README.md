@@ -194,12 +194,14 @@ left out: nobody asked for them, and the next request displaces them anyway.
 
 > [!NOTE]
 > The top of the list is marked *locked* and carries no controls. Spotify's queue is append-only:
-> once DJAlgoRhythm has handed a track over it cannot be reordered or removed, only skipped. With
-> the defaults that is about one track. Lowering `--queue-ahead-duration-secs` shrinks the locked
-> head and so hands the room more control, at the cost of a thinner buffer against a hiccup in
-> playback. The order and the votes live in memory: a restart loses them, though the tracks
-> themselves survive in the playlist. Votes are per browser session, so clearing cookies earns a
-> fresh vote.
+> once DJAlgoRhythm has handed a track over it cannot be reordered or removed, only skipped. To
+> keep that window as small as possible, exactly one track is handed over, about 15 seconds before
+> the current one ends — so the locked head is a single row and everything else stays votable.
+> `--queue-push-lead-secs` moves that moment. Later gives the room longer to change its mind;
+> too late and Spotify, which prefetches the upcoming track, plays its own pick instead, so the
+> setting has a five-second floor. The order and the votes live in memory: a restart loses them,
+> though the tracks themselves survive in the playlist. Votes are per browser session, so clearing
+> cookies earns a fresh vote.
 
 **Set `--public-url` if the auto-detected address is wrong.** Left empty, DJAlgoRhythm uses the
 server's bind address, falling back to the primary LAN address when bound to `0.0.0.0`. Behind
@@ -516,8 +518,9 @@ Flags:
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
       --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
       --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
-      --queue-ahead-duration-secs int                Target queue duration in seconds (default 90)
+      --queue-ahead-duration-secs int                How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)
+      --queue-push-lead-secs int                     How long before the current song ends the next one is handed to Spotify, in seconds (default 15)
       --queue-track-approval-timeout-secs int        Queue track approval timeout in seconds (default 30)
       --server-host string                           HTTP server host (default "127.0.0.1")
       --server-port int                              HTTP server port (default 8080)

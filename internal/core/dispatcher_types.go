@@ -19,6 +19,15 @@ const (
 	// Track fetching constants.
 	maxTracksToFetch = 10 // Maximum tracks to fetch at once
 
+	// minQueuePushLead floors how late the next track may be handed to Spotify.
+	// Spotify prefetches the upcoming track well before the current one ends, so
+	// a push that lands inside the last few seconds can lose to its own pick.
+	minQueuePushLead = 5 * time.Second
+
+	// minQueueCheckDelay keeps the queue loop from spinning when the moment it
+	// is aiming at has already passed.
+	minQueueCheckDelay = 2 * time.Second
+
 	// Track source constants.
 	sourcePlaylist  = "playlist"
 	sourcePriority  = "priority"

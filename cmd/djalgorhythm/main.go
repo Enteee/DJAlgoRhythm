@@ -39,6 +39,7 @@ const (
 	defaultQueueTrackApprovalTimeoutSecs  = 30
 	defaultMaxQueueTrackReplacements      = 3
 	defaultQueueAheadDurationSecs         = 90
+	defaultQueuePushLeadSecs              = 15
 	defaultQueueCheckIntervalSecs         = 45
 	defaultShadowQueueMaintenanceInterval = 5
 	defaultShadowQueueMaxAgeHours         = 2
@@ -111,7 +112,9 @@ func init() {
 	rootCmd.PersistentFlags().Int("community-approval", 0,
 		"Number of 👍 reactions needed to bypass admin approval (0 disables feature)")
 	rootCmd.PersistentFlags().Int("queue-ahead-duration-secs", defaultQueueAheadDurationSecs,
-		"Target queue duration in seconds")
+		"How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds")
+	rootCmd.PersistentFlags().Int("queue-push-lead-secs", defaultQueuePushLeadSecs,
+		"How long before the current song ends the next one is handed to Spotify, in seconds")
 	rootCmd.PersistentFlags().Int("queue-check-interval-secs", defaultQueueCheckIntervalSecs,
 		"Queue check interval in seconds")
 	rootCmd.PersistentFlags().Int("shadow-queue-maintenance-interval-mins", defaultShadowQueueMaintenanceInterval,
@@ -241,6 +244,7 @@ func configureApp(cfg *core.Config) {
 
 	// Queue-ahead configuration
 	cfg.App.QueueAheadDurationSecs = viper.GetInt("queue-ahead-duration-secs")
+	cfg.App.QueuePushLeadSecs = viper.GetInt("queue-push-lead-secs")
 	cfg.App.QueueCheckIntervalSecs = viper.GetInt("queue-check-interval-secs")
 
 	// Shadow queue configuration
@@ -959,13 +963,19 @@ func generateAppQueueSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Queue Management - Ensures continuous playback\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --queue-ahead-duration-secs, --queue-check-interval-secs\n")
+	content.WriteString("## CLI: --queue-ahead-duration-secs, --queue-push-lead-secs, --queue-check-interval-secs\n")
 
 	queueAheadDefault := getDefaultValueString(cmd, "queue-ahead-duration-secs")
+	queuePushLeadDefault := getDefaultValueString(cmd, "queue-push-lead-secs")
 	queueCheckDefault := getDefaultValueString(cmd, "queue-check-interval-secs")
 
-	fmt.Fprintf(content, "## Target queue duration ahead of current song (default: %s)\n", queueAheadDefault)
+	fmt.Fprintf(content, "## How far ahead to line up the next song, which is the window an\n")
+	fmt.Fprintf(content, "## auto-queued song has to be approved in (default: %s)\n", queueAheadDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("queue-ahead-duration-secs"), queueAheadDefault)
+	fmt.Fprintf(content, "## How long before the current song ends the next one is handed to\n")
+	fmt.Fprintf(content, "## Spotify. Later keeps it votable for longer; too late and Spotify\n")
+	fmt.Fprintf(content, "## plays its own pick instead (default: %s)\n", queuePushLeadDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("queue-push-lead-secs"), queuePushLeadDefault)
 	fmt.Fprintf(content, "## How often to check queue status (default: %s)\n", queueCheckDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("queue-check-interval-secs"), queueCheckDefault)
 	content.WriteString("## Warning timeout for queue sync issues (default: 30)\n")

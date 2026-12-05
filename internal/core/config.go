@@ -16,6 +16,7 @@ const (
 	DefaultQueueTrackApprovalTimeoutSecs      = 30
 	DefaultMaxQueueTrackReplacements          = 3
 	DefaultQueueAheadDurationSecs             = 90
+	DefaultQueuePushLeadSecs                  = 15
 	DefaultQueueCheckIntervalSecs             = 45
 	DefaultShadowQueueMaintenanceIntervalSecs = 30
 	DefaultShadowQueueMaxAgeHours             = 2
@@ -110,18 +111,22 @@ type LogConfig struct {
 
 // AppConfig holds application-specific configuration settings.
 type AppConfig struct {
-	ConfirmTimeoutSecs                 int
-	ConfirmAdminTimeoutSecs            int
-	QueueTrackApprovalTimeoutSecs      int
-	MaxQueueTrackReplacements          int
-	Language                           string // Bot language for user-facing messages
-	QueueAheadDurationSecs             int    // Target queue duration in seconds
-	QueueCheckIntervalSecs             int    // Queue check interval in seconds
-	ShadowQueueMaintenanceIntervalSecs int    // Shadow queue maintenance interval in seconds
-	ShadowQueueMaxAgeHours             int    // Maximum age of shadow queue items in hours
-	QueueSyncWarningTimeoutMinutes     int    // Timeout for queue sync warning in minutes
-	FloodLimitPerMinute                int    // Maximum messages per user per minute (default: 6)
-	NowPlayingIntervalSecs             int    // How often to refresh the now-playing display
+	ConfirmTimeoutSecs            int
+	ConfirmAdminTimeoutSecs       int
+	QueueTrackApprovalTimeoutSecs int
+	MaxQueueTrackReplacements     int
+	Language                      string // Bot language for user-facing messages
+	QueueAheadDurationSecs        int    // Target queue duration in seconds
+	// QueuePushLeadSecs is how long before the current track ends we hand the
+	// next one to Spotify. Spotify's queue is append-only, so pushing late is
+	// what keeps a track reorderable for as long as possible.
+	QueuePushLeadSecs                  int
+	QueueCheckIntervalSecs             int // Queue check interval in seconds
+	ShadowQueueMaintenanceIntervalSecs int // Shadow queue maintenance interval in seconds
+	ShadowQueueMaxAgeHours             int // Maximum age of shadow queue items in hours
+	QueueSyncWarningTimeoutMinutes     int // Timeout for queue sync warning in minutes
+	FloodLimitPerMinute                int // Maximum messages per user per minute (default: 6)
+	NowPlayingIntervalSecs             int // How often to refresh the now-playing display
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.
@@ -163,6 +168,7 @@ func DefaultConfig() *Config {
 			MaxQueueTrackReplacements:          DefaultMaxQueueTrackReplacements,
 			Language:                           i18n.DefaultLanguage, // Default to English
 			QueueAheadDurationSecs:             DefaultQueueAheadDurationSecs,
+			QueuePushLeadSecs:                  DefaultQueuePushLeadSecs,
 			QueueCheckIntervalSecs:             DefaultQueueCheckIntervalSecs,
 			ShadowQueueMaintenanceIntervalSecs: DefaultShadowQueueMaintenanceIntervalSecs,
 			ShadowQueueMaxAgeHours:             DefaultShadowQueueMaxAgeHours,
