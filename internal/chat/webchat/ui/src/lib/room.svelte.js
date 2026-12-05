@@ -217,6 +217,7 @@ class Room {
     const trimmed = text.trim();
     if (!trimmed) return;
     this.#send({ type: 'send', text: trimmed, replyTo: replyToID });
+    this.sentCount++;
     if (replyToID && this.replyingTo === replyToID) {
       this.replyingTo = '';
     }

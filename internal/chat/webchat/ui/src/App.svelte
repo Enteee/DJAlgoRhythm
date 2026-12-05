@@ -6,7 +6,7 @@
   import { room } from './lib/room.svelte.js';
 
   /** How close to the bottom still counts as "following the conversation". */
-  const STICK_THRESHOLD_PX = 120;
+  const BOTTOM_SLOP_PX = 48;
 
   let invitesOpen = $state(false);
   let renaming = $state(false);
@@ -14,21 +14,60 @@
   /** @type {HTMLElement | undefined} */
   let log = $state();
 
+  let atBottom = $state(true);
+  let seenCount = $state(0);
+
+  const unread = $derived(Math.max(0, room.messages.length - seenCount));
+
+  // Whether to follow the next render, captured *before* the DOM updates.
+  // Measuring afterwards would include the incoming message's own height, so a
+  // tall message looks like the reader had scrolled away and following stops.
+  let follow = true;
+
   room.connect();
 
-  // Follow new messages, but do not yank the view away from someone reading
-  // back through the history.
-  $effect(() => {
-    // Touch the length so this re-runs whenever a message arrives.
+  $effect.pre(() => {
     void room.messages.length;
 
-    if (!log) return;
+    follow = atBottom;
+  });
 
-    const distance = log.scrollHeight - log.scrollTop - log.clientHeight;
-    if (distance < STICK_THRESHOLD_PX) {
-      log.scrollTop = log.scrollHeight;
+  $effect(() => {
+    void room.messages.length;
+
+    if (follow) {
+      // Instant, not smooth: an animation would be interrupted by the next
+      // message in a busy room, and never reach the bottom.
+      jumpToBottom();
     }
   });
+
+  // Sending always returns you to the bottom and resumes following, whether it
+  // came from the composer or a message's inline reply box.
+  $effect(() => {
+    void room.sentCount;
+
+    jumpToBottom();
+  });
+
+  /** Recomputes whether the reader is at the bottom. Bound to the log's scroll. */
+  function syncScrollState() {
+    if (!log) return;
+
+    atBottom = log.scrollHeight - log.scrollTop - log.clientHeight <= BOTTOM_SLOP_PX;
+
+    if (atBottom) {
+      seenCount = room.messages.length;
+    }
+  }
+
+  function jumpToBottom() {
+    if (!log) return;
+
+    log.scrollTop = log.scrollHeight;
+    atBottom = true;
+    seenCount = room.messages.length;
+  }
 
   function startRename() {
     draftName = room.self?.name ?? '';
@@ -114,7 +153,7 @@
      stacked on narrow screens, where the invites become a bottom drawer. -->
 <div class="body">
   <div class="chat">
-    <main bind:this={log}>
+    <main bind:this={log} onscroll={syncScrollState}>
       {#if room.messages.length === 0}
         <p class="empty">
           Say hello, or name a song. Spotify links go straight in; anything else gets matched for you.
@@ -125,6 +164,20 @@
         <Message {message} />
       {/each}
     </main>
+
+    {#if !atBottom}
+      <button
+        type="button"
+        class="jump"
+        onclick={jumpToBottom}
+        aria-label={unread > 0 ? `Jump to ${unread} new messages` : 'Jump to the latest messages'}
+      >
+        <span class="arrow" aria-hidden="true">↓</span>
+        {#if unread > 0}
+          <span class="badge">{unread > 99 ? '99+' : unread}</span>
+        {/if}
+      </button>
+    {/if}
 
     <p class="typing" aria-live="polite">{typingLabel}</p>
 
@@ -239,6 +292,43 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
+    /* Anchors the floating jump-to-bottom button. */
+    position: relative;
+  }
+
+  .jump {
+    position: absolute;
+    right: 1rem;
+    /* Clears the typing line and the composer beneath it. */
+    bottom: 4.25rem;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--panel-raised);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.4rem 0.55rem;
+    box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 45%);
+  }
+
+  .jump:hover {
+    border-color: var(--accent);
+  }
+
+  .jump .arrow {
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  .jump .badge {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-radius: 999px;
+    padding: 0 0.35rem;
+    font-size: 0.75em;
+    font-weight: 700;
   }
 
   /* Wide screens: a real column beside the chat, which keeps both visible
@@ -264,7 +354,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    scroll-behavior: smooth;
+    /* No scroll-behavior: smooth here. It would animate the programmatic jump
+       to the bottom, which then gets interrupted by the next message. */
   }
 
   .empty {

@@ -29,6 +29,7 @@ form { display:flex; gap:.5rem; padding:.6rem; border-top:1px solid var(--line);
 input { flex:1; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:.5rem; padding:.5rem .6rem; }
 button.send { background:var(--accent); color:#06250f; border:0; border-radius:.5rem; padding:.5rem 1rem; font-weight:600; cursor:pointer; }
 #typing { min-height:1.1em; padding:0 .75rem; color:var(--dim); font-size:.82em; }
+#jump { position:fixed; right:1rem; bottom:4.5rem; z-index:4; background:#222835; color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:.35rem .6rem; cursor:pointer; box-shadow:0 .25rem .75rem rgb(0 0 0 / 45%); }
 #invites { padding:.5rem .9rem; border-top:1px solid var(--line); font-size:.8em; color:var(--dim); overflow-wrap:anywhere; }
 #banner { background:#3a2c12; color:#f0d9a8; padding:.4rem .9rem; font-size:.82em; }
 </style>
@@ -38,6 +39,7 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 <form id="namegate" hidden><label>What should we call you?<input id="namebox" maxlength="32" autocomplete="off" placeholder="Your name" required></label><button type="submit">Join the chat</button></form>
 <header><strong>DJAlgoRhythm</strong><span id="who"></span><span id="present"></span></header>
 <div id="log"></div>
+<button id="jump" hidden title="Jump to the latest messages">↓</button>
 <div id="typing"></div>
 <form id="composer"><input id="box" placeholder="Request a song, or just chat…" autocomplete="off"><button class="send">Send</button></form>
 <div id="invites"></div>
@@ -101,11 +103,29 @@ function renderOne(m) {
   }
 }
 
+const BOTTOM_SLOP = 48;
+const jumpBtn = document.getElementById('jump');
+
+function atBottom() {
+  return log.scrollHeight - log.scrollTop - log.clientHeight <= BOTTOM_SLOP;
+}
+
+function jumpToBottom() {
+  log.scrollTop = log.scrollHeight;
+  jumpBtn.hidden = true;
+}
+
+// Measured before the render, so a tall incoming message does not look like
+// the reader had scrolled away.
 function upsert(m) {
+  const follow = atBottom();
   state.messages.set(m.id, m);
   renderOne(m);
-  log.scrollTop = log.scrollHeight;
+  if (follow) jumpToBottom(); else jumpBtn.hidden = false;
 }
+
+jumpBtn.onclick = jumpToBottom;
+log.addEventListener('scroll', () => { if (atBottom()) jumpBtn.hidden = true; });
 
 function onEvent(e) {
   if (e.type === 'hello') {
@@ -190,6 +210,7 @@ document.getElementById('composer').onsubmit = ev => {
     send({ type: 'setName', name: text.slice(6).trim() });
   } else {
     send({ type: 'send', text, replyTo: state.replyTo });
+    jumpToBottom();
   }
   box.value = '';
   box.placeholder = 'Request a song, or just chat…';
