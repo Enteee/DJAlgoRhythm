@@ -3,6 +3,8 @@
   // so any emoji at all can be used.
   const QUICK = ['👍', '👎', '🔥', '❤️', '😂', '🎉', '💃', '🤔', '🙌', '😴'];
 
+  import { t } from './i18n.svelte.js';
+
   let { onpick, onclose } = $props();
 
   let custom = $state('');
@@ -16,10 +18,10 @@
   }
 </script>
 
-<div class="picker" role="dialog" aria-label="Pick a reaction">
+<div class="picker" role="dialog" aria-label={t('emoji.dialogLabel')}>
   <div class="quick">
     {#each QUICK as emoji (emoji)}
-      <button type="button" aria-label={`React with ${emoji}`} onclick={() => pick(emoji)}>
+      <button type="button" aria-label={t('emoji.react', { emoji })} onclick={() => pick(emoji)}>
         {emoji}
       </button>
     {/each}
@@ -31,8 +33,13 @@
       pick(custom);
     }}
   >
-    <input bind:value={custom} placeholder="Any emoji…" aria-label="Custom emoji" maxlength="8" />
-    <button type="submit">Add</button>
+    <input
+      bind:value={custom}
+      placeholder={t('emoji.customPlaceholder')}
+      aria-label={t('emoji.customLabel')}
+      maxlength="8"
+    />
+    <button type="submit">{t('emoji.add')}</button>
   </form>
 </div>
 

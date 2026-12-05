@@ -45,6 +45,11 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 </style>
 </head>
 <body>
+<!-- Deliberately English only. This page is served only when the embedded
+     bundle is missing, i.e. from a checkout that has not run
+     `make build-frontend` -- a developer's screen, not a guest's phone. Copying
+     five catalogs in here would double the translation surface for a path no
+     guest reaches, and the banner already says it is a degraded mode. -->
 <div id="banner">Minimal built-in client. Run <code>make build-frontend</code> for the full interface.</div>
 <form id="namegate" hidden><label>What should we call you?<input id="namebox" maxlength="32" autocomplete="off" placeholder="Your name" required></label><button type="submit">Join the chat</button></form>
 <header><strong>DJAlgoRhythm</strong><span id="np"></span><span id="who"></span><span id="present"></span></header>

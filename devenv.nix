@@ -198,6 +198,7 @@ in
       ];
       excludes = [
         # Translation catalogs are not English and trip the spell-checker.
+        "internal/chat/webchat/ui/src/lib/locales/"
         "internal/i18n/messages_de.go"
         "internal/i18n/messages_de_ch.go"
         "internal/i18n/messages_fr.go"

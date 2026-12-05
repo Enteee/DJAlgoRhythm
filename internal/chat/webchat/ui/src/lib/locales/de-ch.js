@@ -1,0 +1,109 @@
+// Bärndütsch, matching the voice of the Go catalog in
+// internal/i18n/messages_de_ch.go.
+//
+// Deliberately partial. Anything missing here falls through to de.js, so a key
+// belongs in this file only where the dialect genuinely says it differently —
+// which for most of the interface's short labels it does not. The locale-parity
+// script knows this file may be sparse.
+//
+// There is no standard orthography for Bärndütsch; this is one consistent
+// voice, not a correct one.
+
+export default {
+  'bar.reconnecting': 'verbinde nomau…',
+  'bar.invite': 'Iiladä',
+  'bar.nameLabel': 'Dis Name im Chat',
+  'bar.language': 'Sprach',
+
+  'chat.empty':
+    "Sag Hoi, oder nenn es Lied. Spotify-Links chöme grad dri; auso anders sueche ni dr use.",
+  'chat.typing': { one: '{names} schribt…', other: '{names} schribe…' },
+  'chat.typingSeveral': 'es paar schribe…',
+  'chat.jumpUnread': {
+    one: 'Zur {count} nöie Nachricht springe',
+    other: 'Zu {count} nöie Nachrichte springe',
+  },
+  'chat.jumpLatest': 'Zu de nöiste Nachrichte springe',
+  'chat.closePanel': 'Zuemache',
+
+  'message.privateTag': 'nume du',
+  'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',
+  'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktione' },
+  'message.pickReaction': 'Reaktion uswähle',
+  'message.reply': 'antworte',
+  'message.replyPlaceholder': 'Antwort a {name}…',
+  'message.replyLabel': 'Dini Antwort',
+  'message.waitingAdmin': 'Warte uf en Admin…',
+  'message.waitingRequester': 'Warte uf die Person wo gfragt het…',
+
+  'question.answerPlaceholder': 'Dini Antwort…',
+  'question.answerLabel': 'Dini Antwort',
+  'question.send': 'Antworte',
+  'question.yes': '👍 Ja',
+  'question.no': '👎 Nei',
+
+  'composer.placeholder': 'Wünsch es Lied, oder schrib eifach…',
+  'composer.label': 'Nachricht',
+
+  'common.send': 'Schicke',
+  'common.cancel': 'Abbräche',
+
+  'name.title': 'Wie söu mer di nenne?',
+  'name.hint': 'Aui im Ruum gseh das. Chasch es spöter ändere.',
+  'name.placeholder': 'Dis Name',
+  'name.label': 'Name im Chat',
+  'name.dialogLabel': 'Name uswähle',
+  'name.submit': 'Zum Chat dazue',
+  'name.admin': 'Du bisch über dr Admin-Link derzue cho.',
+
+  'emoji.dialogLabel': 'Reaktion uswähle',
+  'emoji.react': 'Mit {emoji} reagiere',
+  'emoji.customPlaceholder': 'Es beliebigs Emoji…',
+  'emoji.customLabel': 'Eiges Emoji',
+  'emoji.add': 'Dezuefüege',
+
+  'invite.title': 'Lüt iiladä',
+  'invite.close': 'Iiladige zuemache',
+  'invite.tabGuest': 'Gast',
+  'invite.adminWarning':
+    'Dr Admin-Link git Kontroue über d Musig und erlaubt Lieder mit Vorrang. Gib ne nume Lüt wo du vertrouisch. Bim Neustart vom Server verfaut er.',
+  'invite.guestHint': 'Wär das scannt, cha im Ruum mitmache und Lieder wünsche.',
+  'invite.qrAltGuest': 'QR-Code für dr Gast-Link',
+  'invite.qrAltAdmin': 'QR-Code für dr Admin-Link',
+  'invite.qrPending': 'QR-Code wird vorbereitet…',
+  'invite.copy': 'Link kopiere',
+  'invite.copied': 'Kopiert',
+
+  'queue.title': 'Als Nächts',
+  'queue.skip': 'Überspringe',
+  'queue.close': 'Queue zuemache',
+  'queue.empty': 'Nonig öppis i dr Queue. Nenn im Chat es Lied, de stoht s da.',
+  'queue.waitNext': 'grad',
+  'queue.waitSoon': 'gli',
+  'queue.waitMinutes': { one: 'i {count} Min.', other: 'i {count} Min.' },
+  'queue.byBot': 'vom Bot gwählt',
+  'queue.lockedTitle': 'Scho a Spotify übergä und drum nid me verschiebbar',
+  'queue.locked': 'fix',
+  'queue.voteUp': '{title} ufe wähle',
+  'queue.voteDown': '{title} abe wähle',
+  'queue.remove': '{title} us dr Queue nä',
+  'queue.committedNote': {
+    one: 'Z erste Lied isch scho a Spotify übergä und lat sech nid me umsortiere. Über aus drunder entscheide d Stimme.',
+    other:
+      'D erste {count} Lieder si scho a Spotify übergä und la sech nid me umsortiere. Über aus drunder entscheide d Stimme.',
+  },
+
+  'error.generic': 'Öppis isch schief gloffe. Probier s nomau.',
+  'error.unknownAction': 'Das han i nid verstande.',
+  'error.unknownQuestion': 'Die Frag isch scho beantwortet.',
+  'error.notYourQuestion': 'Die Frag isch a öpper anders grichtet gsi.',
+  'error.adminOnly': 'Das chöi nume Admins.',
+  'error.emptyMessage': 'Da isch nüt zum Schicke.',
+  'error.nameRequired': 'Wähl zersch e Name.',
+  'error.noQueueControl': 'D Queue lat sech grad nid ändere.',
+  'error.votingTooFast': 'Langsam – z viu Stimme.',
+  'error.queueEntryGone': 'Das Lied isch scho a Spotify übergä und nid me änderbar.',
+  'error.noPlayback': 'Kei aktivs Spotify-Grät zum Stüüre.',
+  'error.queueActionFailed': 'D Queue het sech nid ändere la. Probier s nomau.',
+  'error.copyFailed': 'Kopiere het nid funktioniert; markier dr Link und kopier ne säuber.',
+};

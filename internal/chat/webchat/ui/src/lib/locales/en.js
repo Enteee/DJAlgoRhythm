@@ -1,0 +1,134 @@
+// The source of truth for the interface's own strings.
+//
+// Every other locale is checked against this file by scripts/check-locales.mjs,
+// so a key added here but nowhere else fails `make check` rather than quietly
+// showing English at the party.
+//
+// Placeholders are {named}, never positional. The aria labels splice a track
+// title mid-sentence and German needs it somewhere else entirely; a translator
+// who moves {title} cannot get it wrong, where a second %s silently could.
+//
+// A value that is an object is a plural: `other` is required, `one` wherever the
+// language has it, selected by Intl.PluralRules. French puts zero in the
+// singular, which is why this is not a hand-rolled n === 1.
+
+export default {
+  // Top bar. This is a flex row that already wraps on a phone, so bar.queue and
+  // bar.invite have a hard budget of about 12 characters in every language.
+  // German says "Queue"; "Warteschlange" does not fit here.
+  'bar.reconnecting': 'reconnecting…',
+  'bar.online': { one: '{count} online', other: '{count} online' },
+  'bar.queue': 'Queue',
+  'bar.invite': 'Invite',
+  'bar.adminBadge': 'admin',
+  'bar.nameLabel': 'Your display name',
+  'bar.namePending': '…',
+  'bar.language': 'Language',
+
+  // The chat log.
+  'chat.empty':
+    'Say hello, or name a song. Spotify links go straight in; anything else gets matched for you.',
+  'chat.typing': { one: '{names} is typing…', other: '{names} are typing…' },
+  'chat.typingSeveral': 'several people are typing…',
+  'chat.jumpUnread': { one: 'Jump to {count} new message', other: 'Jump to {count} new messages' },
+  'chat.jumpLatest': 'Jump to the latest messages',
+  'chat.unreadOverflow': '99+',
+  'chat.closePanel': 'Close panel',
+
+  // A single message.
+  'message.privateTag': 'only you',
+  'message.quoteGone': 'original message is no longer here',
+  'message.reactionCount': { one: '{count} reaction', other: '{count} reactions' },
+  'message.pickReaction': 'Pick a reaction',
+  'message.pickReactionGlyph': '+',
+  'message.reply': 'reply',
+  'message.replyPlaceholder': 'Reply to {name}…',
+  'message.replyLabel': 'Your reply',
+  'message.waitingAdmin': 'Waiting for an admin…',
+  'message.waitingRequester': 'Waiting for the requester…',
+
+  // A question the bot asked.
+  'question.answerPlaceholder': 'Your answer…',
+  'question.answerLabel': 'Your answer',
+  'question.send': 'Reply',
+  'question.yes': '👍 Yes',
+  'question.no': '👎 No',
+
+  // The composer.
+  'composer.placeholder': 'Request a song, or just chat…',
+  'composer.label': 'Message',
+
+  // Shared.
+  'common.send': 'Send',
+  'common.cancel': 'Cancel',
+
+  // Choosing a name, the first screen every guest sees.
+  'name.title': 'What should we call you?',
+  'name.hint': 'Everyone in the room sees this. You can change it later.',
+  'name.placeholder': 'Your name',
+  'name.label': 'Display name',
+  'name.dialogLabel': 'Choose a display name',
+  'name.submit': 'Join the chat',
+  'name.admin': 'You joined through the admin link.',
+
+  // The emoji picker.
+  'emoji.dialogLabel': 'Pick a reaction',
+  'emoji.react': 'React with {emoji}',
+  'emoji.customPlaceholder': 'Any emoji…',
+  'emoji.customLabel': 'Custom emoji',
+  'emoji.add': 'Add',
+
+  // The invite panel.
+  'invite.title': 'Invite people',
+  'invite.close': 'Close invites',
+  'invite.tabGuest': 'Guest',
+  'invite.tabAdmin': 'Admin',
+  'invite.adminWarning':
+    'The admin link grants playback control and priority requests. Share it only with people you trust. It stops working when the server restarts.',
+  'invite.guestHint': 'Anyone who scans this can join the room and request songs.',
+  'invite.qrAltGuest': 'QR code for the guest invite link',
+  'invite.qrAltAdmin': 'QR code for the admin invite link',
+  'invite.qrPending': 'Preparing the QR code…',
+  'invite.copy': 'Copy link',
+  'invite.copied': 'Copied',
+
+  // The queue panel. queue.skip stays a bare verb: a full phrase overflows the
+  // panel header in German and French.
+  'queue.title': 'Up next',
+  'queue.skip': 'Skip current',
+  'queue.close': 'Close the queue',
+  'queue.empty': 'Nothing queued yet. Name a song in the chat and it turns up here.',
+  'queue.waitNext': 'next',
+  'queue.waitSoon': 'soon',
+  'queue.waitMinutes': { one: 'in {count} min', other: 'in {count} min' },
+  'queue.byBot': 'picked by the bot',
+  'queue.lockedTitle': 'Already queued with Spotify, so it can no longer be moved',
+  'queue.locked': 'locked',
+  'queue.voteUp': 'Vote {title} up',
+  'queue.voteDown': 'Vote {title} down',
+  'queue.remove': 'Remove {title} from the queue',
+  // One whole sentence rather than a spliced fragment: German and French move
+  // the verb, so "track is" / "tracks are" cannot be translated in isolation.
+  'queue.committedNote': {
+    one: 'The first track is already with Spotify and cannot be reordered. Voting decides the order of everything below.',
+    other:
+      'The first {count} tracks are already with Spotify and cannot be reordered. Voting decides the order of everything below.',
+  },
+
+  // Refusals from the server. It sends a stable code; the wording is ours, so
+  // that a notice already on screen stays correct through a language switch.
+  'error.generic': 'Something went wrong. Try again.',
+  'error.unknownAction': "I didn't understand that.",
+  'error.unknownQuestion': 'That question has already been answered.',
+  'error.notYourQuestion': "That question was for someone else.",
+  'error.adminOnly': 'Only admins can do that.',
+  'error.emptyMessage': 'Nothing to send.',
+  'error.nameRequired': 'Pick a name first.',
+  'error.noQueueControl': 'The queue cannot be changed right now.',
+  'error.votingTooFast': 'Slow down — too many votes.',
+  'error.queueEntryGone': 'That track is already queued and can no longer be changed.',
+  'error.noPlayback': 'No active Spotify device to control.',
+  'error.unsupportedLanguage': 'That language is not available.',
+  'error.queueActionFailed': 'Could not change the queue. Try again.',
+  'error.copyFailed': 'Could not copy; select the link and copy it manually.',
+};

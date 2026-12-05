@@ -144,6 +144,15 @@ update-env-example: ## Update .env.example with current configuration
 	@go run $(MAIN_PATH) --generate-env-example
 	@echo "✅ .env.example updated"
 
+check-locales: ## Verify the web chat UI translation catalogs cover every key
+	@echo "Checking web chat translation catalogs..."
+	@if command -v node > /dev/null; then \
+		node "$(FRONTEND_DIR)/scripts/check-locales.mjs"; \
+	else \
+		echo "❌ node not found. Run: devenv shell"; \
+		exit 1; \
+	fi
+
 check-help-sync: build ## Verify CLI help output matches README.md
 	@echo "Checking if --help output matches README.md CLI Flags section..."
 	@./$(BINARY_PATH) --help 2>&1 | sed -n '/^Flags:/,$$p' > /tmp/help-output.txt
@@ -175,7 +184,7 @@ pre-commit: ## Run all pre-commit hooks (devenv git-hooks)
 		exit 1; \
 	fi
 
-check: fmt vet lint-config lint staticcheck security check-env-example check-help-sync pre-commit test build goreleaser-check ## Run all code quality checks, security scans, and build
+check: fmt vet lint-config lint staticcheck security check-env-example check-locales check-help-sync pre-commit test build goreleaser-check ## Run all code quality checks, security scans, and build
 
 # Security targets
 security: ## Run security checks

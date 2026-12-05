@@ -1,5 +1,6 @@
 <script>
   import Composer from './lib/Composer.svelte';
+  import LanguagePicker from './lib/LanguagePicker.svelte';
   import EmojiPicker from './lib/EmojiPicker.svelte';
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
@@ -7,6 +8,7 @@
   import NowPlaying from './lib/NowPlaying.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import { room } from './lib/room.svelte.js';
+  import { i18n, t } from './lib/i18n.svelte.js';
   import { fade } from 'svelte/transition';
 
   /** How close to the bottom still counts as "following the conversation". */
@@ -213,12 +215,21 @@
       ? 0
       : 600;
 
+  // $derived.by so that reading i18n.lang through t() re-runs this on a
+  // language change. A plain function would compile and then stay frozen.
   const typingLabel = $derived.by(() => {
     const names = room.typingNames;
     if (names.length === 0) return '';
-    if (names.length === 1) return `${names[0]} is typing…`;
-    if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
-    return 'several people are typing…';
+    if (names.length > 2) return t('chat.typingSeveral');
+
+    // i18n.list joins with the language's own conjunction: "A und B", "A et B".
+    return t('chat.typing', { count: names.length, names: i18n.list(names) });
+  });
+
+  // Screen readers, spellcheck and hyphenation all read this, and the static
+  // shell in index.html can only ever carry one hardcoded value.
+  $effect(() => {
+    document.documentElement.lang = i18n.tag;
   });
 </script>
 
@@ -226,23 +237,25 @@
   <strong>DJAlgoRhythm</strong>
 
   {#if !room.connected}
-    <span class="status offline">reconnecting…</span>
+    <span class="status offline">{t('bar.reconnecting')}</span>
   {/if}
 
   <NowPlaying />
 
   <span class="present" title={room.presence.map((u) => u.name).join(', ')}>
-    {room.presence.length} online
+    {t('bar.online', { count: room.presence.length })}
   </span>
 
   <div class="spacer"></div>
+
+  <LanguagePicker />
 
   {#if renaming}
     <form class="rename" onsubmit={commitRename}>
       <!-- svelte-ignore a11y_autofocus -->
       <input
         bind:value={draftName}
-        aria-label="Your display name"
+        aria-label={t('bar.nameLabel')}
         maxlength="32"
         autofocus
         onblur={() => (renaming = false)}
@@ -250,8 +263,8 @@
     </form>
   {:else}
     <button type="button" class="chip" onclick={startRename}>
-      {room.self?.name ?? '…'}
-      {#if room.isAdmin}<span class="admin">admin</span>{/if}
+      {room.self?.name ?? t('bar.namePending')}
+      {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
     </button>
   {/if}
 
@@ -262,7 +275,7 @@
     aria-expanded={queueOpen}
     onclick={toggleQueue}
   >
-    Queue
+    {t('bar.queue')}
     {#if room.queue.length > 0}<span class="count">{room.queue.length}</span>{/if}
   </button>
 
@@ -273,12 +286,14 @@
     aria-expanded={invitesOpen}
     onclick={toggleInvites}
   >
-    Invite
+    {t('bar.invite')}
   </button>
 </header>
 
 {#if room.notice}
-  <p class="notice" role="status">{room.notice}</p>
+  <!-- Translated at render time rather than when it arrived, so a notice on
+       screen stays correct through a language switch. -->
+  <p class="notice" role="status">{t(room.notice.code, room.notice.vars)}</p>
 {/if}
 
 <!-- Row on wide screens so the chat and the panels are usable at once: the queue
@@ -311,9 +326,7 @@
 
       <main bind:this={log} onscroll={syncScrollState}>
         {#if room.messages.length === 0}
-          <p class="empty">
-            Say hello, or name a song. Spotify links go straight in; anything else gets matched for you.
-          </p>
+          <p class="empty">{t('chat.empty')}</p>
         {/if}
 
         {#each room.messages as message (message.id)}
@@ -330,11 +343,11 @@
           type="button"
           class="jump"
           onclick={jumpToBottom}
-          aria-label={unread > 0 ? `Jump to ${unread} new messages` : 'Jump to the latest messages'}
+          aria-label={unread > 0 ? t('chat.jumpUnread', { count: unread }) : t('chat.jumpLatest')}
         >
           <span class="arrow" aria-hidden="true">↓</span>
           {#if unread > 0}
-            <span class="badge">{unread > 99 ? '99+' : unread}</span>
+            <span class="badge">{unread > 99 ? t('chat.unreadOverflow') : unread}</span>
           {/if}
         </button>
       {/if}
@@ -358,7 +371,7 @@
       class="scrim"
       role="button"
       tabindex="-1"
-      aria-label="Close panel"
+      aria-label={t('chat.closePanel')}
       onclick={closePanels}
       onkeydown={(event) => event.key === 'Escape' && closePanels()}
     ></div>

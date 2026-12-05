@@ -1,0 +1,181 @@
+// The language the interface is rendered in, and the lookup that makes a
+// language change re-render all of it.
+//
+// Bot messages are not in here: the server renders those per viewer and they
+// arrive already translated. This module owns the app's own furniture — labels,
+// placeholders, hints, aria text.
+//
+// Named .svelte.js because runes only compile in modules with that suffix, the
+// same reason room.svelte.js is named that way.
+
+import en from './locales/en.js';
+import de from './locales/de.js';
+import deCH from './locales/de-ch.js';
+import fr from './locales/fr.js';
+import it from './locales/it.js';
+
+const CATALOGS = { en, de, 'de-ch': deCH, fr, it };
+
+export const DEFAULT_LANG = 'en';
+
+/**
+ * Supported languages in menu order, matching the Go registry.
+ *
+ * The labels are endonyms and are deliberately identical in every catalog:
+ * someone who landed in the wrong language has to be able to recognise their
+ * own in the list without being able to read the rest of the interface.
+ */
+export const LANGUAGES = [
+  { code: 'en', label: 'English' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'de-ch', label: 'Schwiizerdütsch' },
+  { code: 'fr', label: 'Français' },
+  { code: 'it', label: 'Italiano' },
+];
+
+/** Namespaced, because the app is served from /chat/ on a shared origin. */
+const STORAGE_KEY = 'djalgorhythm.lang';
+
+/**
+ * Browser tags that mean one of ours without looking like it. A Swiss phone can
+ * genuinely report gsw; we carry it as de-ch because that is what Intl has
+ * plural and date data for.
+ */
+const ALIASES = { gsw: 'de-ch' };
+
+const PLACEHOLDER = /\{(\w+)\}/g;
+
+/** Our wire code as a tag Intl and the DOM understand. */
+function intlTag(lang) {
+  return lang === 'de-ch' ? 'de-CH' : lang;
+}
+
+class I18n {
+  /** The language every string renders in. */
+  lang = $state(DEFAULT_LANG);
+
+  /**
+   * Where `lang` came from: 'user' (the switcher), 'stored' (an earlier
+   * switcher choice), 'browser' (negotiated from navigator) or 'default'.
+   * Only 'default' lets the server's answer win, because a stored choice or a
+   * browser hint is better information about this person than the DJ's config.
+   */
+  source = $state('default');
+
+  // Rebuilt only when the language actually changes: constructing an Intl
+  // formatter is not free, and t() runs on every render of every string.
+  #plural = $derived(new Intl.PluralRules(intlTag(this.lang)));
+  #number = $derived(new Intl.NumberFormat(intlTag(this.lang)));
+  #list = $derived(
+    typeof Intl.ListFormat === 'function'
+      ? new Intl.ListFormat(intlTag(this.lang), { type: 'conjunction' })
+      : null,
+  );
+
+  /** The DOM's and Intl's idea of the current language. */
+  get tag() {
+    return intlTag(this.lang);
+  }
+
+  /**
+   * Translates `key`, filling {named} placeholders from `vars`.
+   *
+   * Reading this.lang — through the catalog lookup and the derived formatters —
+   * is what makes every call site re-render when the language changes, so this
+   * has to be called during render: from markup, or from inside $derived.
+   * A bare `const label = t('x')` in a component's script runs once and
+   * freezes at the startup language. It compiles, and it is wrong.
+   */
+  t(key, vars) {
+    // Falls back per key rather than per catalog, the way the Go side does: a
+    // half-finished locale shows one English sentence rather than a raw key.
+    const entry = CATALOGS[this.lang]?.[key] ?? CATALOGS[DEFAULT_LANG][key];
+    if (entry === undefined) return key;
+
+    let template = entry;
+
+    if (typeof entry === 'object') {
+      const count = vars?.count;
+      template =
+        (count === undefined ? entry.other : entry[this.#plural.select(count)]) ?? entry.other;
+    }
+
+    if (!vars) return template;
+
+    return template.replace(PLACEHOLDER, (whole, name) => {
+      const value = vars[name];
+      // An unknown placeholder is left verbatim so a typo is visible rather
+      // than silently becoming "undefined".
+      if (value === undefined) return whole;
+
+      return typeof value === 'number' ? this.#number.format(value) : String(value);
+    });
+  }
+
+  /** Joins names with the language's own conjunction: "A und B", "A et B". */
+  list(names) {
+    return this.#list ? this.#list.format(names) : names.join(', ');
+  }
+
+  /**
+   * Switches language. `source` is not 'user' for the automatic picks, so a
+   * browser guess never looks like a deliberate choice afterwards.
+   */
+  use(code, { source = 'user' } = {}) {
+    this.lang = CATALOGS[code] ? code : DEFAULT_LANG;
+    this.source = source;
+
+    if (source !== 'user') return;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, this.lang);
+    } catch {
+      // Private-mode Safari throws on write. Losing the preference on reload
+      // beats refusing to switch language at all.
+    }
+  }
+}
+
+export const i18n = new I18n();
+
+/** Shorthand so call sites read `{t('bar.queue')}`. */
+export const t = (key, vars) => i18n.t(key, vars);
+
+/**
+ * Picks the best supported language from a browser preference list. An exact
+ * match wins over a base language, so de-CH stays Swiss while de-AT becomes
+ * plain German — the same resolution the Go side does for Accept-Language.
+ */
+export function negotiate(tags) {
+  for (const raw of tags ?? []) {
+    const tag = String(raw).toLowerCase();
+    if (CATALOGS[tag]) return tag;
+    if (ALIASES[tag]) return ALIASES[tag];
+
+    const base = tag.split('-')[0];
+    if (ALIASES[base]) return ALIASES[base];
+    if (CATALOGS[base]) return base;
+  }
+
+  return '';
+}
+
+/** Resolves the startup language. Called before the app mounts. */
+export function init() {
+  let stored = '';
+
+  try {
+    stored = localStorage.getItem(STORAGE_KEY) ?? '';
+  } catch {
+    // Unreadable storage just means we negotiate afresh.
+  }
+
+  if (CATALOGS[stored]) {
+    i18n.use(stored, { source: 'stored' });
+  } else {
+    const guess = negotiate(navigator.languages ?? [navigator.language]);
+    if (guess) i18n.use(guess, { source: 'browser' });
+  }
+
+  document.documentElement.lang = i18n.tag;
+}

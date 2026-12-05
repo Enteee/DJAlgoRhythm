@@ -1,5 +1,6 @@
 <script>
   import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
 
   let text = $state('');
 
@@ -14,12 +15,12 @@
   <input
     bind:value={text}
     oninput={() => room.signalTyping()}
-    placeholder="Request a song, or just chat…"
-    aria-label="Message"
+    placeholder={t('composer.placeholder')}
+    aria-label={t('composer.label')}
     autocomplete="off"
     maxlength="2000"
   />
-  <button type="submit" disabled={!text.trim()}>Send</button>
+  <button type="submit" disabled={!text.trim()}>{t('common.send')}</button>
 </form>
 
 <style>

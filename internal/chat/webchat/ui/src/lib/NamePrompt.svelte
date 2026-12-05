@@ -1,5 +1,6 @@
 <script>
   import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
 
   // Deliberately empty: everyone types their own name, so a room never fills
   // up with generated guest-ab12 placeholders.
@@ -21,25 +22,25 @@
 
 <div class="backdrop"></div>
 
-<form class="panel" onsubmit={submit} aria-label="Choose a display name">
-  <h2>What should we call you?</h2>
-  <p class="hint">Everyone in the room sees this. You can change it later.</p>
+<form class="panel" onsubmit={submit} aria-label={t('name.dialogLabel')}>
+  <h2>{t('name.title')}</h2>
+  <p class="hint">{t('name.hint')}</p>
 
   <input
     bind:this={input}
     bind:value={name}
-    placeholder="Your name"
-    aria-label="Display name"
+    placeholder={t('name.placeholder')}
+    aria-label={t('name.label')}
     maxlength="32"
     autocomplete="off"
     spellcheck="false"
     required
   />
 
-  <button type="submit" class="primary" disabled={!name.trim()}>Join the chat</button>
+  <button type="submit" class="primary" disabled={!name.trim()}>{t('name.submit')}</button>
 
   {#if room.isAdmin}
-    <p class="role">You joined through the admin link.</p>
+    <p class="role">{t('name.admin')}</p>
   {/if}
 </form>
 

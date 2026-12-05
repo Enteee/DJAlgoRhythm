@@ -1,6 +1,7 @@
 <script>
   import QRCode from 'qrcode';
   import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
 
   let { onclose } = $props();
 
@@ -34,7 +35,7 @@
       copied = true;
       setTimeout(() => (copied = false), 1500);
     } catch {
-      room.flash('Could not copy; select the link and copy it manually.');
+      room.flash('error.copyFailed');
     }
   }
 </script>
@@ -44,8 +45,8 @@
 <div class="grip" aria-hidden="true"></div>
 
 <header>
-  <h2>Invite people</h2>
-  <button type="button" class="close" aria-label="Close invites" onclick={onclose}>✕</button>
+  <h2>{t('invite.title')}</h2>
+  <button type="button" class="close" aria-label={t('invite.close')} onclick={onclose}>✕</button>
 </header>
 
 <div class="body">
@@ -58,7 +59,7 @@
         class:active={showing === 'guest'}
         onclick={() => (showing = 'guest')}
       >
-        Guest
+        {t('invite.tabGuest')}
       </button>
       <button
         type="button"
@@ -67,30 +68,31 @@
         class:active={showing === 'admin'}
         onclick={() => (showing = 'admin')}
       >
-        Admin
+        {t('invite.tabAdmin')}
       </button>
     </div>
   {/if}
 
   {#if showing === 'admin'}
-    <p class="warn">
-      The admin link grants playback control and priority requests. Share it only with people you
-      trust. It stops working when the server restarts.
-    </p>
+    <p class="warn">{t('invite.adminWarning')}</p>
   {:else}
-    <p class="hint">Anyone who scans this can join the room and request songs.</p>
+    <p class="hint">{t('invite.guestHint')}</p>
   {/if}
 
   {#if qr}
-    <img class="qr" src={qr} alt={`QR code for the ${showing} invite link`} />
+    <img
+      class="qr"
+      src={qr}
+      alt={showing === 'admin' ? t('invite.qrAltAdmin') : t('invite.qrAltGuest')}
+    />
   {:else}
-    <p class="hint">Preparing the QR code…</p>
+    <p class="hint">{t('invite.qrPending')}</p>
   {/if}
 
   <p class="link">{link}</p>
 
   <button type="button" class="primary" onclick={copy}>
-    {copied ? 'Copied' : 'Copy link'}
+    {copied ? t('invite.copied') : t('invite.copy')}
   </button>
 </div>
 

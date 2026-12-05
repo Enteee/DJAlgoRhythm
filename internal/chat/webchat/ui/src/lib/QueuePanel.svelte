@@ -1,5 +1,6 @@
 <script>
   import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
 
   let { onclose } = $props();
 
@@ -8,11 +9,12 @@
 
   /** Renders a wait as a short, honest estimate rather than a precise clock. */
   function waitLabel(ms) {
-    if (!ms || ms < 0) return 'next';
+    if (!ms || ms < 0) return t('queue.waitNext');
 
     const minutes = Math.round(ms / 60000);
-    if (minutes < 1) return 'soon';
-    return `in ${minutes} min`;
+    if (minutes < 1) return t('queue.waitSoon');
+
+    return t('queue.waitMinutes', { count: minutes });
   }
 
   function vote(entry, direction) {
@@ -25,17 +27,17 @@
 <div class="grip" aria-hidden="true"></div>
 
 <header>
-  <h2>Up next</h2>
+  <h2>{t('queue.title')}</h2>
   {#if room.isAdmin}
     <!-- Admin-only, because it changes what the whole room hears. -->
-    <button type="button" class="skip" onclick={() => room.skipTrack()}>Skip current</button>
+    <button type="button" class="skip" onclick={() => room.skipTrack()}>{t('queue.skip')}</button>
   {/if}
-  <button type="button" class="close" aria-label="Close the queue" onclick={onclose}>✕</button>
+  <button type="button" class="close" aria-label={t('queue.close')} onclick={onclose}>✕</button>
 </header>
 
 <div class="body">
   {#if entries.length === 0}
-    <p class="hint">Nothing queued yet. Name a song in the chat and it turns up here.</p>
+    <p class="hint">{t('queue.empty')}</p>
   {/if}
 
   <ol>
@@ -55,7 +57,7 @@
             {#if entry.requestedBy}
               · {entry.requestedBy}
             {:else if !entry.committed}
-              · picked by the bot
+              · {t('queue.byBot')}
             {/if}
           </span>
         </span>
@@ -64,15 +66,15 @@
           <!-- No controls on purpose: Spotify's queue is append-only, so once a
                track is handed over it can only be skipped. Saying so stops the
                missing buttons reading as a bug. -->
-          <span class="lock" title="Already queued with Spotify, so it can no longer be moved">
-            locked
+          <span class="lock" title={t('queue.lockedTitle')}>
+            {t('queue.locked')}
           </span>
         {:else}
           <span class="votes">
             <button
               type="button"
               class:on={room.myVote(entry) === 1}
-              aria-label={`Vote ${entry.title} up`}
+              aria-label={t('queue.voteUp', { title: entry.title })}
               aria-pressed={room.myVote(entry) === 1}
               onclick={() => vote(entry, 1)}
             >
@@ -84,7 +86,7 @@
             <button
               type="button"
               class:on={room.myVote(entry) === -1}
-              aria-label={`Vote ${entry.title} down`}
+              aria-label={t('queue.voteDown', { title: entry.title })}
               aria-pressed={room.myVote(entry) === -1}
               onclick={() => vote(entry, -1)}
             >
@@ -94,7 +96,7 @@
               <button
                 type="button"
                 class="drop"
-                aria-label={`Remove ${entry.title} from the queue`}
+                aria-label={t('queue.remove', { title: entry.title })}
                 onclick={() => room.removeQueue(entry.id)}
               >
                 ✕
@@ -107,10 +109,9 @@
   </ol>
 
   {#if committedCount > 0 && entries.length > committedCount}
-    <p class="hint">
-      The first {committedCount === 1 ? 'track is' : `${committedCount} tracks are`} already with
-      Spotify and cannot be reordered. Voting decides the order of everything below.
-    </p>
+    <!-- One whole sentence from the catalog: German and French move the verb,
+         so a spliced "track is" / "tracks are" cannot be translated. -->
+    <p class="hint">{t('queue.committedNote', { count: committedCount })}</p>
   {/if}
 </div>
 
@@ -215,14 +216,23 @@
     line-height: 1.25;
   }
 
-  /* Each line truncates: a long title must not widen the panel or push the
-     vote controls out of reach. */
+  /* Title and artist are track data and stay on one line: a long title must
+     not widen the panel or push the vote controls out of reach. */
   .title,
-  .artist,
-  .meta {
+  .artist {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The meta line is translated prose and runs 20-35% longer in German and
+     French, so it clamps to two lines rather than vanishing behind an
+     ellipsis. Same pattern as .quote in Message.svelte. */
+  .meta {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .title {

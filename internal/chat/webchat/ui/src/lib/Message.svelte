@@ -1,5 +1,6 @@
 <script>
   import { room } from './room.svelte.js';
+  import { i18n, t } from './i18n.svelte.js';
 
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
@@ -13,8 +14,10 @@
   const canAnswer = $derived(room.mayAnswer(message.question));
   const replying = $derived(room.replyingTo === message.id);
 
+  // Follows the chosen language rather than the browser's, so overriding the
+  // language moves the clock format with it.
   const time = $derived(
-    new Date(message.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    new Date(message.ts).toLocaleTimeString(i18n.tag, { hour: '2-digit', minute: '2-digit' }),
   );
 
   function reacted(reaction) {
@@ -24,20 +27,20 @@
 
 <article class="msg" class:own={isOwn} class:bot={message.kind === 'bot'} class:private={message.private}>
   <header>
-    <span class="who">{message.kind === 'bot' ? 'DJAlgoRhythm' : message.senderName}</span>
+    <span class="who">{message.senderName}</span>
     <span class="time">{time}</span>
     {#if message.private}
-      <span class="tag">only you</span>
+      <span class="tag">{t('message.privateTag')}</span>
     {/if}
   </header>
 
   {#if quoted}
     <p class="quote">
-      <span class="quote-who">{quoted.kind === 'bot' ? 'DJAlgoRhythm' : quoted.senderName}</span>
+      <span class="quote-who">{quoted.senderName}</span>
       {quoted.text}
     </p>
   {:else if message.replyTo}
-    <p class="quote quote-gone">original message is no longer here</p>
+    <p class="quote quote-gone">{t('message.quoteGone')}</p>
   {/if}
 
   <p class="text">{message.text}</p>
@@ -48,7 +51,7 @@
         type="button"
         class="chip"
         class:mine={reacted(reaction)}
-        title={reaction.users.length === 1 ? '1 reaction' : `${reaction.users.length} reactions`}
+        title={t('message.reactionCount', { count: reaction.users.length })}
         onclick={() => room.react(message.id, reaction.emoji)}
       >
         {reaction.emoji} {reaction.users.length}
@@ -61,11 +64,11 @@
       <button
         type="button"
         class="ghost"
-        aria-label="Pick a reaction"
+        aria-label={t('message.pickReaction')}
         aria-expanded={pickerOpen}
         onclick={(event) => onpicker?.(message.id, event.currentTarget)}
       >
-        +
+        {t('message.pickReactionGlyph')}
       </button>
       <button
         type="button"
@@ -73,7 +76,7 @@
         aria-expanded={replying}
         onclick={() => room.startReply(message.id)}
       >
-        reply
+        {t('message.reply')}
       </button>
     </div>
   </footer>
@@ -90,8 +93,8 @@
       <!-- svelte-ignore a11y_autofocus -->
       <input
         bind:value={replyText}
-        placeholder={`Reply to ${message.kind === 'bot' ? 'DJAlgoRhythm' : message.senderName}…`}
-        aria-label="Your reply"
+        placeholder={t('message.replyPlaceholder', { name: message.senderName })}
+        aria-label={t('message.replyLabel')}
         autocomplete="off"
         maxlength="2000"
         autofocus
@@ -102,8 +105,10 @@
           }
         }}
       />
-      <button type="submit" class="primary" disabled={!replyText.trim()}>Send</button>
-      <button type="button" class="secondary" onclick={() => room.cancelReply()}>Cancel</button>
+      <button type="submit" class="primary" disabled={!replyText.trim()}>{t('common.send')}</button>
+      <button type="button" class="secondary" onclick={() => room.cancelReply()}>
+        {t('common.cancel')}
+      </button>
     </form>
   {/if}
 
@@ -117,8 +122,12 @@
             answerText = '';
           }}
         >
-          <input bind:value={answerText} placeholder="Your answer…" aria-label="Your answer" />
-          <button type="submit" class="primary">Reply</button>
+          <input
+            bind:value={answerText}
+            placeholder={t('question.answerPlaceholder')}
+            aria-label={t('question.answerLabel')}
+          />
+          <button type="submit" class="primary">{t('question.send')}</button>
         </form>
       {:else}
         <button
@@ -126,20 +135,20 @@
           class="primary"
           onclick={() => room.answer(message.question.id, { approved: true })}
         >
-          👍 Yes
+          {t('question.yes')}
         </button>
         <button
           type="button"
           class="secondary"
           onclick={() => room.answer(message.question.id, { approved: false })}
         >
-          👎 No
+          {t('question.no')}
         </button>
       {/if}
     </div>
   {:else if message.question}
     <p class="awaiting">
-      {message.question.adminOnly ? 'Waiting for an admin…' : 'Waiting for the requester…'}
+      {message.question.adminOnly ? t('message.waitingAdmin') : t('message.waitingRequester')}
     </p>
   {/if}
 </article>

@@ -4,6 +4,8 @@
 // switch over `type` plus the small amount of local state the UI needs
 // (reply target, transient notices, who is typing).
 
+import { i18n } from './i18n.svelte.js';
+
 const RECONNECT_DELAY_MS = 1500;
 const RECONNECT_MAX_MS = 15000;
 const TYPING_ECHO_MS = 1500;
@@ -44,7 +46,14 @@ class Room {
    */
   sentCount = $state(0);
   connected = $state(false);
-  notice = $state('');
+  /**
+   * The transient notice, as a catalog key plus its variables rather than a
+   * finished sentence: a notice on screen has to follow a language switch, and
+   * the server sends a stable code for exactly that reason.
+   *
+   * @type {{code: string, vars?: object} | null}
+   */
+  notice = $state(null);
   /**
    * ID of the message whose inline reply box is open, or '' for none. Only one
    * is open at a time, the way a single composer would behave.
@@ -59,6 +68,10 @@ class Room {
   #typingNames = new Map();
   #lastTypingSent = 0;
   #noticeTimer = null;
+  // The server's resolved language is adopted once, and only when the client
+   // had nothing better: a stored choice or a browser hint is better
+   // information about this person than the DJ's configuration.
+  #langSettled = false;
 
   get isAdmin() {
     return this.self ? ADMIN_ROLES.has(this.self.role) : false;
@@ -129,7 +142,7 @@ class Room {
         this.queue = event.queue?.entries ?? [];
         break;
       case 'error':
-        this.flash(event.reason);
+        this.flash(`error.${event.code || 'generic'}`);
         break;
       default:
         break;
@@ -154,6 +167,9 @@ class Room {
     // about playback", since a null track is itself meaningful.
     if (event.nowPlayingKnown) {
       this.nowPlaying = event.nowPlaying ?? null;
+    }
+    if (event.self?.lang) {
+      this.#applyLang(event.self.lang);
     }
     if (event.queue) {
       this.queue = event.queue.entries ?? [];
@@ -215,13 +231,46 @@ class Room {
       .filter(Boolean);
   }
 
-  /** Shows a transient notice, used for server-side rejections. */
-  flash(text) {
-    this.notice = text;
+  /**
+   * Shows a transient notice. Takes a catalog key, not a sentence, so the
+   * notice bar follows a language change while it is still on screen.
+   *
+   * @param {string} code
+   * @param {object} [vars]
+   */
+  flash(code, vars) {
+    this.notice = { code, vars };
     clearTimeout(this.#noticeTimer);
     this.#noticeTimer = setTimeout(() => {
-      this.notice = '';
+      this.notice = null;
     }, NOTICE_CLEAR_MS);
+  }
+
+  /**
+   * Reconciles the server's idea of this person's language with the client's.
+   *
+   * The client's own answer wins, because the browser knows the reader and the
+   * server only knows the DJ's default. The server is then told what it was, so
+   * bot messages and the interface agree — which also re-teaches it after a
+   * restart, when it has forgotten the session.
+   */
+  #applyLang(lang) {
+    if (!this.#langSettled) {
+      this.#langSettled = true;
+
+      if (i18n.source === 'default') {
+        i18n.use(lang, { source: 'browser' });
+      }
+    }
+
+    if (i18n.lang !== lang) {
+      this.setLang(i18n.lang);
+    }
+  }
+
+  /** Tells the server which language to render bot messages in. */
+  setLang(lang) {
+    this.#send({ type: 'setLang', lang });
   }
 
   /** Looks up a message by ID, for rendering reply quotes. */
