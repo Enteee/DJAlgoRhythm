@@ -239,3 +239,82 @@ func TestARemovalDuringAPushIsRefusedRatherThanIgnored(t *testing.T) {
 		t.Fatalf("removing a track mid-push returned %v, want %v", removeErr, ErrUnknownQueueEntry)
 	}
 }
+
+// TestPlayNextHandsTheTrackOverAndLocksIt covers the admin-only "next" control.
+//
+// It is the button-shaped twin of a "prio:" chat request, and deliberately needs
+// no language model: where the chat route depends on a model call succeeding,
+// this one cannot silently decline.
+func TestPlayNextHandsTheTrackOverAndLocksIt(t *testing.T) {
+	spotify := &spotifyStub{remaining: time.Minute, playlist: playlistOf("p1", "p2")}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	dispatcher.pending.add(track("first", 3), "ana")
+	chosen := dispatcher.pending.add(track("chosen", 3), "ben")
+
+	if err := dispatcher.PlayQueueEntryNext(context.Background(), chosen.ID); err != nil {
+		t.Fatalf("PlayQueueEntryNext: %v", err)
+	}
+
+	// Handed over, which is what "locked" means: Spotify's queue is append-only.
+	if len(spotify.queued) != 1 || spotify.queued[0] != "chosen" {
+		t.Fatalf("queued %v, want [chosen]", spotify.queued)
+	}
+
+	// It left the pending list, so the panel shows it in the committed zone
+	// rather than twice.
+	if got := dispatcher.pending.position("chosen"); got != 0 {
+		t.Fatalf("chosen is still pending at position %d", got)
+	}
+
+	// The track somebody else asked for is untouched and still waiting.
+	if got := dispatcher.pending.position("first"); got != 1 {
+		t.Fatalf("the other request moved to position %d, want 1", got)
+	}
+
+	// And it must not be offered by the walk again, nor move the cursor: a
+	// request sits at the playlist's tail, so counting it as walked would
+	// abandon everything before it.
+	if !dispatcher.committed.has("chosen") {
+		t.Fatal("the pushed track was not committed, so the walk can offer it again")
+	}
+
+	assertCandidates(t, dispatcher.walkPlaylist(spotify.playlist), "p1", "p2")
+}
+
+// TestPlayNextOnAnUnknownEntryIsRefused covers the row that reached Spotify, or
+// was removed, between the panel being drawn and the button being pressed.
+func TestPlayNextOnAnUnknownEntryIsRefused(t *testing.T) {
+	spotify := &spotifyStub{remaining: time.Minute}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	err := dispatcher.PlayQueueEntryNext(context.Background(), "never-existed")
+	if !errors.Is(err, ErrUnknownQueueEntry) {
+		t.Fatalf("PlayQueueEntryNext on an unknown entry = %v, want %v", err, ErrUnknownQueueEntry)
+	}
+
+	if len(spotify.queued) != 0 {
+		t.Fatalf("queued %v for an entry that does not exist", spotify.queued)
+	}
+}
+
+// TestPlayNextIsHonestWhenSomethingIsAlreadyQueued pins the one limitation down.
+//
+// Spotify's queue is append-only, so a track pushed while one of ours is already
+// waiting lands behind it. The control does not pretend otherwise: both sit in
+// the committed zone, in the order they will actually play.
+func TestPlayNextIsHonestWhenSomethingIsAlreadyQueued(t *testing.T) {
+	spotify := &spotifyStub{remaining: time.Minute}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	// Something of ours is already with Spotify.
+	dispatcher.addToShadowQueue(track("already", 3), sourceWalk, "playing")
+
+	chosen := dispatcher.pending.add(track("chosen", 3), "ben")
+
+	if err := dispatcher.PlayQueueEntryNext(context.Background(), chosen.ID); err != nil {
+		t.Fatalf("PlayQueueEntryNext: %v", err)
+	}
+
+	assertShadow(t, dispatcher, "already", "chosen")
+}

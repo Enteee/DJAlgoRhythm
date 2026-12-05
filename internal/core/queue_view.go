@@ -404,3 +404,51 @@ func (d *Dispatcher) releaseRequest(trackID string) {
 	d.logger.Debug("Released a claimed track, so it can be asked for again",
 		zap.String("trackID", trackID))
 }
+
+// PlayQueueEntryNext hands a waiting entry to Spotify straight away, so that it
+// plays as soon as the current track ends. Callers are responsible for checking
+// that the actor is an administrator.
+//
+// This is the deliberate, button-shaped twin of a "prio:" chat request. It needs
+// no language model, so where the chat route depends on a model call succeeding,
+// this one cannot silently decline.
+//
+// "Next" is as literal as Spotify allows. Its queue is append-only, so if we
+// have already handed over a track this one goes behind it — the room's queue
+// then shows it second in the locked zone, which is the honest answer and
+// visibly so. Skipping to make it truly next would throw away a track the room
+// is already expecting, so that is left to the administrator's own judgement and
+// the skip control.
+func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) error {
+	// The same lock the filler and the skip path push under: without it this
+	// could post between the filler choosing a track and posting it, and
+	// Spotify's queue is append-only, so the extra track could not be taken back.
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
+	entry, waiting := d.pending.entry(entryID)
+	if !waiting {
+		// Already with Spotify, or already removed. Either way it is no longer
+		// in the list being acted on.
+		return ErrUnknownQueueEntry
+	}
+
+	track := entry.Track
+
+	if err := d.queueToSpotifyLocked(ctx, &track, sourcePriority); err != nil {
+		return err
+	}
+
+	// Out of the walk's reach, and without moving the cursor: this sits at the
+	// tail of the playlist like any other request, so counting it as walked
+	// would abandon everything before it.
+	d.committed.commit(track.ID, commitReasonQueued, false)
+
+	d.logger.Info("An administrator pushed a track to play next",
+		zap.String("entryID", entryID),
+		zap.String("trackID", track.ID),
+		zap.String("title", track.Title),
+		zap.String("requestedBy", entry.RequestedBy))
+
+	return nil
+}

@@ -87,6 +87,7 @@ export default {
   'queue.locked': 'fix',
   'queue.voteUp': '{title} nach oben wählen',
   'queue.voteDown': '{title} nach unten wählen',
+  'queue.playNext': '{title} als Nächstes spielen',
   'queue.remove': '{title} aus der Queue entfernen',
   'queue.committedNote': {
     one: 'Der erste Song ist schon an Spotify übergeben und lässt sich nicht mehr umsortieren. Über alles darunter entscheiden die Stimmen.',

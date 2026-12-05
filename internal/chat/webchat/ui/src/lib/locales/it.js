@@ -84,6 +84,7 @@ export default {
   'queue.locked': 'fisso',
   'queue.voteUp': 'Vota {title} verso l’alto',
   'queue.voteDown': 'Vota {title} verso il basso',
+  'queue.playNext': 'Riproduci {title} subito dopo',
   'queue.remove': 'Togli {title} dalla coda',
   'queue.committedNote': {
     one: 'Il primo brano è già passato a Spotify e non si può più riordinare. Su tutto il resto decidono i voti.',

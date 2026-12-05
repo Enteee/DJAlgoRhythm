@@ -108,6 +108,7 @@ type pendingQuestion struct {
 type QueueController interface {
 	VoteQueueEntry(ctx context.Context, entryID, userID string, direction int) error
 	RemoveQueueEntry(ctx context.Context, entryID string) error
+	PlayQueueEntryNext(ctx context.Context, entryID string) error
 	SkipCurrentTrack(ctx context.Context) error
 }
 

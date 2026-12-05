@@ -64,6 +64,9 @@ const (
 	actionVoteQueue = "voteQueue"
 	// actionRemoveQueue drops a pending queue entry. Administrators only.
 	actionRemoveQueue = "removeQueue"
+	// actionPlayNext hands a waiting entry to Spotify now, so it plays as soon
+	// as the current track ends. Administrators only.
+	actionPlayNext = "playNext"
 	// actionSkipTrack skips the playing track. Administrators only.
 	actionSkipTrack = "skipTrack"
 	// actionSetLang changes the language the sender reads the room in.

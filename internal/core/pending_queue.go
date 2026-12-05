@@ -203,7 +203,6 @@ func (q *pendingQueue) tracks() []Track {
 	return out
 }
 
-// snapshot returns a copy of the current order, safe to hand to a frontend.
 // position returns where a track sits in the room's queue, counting from one,
 // or zero when it is not waiting.
 //
@@ -227,6 +226,7 @@ func (q *pendingQueue) position(trackID string) int {
 	return 0
 }
 
+// snapshot returns a copy of the current order, safe to hand to a frontend.
 func (q *pendingQueue) snapshot() []PendingEntry {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -272,4 +272,21 @@ func (q *pendingQueue) sortLocked() {
 
 		return left.sequence < right.sequence
 	})
+}
+
+// entry returns a copy of one waiting entry, or false when it is not waiting.
+//
+// A copy rather than the pointer findLocked hands out, so a caller that goes on
+// to make several Spotify calls cannot be reading fields another goroutine is
+// still editing.
+func (q *pendingQueue) entry(entryID string) (PendingEntry, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	found := q.findLocked(entryID)
+	if found == nil {
+		return PendingEntry{}, false
+	}
+
+	return *found, true
 }

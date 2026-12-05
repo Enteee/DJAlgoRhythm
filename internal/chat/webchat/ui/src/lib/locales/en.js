@@ -106,6 +106,7 @@ export default {
   'queue.locked': 'locked',
   'queue.voteUp': 'Vote {title} up',
   'queue.voteDown': 'Vote {title} down',
+  'queue.playNext': 'Play {title} next',
   'queue.remove': 'Remove {title} from the queue',
   // One whole sentence rather than a spliced fragment: German and French move
   // the verb, so "track is" / "tracks are" cannot be translated in isolation.

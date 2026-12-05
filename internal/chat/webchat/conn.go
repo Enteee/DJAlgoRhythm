@@ -182,6 +182,8 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.voteQueueEntry(ctx, c.userID, action.EntryID, action.Vote)
 	case actionRemoveQueue:
 		return h.removeQueueEntry(ctx, c.userID, action.EntryID)
+	case actionPlayNext:
+		return h.playQueueEntryNext(ctx, c.userID, action.EntryID)
 	case actionSkipTrack:
 		return h.skipTrack(ctx, c.userID)
 	case actionSetLang:

@@ -93,6 +93,18 @@
               ▼
             </button>
             {#if room.isAdmin}
+              <!-- Hands the track to Spotify immediately, which also locks it:
+                   the row moves into the committed zone above. Admin-only
+                   because it overrides whatever the room voted for. -->
+              <button
+                type="button"
+                class="jump"
+                title={t('queue.playNext', { title: entry.title })}
+                aria-label={t('queue.playNext', { title: entry.title })}
+                onclick={() => room.playNext(entry.id)}
+              >
+                ⏭
+              </button>
               <button
                 type="button"
                 class="drop"
@@ -275,6 +287,11 @@
   .votes button.on {
     color: var(--accent);
     border-color: var(--accent);
+  }
+
+  /* Green rather than the destructive red of .drop: this one adds music. */
+  .votes .jump:hover {
+    color: #a8f0b8;
   }
 
   .votes .drop:hover {

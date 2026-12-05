@@ -86,6 +86,7 @@ export default {
   'queue.locked': 'fix',
   'queue.voteUp': '{title} ufe wähle',
   'queue.voteDown': '{title} abe wähle',
+  'queue.playNext': '{title} als Nächschts spiele',
   'queue.remove': '{title} us dr Queue nä',
   'queue.committedNote': {
     one: 'Z erste Lied isch scho a Spotify übergä und lat sech nid me umsortiere. Über aus drunder entscheide d Stimme.',

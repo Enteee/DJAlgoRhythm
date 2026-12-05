@@ -88,6 +88,7 @@ export default {
   'queue.locked': 'figé',
   'queue.voteUp': 'Faire monter {title}',
   'queue.voteDown': 'Faire descendre {title}',
+  'queue.playNext': 'Jouer {title} juste après',
   'queue.remove': 'Retirer {title} de la file',
   'queue.committedNote': {
     one: 'Le premier morceau est déjà transmis à Spotify et ne peut plus être déplacé. Pour tout le reste, ce sont les votes qui décident.',

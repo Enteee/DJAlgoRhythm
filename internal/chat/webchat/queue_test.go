@@ -24,13 +24,15 @@ type voteCall struct {
 type recordingControl struct {
 	mu sync.Mutex
 
-	votes   []voteCall
-	removed []string
-	skips   int
+	votes      []voteCall
+	removed    []string
+	playedNext []string
+	skips      int
 
-	voteErr   error
-	removeErr error
-	skipErr   error
+	voteErr     error
+	removeErr   error
+	playNextErr error
+	skipErr     error
 }
 
 func (c *recordingControl) VoteQueueEntry(_ context.Context, entryID, userID string, direction int) error {
@@ -55,6 +57,19 @@ func (c *recordingControl) RemoveQueueEntry(_ context.Context, entryID string) e
 	}
 
 	c.removed = append(c.removed, entryID)
+
+	return nil
+}
+
+func (c *recordingControl) PlayQueueEntryNext(_ context.Context, entryID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.playNextErr != nil {
+		return c.playNextErr
+	}
+
+	c.playedNext = append(c.playedNext, entryID)
 
 	return nil
 }
@@ -447,5 +462,68 @@ func TestConcurrentQueuePublicationsEndUpAgreeing(t *testing.T) {
 	if last.Entries[0].ID != stored.Entries[0].ID {
 		t.Fatalf("the room is showing %q while the hub has stored %q, so a joining client "+
 			"and an open client disagree", last.Entries[0].ID, stored.Entries[0].ID)
+	}
+}
+
+// TestGuestsCannotPlayNext keeps the new control enforced on the server rather
+// than only hidden in the interface.
+func TestGuestsCannotPlayNext(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	guest.send(t, &clientAction{Type: actionPlayNext, EntryID: "q1"})
+
+	event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errAdminOnly.Error() {
+		t.Errorf("playNext as a guest was refused with %q, want %q", event.Reason, errAdminOnly)
+	}
+
+	control.mu.Lock()
+	reached := len(control.playedNext)
+	control.mu.Unlock()
+
+	if reached != 0 {
+		t.Errorf("a guest's playNext reached playback: %d call(s)", reached)
+	}
+}
+
+func TestAdminsCanPlayNext(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+
+	admin.send(t, &clientAction{Type: actionPlayNext, EntryID: "q7"})
+
+	waitFor(t, func() bool {
+		control.mu.Lock()
+		defer control.mu.Unlock()
+
+		return len(control.playedNext) == 1
+	}, "the play-next to reach playback")
+
+	control.mu.Lock()
+	defer control.mu.Unlock()
+
+	if control.playedNext[0] != "q7" {
+		t.Errorf("played next = %q, want q7", control.playedNext[0])
+	}
+}
+
+// TestPlayNextOnACommittedEntryIsRefusedKindly covers pressing the control on a
+// row that reached Spotify between the panel being drawn and the click. That is
+// not a mistake, so the client gets the "already queued" code rather than a
+// generic failure.
+func TestPlayNextOnACommittedEntryIsRefusedKindly(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.playNextErr = core.ErrUnknownQueueEntry
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionPlayNext, EntryID: "gone"})
+
+	event := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errQueueEntryGone.Error() {
+		t.Errorf("playNext on a committed entry = %q, want %q", event.Reason, errQueueEntryGone)
 	}
 }

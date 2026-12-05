@@ -642,6 +642,21 @@ func (h *Hub) removeQueueEntry(ctx context.Context, userID, entryID string) erro
 	return queueActionError(control.RemoveQueueEntry(ctx, entryID))
 }
 
+// playQueueEntryNext pushes a waiting entry to Spotify on an administrator's
+// behalf, so that it plays as soon as the current track ends.
+func (h *Hub) playQueueEntryNext(ctx context.Context, userID, entryID string) error {
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	if !h.roleOf(userID).IsAdmin() {
+		return errAdminOnly
+	}
+
+	return queueActionError(control.PlayQueueEntryNext(ctx, entryID))
+}
+
 // skipTrack skips the playing track on an administrator's behalf.
 func (h *Hub) skipTrack(ctx context.Context, userID string) error {
 	control := h.queueControl()

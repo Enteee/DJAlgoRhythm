@@ -355,6 +355,19 @@ class Room {
     this.#send({ type: 'removeQueue', entryId });
   }
 
+  /**
+   * Hands a pending entry to Spotify now, so it plays as soon as the current
+   * track ends. Administrators only; the server enforces it.
+   *
+   * The row then appears in the committed zone, because handing a track over
+   * is what locks it: Spotify's queue is append-only. If something of ours was
+   * already waiting this one lands behind it, which the committed zone shows
+   * honestly rather than the button pretending otherwise.
+   */
+  playNext(entryId) {
+    this.#send({ type: 'playNext', entryId });
+  }
+
   /** Skips the playing track. Administrators only. */
   skipTrack() {
     this.#send({ type: 'skipTrack' });
