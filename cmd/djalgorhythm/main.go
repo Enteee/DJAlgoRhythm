@@ -118,7 +118,7 @@ func init() {
 		"Maximum age of shadow queue items in hours")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
-		fmt.Sprintf("Bot language (%s)", supportedLangs))
+		"Fallback language for a browser that asks for none of "+supportedLangs)
 	rootCmd.PersistentFlags().Int("flood-limit-per-minute", defaultFloodLimitPerMinute,
 		"Maximum messages per user per minute")
 	rootCmd.PersistentFlags().Int("now-playing-interval-secs", defaultNowPlayingIntervalSecs,
@@ -733,7 +733,9 @@ func generateAppLocalizationSection(content *strings.Builder, cmd *cobra.Command
 	langDefault := getDefaultValueString(cmd, "language")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 
-	fmt.Fprintf(content, "## Bot language: %s (default: %s)\n", supportedLangs, langDefault)
+	content.WriteString("## Each guest reads the room in their own language, picked from their browser\n")
+	content.WriteString("## and changeable in the interface. This is only the fallback for a browser\n")
+	fmt.Fprintf(content, "## that asks for none of: %s (default: %s)\n", supportedLangs, langDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("language"), langDefault)
 	content.WriteString("\n")
 }

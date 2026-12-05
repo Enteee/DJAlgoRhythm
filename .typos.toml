@@ -1,0 +1,13 @@
+# typos is an English spell-checker. The translation catalogs are excluded
+# wholesale in devenv.nix; this allowlist covers the handful of non-English
+# words that legitimately appear inside otherwise-English Go source — the
+# per-language examples in the LLM classification prompts, which exist so that
+# a German or French request is recognised as one.
+#
+# Each entry maps a word to itself, which is how typos expresses "not a typo".
+# Keys with non-ASCII letters have to be quoted.
+[default.extend-words]
+als = "als"
+maintenant = "maintenant"
+jetz = "jetz"
+"nächts" = "nächts"

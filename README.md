@@ -60,6 +60,7 @@ accounts, no apps, nothing to install.
 ### 💬 **Built-in Web Chat**
 
 - **QR code to join** → no accounts, no app to install
+- **Five languages** → everyone reads the room in their own
 - **Reactions, replies and a live queue** → in the browser
 - **Guest and Admin invite links** → admins get priority requests
 
@@ -160,6 +161,32 @@ The UI shows a QR code for each link, so guests join by scanning. What you get i
 normal messages everyone sees, replies with quoted context, emoji reactions (👍/👎 plus any
 emoji you like), live presence and typing indicators, a name you choose on joining, and
 the bot asking *you* directly which song you meant when a request is ambiguous.
+
+#### 🌍 Everyone reads the room in their own language
+
+**English, German, Swiss German (Bärndütsch), French and Italian.** Each guest's browser
+decides, and a 🌐 picker in the top bar overrides it. It is genuinely per person, not per room:
+if a French speaker asks for a track, a German guest sees the bot's confirmation in German
+while the French guest sees it in French — the same message, rendered twice. Switching mid-party
+re-renders the messages already on screen, so the log never ends up half in one language.
+
+The interface and the bot's messages are both covered. Three things are not, by design:
+
+- **Track titles, artists and people's names** are data. They are never translated.
+- **The LLM's mood phrase** (*"energetic rock anthems"*) is generated in English. Producing it
+  per language would mean one model call per language per track, so it stays one phrase
+  everyone sees.
+- **Bärndütsch is a dialect with no standard orthography.** It falls back to standard German
+  for anything it does not say differently, which is normal reading in Switzerland.
+
+`--language` is now only the **fallback** for a browser that asks for none of the five — not the
+room's language. Request detection was taught the other four too, so *"bitte sofort: Rammstein"*
+and *"mets du Stromae"* are understood as a priority request and a song request respectively.
+
+> [!NOTE]
+> The German is mine and has been reviewed; the French and Italian are my drafts and have not
+> been read by a native speaker. The tests guarantee they cannot *break* — every message renders
+> in every language with no missing or swapped arguments — but not that the idiom is right.
 
 The top bar names the currently playing track, crediting whoever requested it when that is
 known, and the album artwork becomes the room's background — blurred and dimmed so it reads as
@@ -469,7 +496,7 @@ Flags:
       --flood-limit-per-minute int                   Maximum messages per user per minute (default 6)
       --generate-env-example                         Generate .env.example file from current configuration and exit
   -h, --help                                         help for djalgorhythm
-      --language string                              Bot language (en, de, de-ch, fr, it) (default "en")
+      --language string                              Fallback language for a browser that asks for none of en, de, de-ch, fr, it (default "en")
       --llm-api-key string                           LLM API key
       --llm-model string                             LLM model name
       --llm-provider string                          LLM provider (openai, anthropic, ollama) - REQUIRED

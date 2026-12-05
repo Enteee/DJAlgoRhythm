@@ -423,6 +423,20 @@ Examples of is_not_music_request = FALSE (LET THROUGH):
 - Anything even remotely music-related
 - Ambiguous messages that could be music requests
 
+Messages arrive in English, German, Swiss German (Bärndütsch), French or
+Italian, and the same rules apply to all of them.
+
+FILTER OUT, in other languages:
+- "Hoi zäme", "Guten Morgen", "Salut tout le monde", "Ciao a tutti"
+- "Wie gohts?", "Ça va ?", "Come stai?"
+- "Danke!", "Merci !", "Grazie!"
+
+LET THROUGH, in other languages:
+- "Spiel mal Rammstein", "Chasch Stromae spile?"
+- "Mets du Stromae", "Tu peux passer Indochine ?"
+- "Metti qualcosa di Vasco", "Puoi mettere i Maneskin?"
+- "Was isch das für es Lied?", "C'est quoi ce morceau ?", "Che canzone è?"
+
 IMPORTANT: When uncertain, always return FALSE. Better to process a non-music message than to miss a music request.`
 }
 
@@ -491,6 +505,18 @@ EXAMPLES:
 "queue some taylor swift" → "Taylor Swift"
 "can you add bohemian rhapsody by queen" → "Queen Bohemian Rhapsody"
 
+Requests arrive in English, German, Swiss German, French or Italian, so strip
+the polite filler in whichever language it is written and keep the artist and
+title, which are never translated.
+
+EXAMPLES in other languages:
+"spiel mal acdc hells bells" → "AC/DC Hells Bells"
+"chasch Bohemian Rhapsody vo Queen spile" → "Queen Bohemian Rhapsody"
+"mets du stromae s'il te plaît" → "Stromae"
+"tu peux passer alors on danse de stromae" → "Stromae Alors on danse"
+"metti qualcosa dei maneskin" → "Maneskin"
+"puoi mettere bohemian rhapsody dei queen" → "Queen Bohemian Rhapsody"
+
 If the message is clearly not a song request, return empty string.
 Return only the normalized query, no explanations or formatting.`
 }
@@ -536,6 +562,24 @@ EXAMPLES:
 - "add this song" → FALSE (0.10)
 - "good song choice" → FALSE (0.05)
 
+Requests arrive in English, German, Swiss German, French or Italian. The
+keyword "prio:" is a literal prefix users type and is never translated, but the
+urgency wording around it is:
+
+- German: "sofort", "jetzt", "als Nächstes", "dringend", "für die Rede"
+- Swiss German: "grad jetz", "als nächts", "pressant"
+- French: "tout de suite", "maintenant", "juste après", "urgent", "pour le discours"
+- Italian: "subito", "adesso", "come prossima", "urgente", "per il discorso"
+
+EXAMPLES in other languages:
+- "prio: Rammstein" → TRUE (0.95)
+- "spiel das sofort" → TRUE (0.85)
+- "mets ça tout de suite" → TRUE (0.85)
+- "mettilo subito" → TRUE (0.85)
+- "das bruuche mer für d Rede" → TRUE (0.75)
+- "füeg das Lied hinzue" → FALSE (0.10)
+- "bonne chanson" → FALSE (0.05)
+
 IMPORTANT: Be conservative. Only mark as priority when there are clear indicators. Default to FALSE when uncertain.`
 }
 
@@ -550,8 +594,10 @@ Consider the common themes, genres, and moods that span across ALL the songs, no
 
 Look for the overall consensus and dominant characteristics that best represent the collection as a whole.
 
-Focus on genre, mood, or artist style that captures the essence of the entire set. " +
-		"Respond with just the mood phrase, no other text.
+Focus on genre, mood, or artist style that captures the essence of the entire set.
+Respond with just the mood phrase, no other text, in English: the phrase is
+shown to everyone in the room whatever language they read it in, so one
+consistent language beats a different one per track.
 
 Examples:
 - "energetic rock anthems"
@@ -604,6 +650,18 @@ Examples of is_help_request = FALSE (NOT HELP):
 - "Thanks for the help" (expressing thanks, not asking for help)
 - "This is helpful" (commenting, not asking)
 - Regular conversation or music requests
+
+Messages arrive in English, German, Swiss German, French or Italian.
+
+HELP REQUESTS in other languages:
+- "hilfe", "wie funktioniert das?", "was chasch du?", "wie gohts das?"
+- "aide", "comment ça marche ?", "tu fais quoi ?", "comment je demande un morceau ?"
+- "aiuto", "come funziona?", "cosa sai fare?", "come chiedo un brano?"
+
+NOT HELP, in other languages:
+- "Hoi zäme", "Salut !", "Ciao!"
+- "Spiel Rammstein", "Mets du Stromae", "Metti Vasco"
+- "Danke für d Hilf", "Merci pour l'aide", "Grazie dell'aiuto"
 
 IMPORTANT: Only mark as TRUE when explicitly asking for help/instructions. Default to FALSE when uncertain.`
 }
