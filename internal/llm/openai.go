@@ -37,7 +37,7 @@ const (
 	maxTokensTrackRanking = 100
 	maxTokensExtraction   = 500 // For song extraction response
 	maxTokensMood         = 50  // For track mood generation
-	defaultModel          = "gpt-3.5-turbo"
+	defaultModel          = "gpt-4o-mini"
 )
 
 // NewOpenAIClient creates a new OpenAI client with the provided configuration.
@@ -81,7 +81,7 @@ func (o *OpenAIClient) IsNotMusicRequest(ctx context.Context, text string) (bool
 
 	o.logger.Debug("Calling OpenAI for chatter detection",
 		zap.String("text", text),
-		zap.String("model", o.config.Model))
+		zap.String("model", o.getModel()))
 
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -139,7 +139,7 @@ func (o *OpenAIClient) IsPriorityRequest(ctx context.Context, text string) (bool
 
 	o.logger.Debug("Calling OpenAI for priority detection",
 		zap.String("text", text),
-		zap.String("model", o.config.Model))
+		zap.String("model", o.getModel()))
 
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -197,7 +197,7 @@ func (o *OpenAIClient) IsHelpRequest(ctx context.Context, text string) (bool, er
 
 	o.logger.Debug("Calling OpenAI for help request detection",
 		zap.String("text", text),
-		zap.String("model", o.config.Model))
+		zap.String("model", o.getModel()))
 
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -268,7 +268,7 @@ func (o *OpenAIClient) GenerateTrackMood(ctx context.Context, tracks []core.Trac
 
 	o.logger.Debug("Calling OpenAI for track mood generation",
 		zap.Int("tracks", len(tracks)),
-		zap.String("model", o.config.Model))
+		zap.String("model", o.getModel()))
 
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{
@@ -450,7 +450,7 @@ func (o *OpenAIClient) ExtractSongQuery(ctx context.Context, userText string) (s
 
 	o.logger.Debug("Calling OpenAI for song extraction",
 		zap.String("text", userText),
-		zap.String("model", o.config.Model))
+		zap.String("model", o.getModel()))
 
 	resp, err := o.client.Chat.Completions.New(ctx, openai.ChatCompletionNewParams{
 		Messages: []openai.ChatCompletionMessageParamUnion{

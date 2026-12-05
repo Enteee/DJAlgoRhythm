@@ -210,6 +210,17 @@ func (d *Dispatcher) queueToSpotifyLocked(ctx context.Context, track *Track, sou
 	// committed head of the room's queue.
 	d.promotePending(ctx, track.ID)
 
+	// Publish regardless of whether anything was promoted. promotePending
+	// returns early for a track that was never pending — which is every
+	// priority track and every autodj pick — so those used to reach Spotify
+	// without the room being told, and without the committed-head cache being
+	// dropped. The panel only caught up on the next playback tick, so an
+	// administrator's "play this next" appeared at the top of the queue seconds
+	// after the confirmation said it had worked, or not at all if they had
+	// stopped looking.
+	d.invalidateCommittedHead()
+	d.publishQueue(ctx)
+
 	return nil
 }
 
