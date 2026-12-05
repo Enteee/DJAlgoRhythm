@@ -26,8 +26,8 @@ func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prom
 }
 
 // AwaitAdminApproval asks the room's administrators to approve a track. Each
-// administrator gets a private prompt, mirroring Telegram's direct messages so
-// the decision stays out of the room's view; the first answer wins.
+// administrator gets a private prompt, so the decision stays out of the room's
+// view; the first answer wins.
 //
 // With no administrators present there is nobody to ask, so the track is
 // approved rather than stalling until the timeout.
@@ -71,9 +71,8 @@ func (f *Frontend) CancelAdminApproval(_ context.Context, origin *chat.Message) 
 // AwaitCommunityApproval waits for enough 👍 reactions on msgID. Reactions from
 // the requester and from the bot's own seed reaction are ignored.
 //
-// Unlike Telegram, which only reports the full reaction set and has to infer
-// removals, the room sees genuine add and remove events, so un-reacting lowers
-// the count immediately.
+// The room sees genuine add and remove events rather than a periodic snapshot
+// of the full reaction set, so un-reacting lowers the count immediately.
 func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string,
 	requiredReactions, timeoutSec int, requesterUserID string) (bool, error) {
 	if f.config.CommunityApproval <= 0 || requiredReactions <= 0 {
@@ -106,9 +105,8 @@ func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string,
 // SendQueueTrackApproval posts an approve/deny prompt for an auto-queued track
 // and reports the decision through the registered handler.
 //
-// Unlike the Telegram implementation, which never checks who presses the
-// button, this prompt is restricted to administrators: the dispatcher treats
-// these as admin decisions, so letting any guest answer was a gap.
+// The prompt is restricted to administrators: the dispatcher treats these as
+// admin decisions, so letting any guest answer would be a gap.
 func (f *Frontend) SendQueueTrackApproval(_ context.Context, _, trackID, message string) (string, error) {
 	question, messageIDs := f.hub.postQuestion(&questionSpec{
 		kind:      questionQueue,
@@ -154,7 +152,7 @@ func (f *Frontend) awaitQueueDecision(question *pendingQuestion, trackID string)
 }
 
 // waitForBool waits for a yes/no answer, returning false on timeout or
-// cancellation. Both match Telegram, which denies on an expired prompt.
+// cancellation: an expired prompt denies rather than approves.
 func waitForBool(ctx context.Context, question *pendingQuestion, timeoutSec int) bool {
 	timeout := time.NewTimer(time.Duration(timeoutSec) * time.Second)
 	defer timeout.Stop()

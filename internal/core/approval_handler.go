@@ -609,11 +609,8 @@ func (d *Dispatcher) handleQueueTrackApprovalTimeout(ctx context.Context, messag
 
 // removeQueueTrackApprovalButtons removes approval buttons from an queue message.
 func (d *Dispatcher) removeQueueTrackApprovalButtons(ctx context.Context, chatID, messageID string) {
-	// For Telegram, we can edit the message to remove the inline keyboard
-	// This is a no-op for platforms that don't support inline buttons
-
-	// Try to edit the message to remove buttons without changing the text (Telegram-specific)
-	// This will gracefully fail for platforms that don't support message editing
+	// Retire the prompt's controls without touching its text, so the room keeps
+	// the record of what was asked.
 	if err := d.editMessageToRemoveButtons(ctx, chatID, messageID, ""); err != nil {
 		d.logger.Debug("Could not edit message to remove buttons (platform may not support editing)",
 			zap.String("messageID", messageID),
@@ -628,7 +625,7 @@ func (d *Dispatcher) removeQueueTrackApprovalButtons(ctx context.Context, chatID
 	}
 }
 
-// editMessageToRemoveButtons attempts to edit a message to remove inline buttons (Telegram-specific).
+// editMessageToRemoveButtons retires a prompt's interactive controls.
 func (d *Dispatcher) editMessageToRemoveButtons(ctx context.Context, chatID, messageID, newText string) error {
 	return d.frontend.EditMessage(ctx, chatID, messageID, newText)
 }

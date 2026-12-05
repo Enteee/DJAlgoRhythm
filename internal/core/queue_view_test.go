@@ -233,7 +233,7 @@ func TestQueueObserverIsOptional(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, spotify)
 	dispatcher.pending.add(track("a", 3), "ana")
 
-	// Telegram registers no observer, and must not pay for the Spotify reads
+	// A frontend that registers no observer must not pay for the Spotify reads
 	// behind a view nobody will see.
 	dispatcher.publishQueue(context.Background())
 

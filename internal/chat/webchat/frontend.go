@@ -269,10 +269,9 @@ func (f *Frontend) Close() {
 // UpdateNowPlaying publishes what is playing to everyone in the room. A nil
 // track means nothing is playing.
 //
-// This is a concrete method rather than part of chat.Frontend: Telegram has no
-// top bar to show it in, and the interface is deliberately free of methods that
-// only one implementation can honor. main.go wires it to the dispatcher's
-// now-playing observer.
+// This is a concrete method rather than part of chat.Frontend, because what it
+// needs is a persistent panel to render into rather than a chat transcript.
+// main.go wires it to the dispatcher's now-playing observer.
 func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 	if track == nil {
 		f.hub.broadcast(f.hub.setNowPlaying(nil))
@@ -301,7 +300,7 @@ func (f *Frontend) SetQueueController(control QueueController) {
 // UpdateQueue publishes the upcoming queue to everyone in the room.
 //
 // Like UpdateNowPlaying this is a concrete method rather than part of
-// chat.Frontend: Telegram has no panel to render a queue in.
+// chat.Frontend, for the same reason: a queue needs a panel, not a transcript.
 func (f *Frontend) UpdateQueue(view *core.QueueView) {
 	if view == nil {
 		return

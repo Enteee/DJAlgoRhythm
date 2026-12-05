@@ -322,8 +322,8 @@ func TestQueueActionsHideSpotifyWording(t *testing.T) {
 }
 
 func TestQueueActionsWithoutAControllerAreRefused(t *testing.T) {
-	// Telegram-only builds and tests never call SetQueueController, so the
-	// actions have to fail rather than panic.
+	// A room whose queue control was never wired up has to fail these actions
+	// rather than panic, which is also what tests see by default.
 	room := newTestRoom(t, nil)
 	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 

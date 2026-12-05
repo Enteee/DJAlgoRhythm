@@ -21,7 +21,6 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"djalgorhythm/internal/chat"
-	"djalgorhythm/internal/chat/telegram"
 	"djalgorhythm/internal/chat/webchat"
 	"djalgorhythm/internal/core"
 	httpserver "djalgorhythm/internal/http"
@@ -62,7 +61,7 @@ var (
 var rootCmd = &cobra.Command{
 	Use:   "djalgorhythm",
 	Short: "DJAlgoRhythm - Live Chat → Spotify DJ",
-	Long: `DJAlgoRhythm is an AI-powered music bot service that listens to chat messages (Telegram)
+	Long: `DJAlgoRhythm is an AI-powered music bot service that listens to its self-hosted web chat
 and automatically adds requested tracks to a Spotify playlist with AI disambiguation.`,
 	RunE: runDJAlgoRhythm,
 }
@@ -81,16 +80,12 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is .env)")
 	rootCmd.PersistentFlags().String("log-level", "info", "log level (debug, info, warn, error)")
 	rootCmd.PersistentFlags().String("log-format", "text", "log format (json, text)")
-	rootCmd.PersistentFlags().String("chat-frontend", core.FrontendWebchat,
-		fmt.Sprintf("Chat frontend to run (%s, %s)", core.FrontendWebchat, core.FrontendTelegram))
 	rootCmd.PersistentFlags().String("public-url", "",
 		"Externally reachable base URL for web chat invite links (defaults to the LAN address)")
 	rootCmd.PersistentFlags().Int("webchat-history-size", core.DefaultWebchatHistoryLimit,
 		"Number of recent web chat messages replayed to joining clients")
 	rootCmd.PersistentFlags().String("webchat-session-secret", "",
 		"Secret signing web chat identity cookies (random each run when empty)")
-	rootCmd.PersistentFlags().String("telegram-bot-token", "", "Telegram bot token")
-	rootCmd.PersistentFlags().Int64("telegram-group-id", 0, "Telegram group ID")
 	rootCmd.PersistentFlags().String("spotify-client-id", "", "Spotify client ID")
 	rootCmd.PersistentFlags().String("spotify-client-secret", "", "Spotify client secret")
 	rootCmd.PersistentFlags().String("spotify-playlist-id", "", "Spotify playlist ID")
@@ -172,11 +167,6 @@ func buildConfig() *core.Config {
 }
 
 func configureChat(cfg *core.Config) {
-	cfg.Chat.Frontend = viper.GetString("chat-frontend")
-	if cfg.Chat.Frontend == "" {
-		cfg.Chat.Frontend = core.FrontendWebchat
-	}
-
 	cfg.Chat.AdminApproval = viper.GetBool("admin-approval")
 	cfg.Chat.AdminNeedsApproval = viper.GetBool("admin-needs-approval")
 	cfg.Chat.CommunityApproval = viper.GetInt("community-approval")
@@ -188,9 +178,6 @@ func configureChat(cfg *core.Config) {
 	}
 
 	cfg.Webchat.SessionSecret = viper.GetString("webchat-session-secret")
-
-	cfg.Telegram.BotToken = viper.GetString("telegram-bot-token")
-	cfg.Telegram.GroupID = viper.GetInt64("telegram-group-id")
 }
 
 func configureSpotify(cfg *core.Config) {
@@ -370,7 +357,7 @@ type services struct {
 func initializeServices(ctx context.Context) (*services, error) {
 	dedup := store.NewDedupStore(defaultDedupStoreCapacity, defaultDedupStoreFalsePositiveRate)
 
-	selected, err := createChatFrontend()
+	selected, err := createWebchatFrontend()
 	if err != nil {
 		return nil, err
 	}
@@ -392,19 +379,11 @@ func initializeServices(ctx context.Context) (*services, error) {
 	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
-	// Only the web chat can display playback, so the poll behind it stays idle
-	// for frontends that did not ask for it.
-	if selected.nowPlayingTo != nil {
-		dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
-	}
-
-	if selected.queueTo != nil {
-		dispatcher.SetQueueObserver(selected.queueTo)
-	}
-
-	if selected.controlWith != nil {
-		selected.controlWith(dispatcher)
-	}
+	// The playback polls stay idle until something registers interest, which is
+	// what these two do.
+	dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
+	dispatcher.SetQueueObserver(selected.queueTo)
+	selected.controlWith(dispatcher)
 
 	return &services{
 		frontend:   selected.frontend,
@@ -416,53 +395,17 @@ func initializeServices(ctx context.Context) (*services, error) {
 	}, nil
 }
 
-// createChatFrontend builds the configured chat frontend. The web chat also
-// returns HTTP mounts, because it is served by the application's own server.
-func createChatFrontend() (*chatFrontend, error) {
-	switch config.Chat.Frontend {
-	case core.FrontendTelegram:
-		return &chatFrontend{frontend: createTelegramFrontend()}, nil
-	case core.FrontendWebchat:
-		return createWebchatFrontend()
-	default:
-		return nil, fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
-			config.Chat.Frontend, core.FrontendWebchat, core.FrontendTelegram)
-	}
-}
-
-// chatFrontend is the selected frontend together with anything only that
-// implementation can offer: HTTP routes to mount, sinks for playback updates,
-// and a hook for playback control. All are nil for frontends that do not want
-// them.
+// chatFrontend is the web chat together with the parts of it the rest of the
+// application wires up: HTTP routes to mount, sinks for playback updates, and
+// the hook that hands it the dispatcher.
 type chatFrontend struct {
-	frontend     chat.Frontend
+	frontend     *webchat.Frontend
 	mounts       []httpserver.Mount
 	nowPlayingTo func(*core.NowPlaying)
 	queueTo      func(*core.QueueView)
 	// controlWith hands the frontend the dispatcher once it exists, which is how
 	// the queue panel's vote, remove and skip buttons reach playback.
 	controlWith func(webchat.QueueController)
-}
-
-func createTelegramFrontend() chat.Frontend {
-	telegramConfig := &telegram.Config{
-		BotToken:           config.Telegram.BotToken,
-		GroupID:            config.Telegram.GroupID,
-		AdminApproval:      config.Chat.AdminApproval,
-		AdminNeedsApproval: config.Chat.AdminNeedsApproval,
-		CommunityApproval:  config.Chat.CommunityApproval,
-		Language:           config.App.Language,
-	}
-	frontend := telegram.NewFrontend(telegramConfig, logger.Named("telegram"))
-
-	// Pass pointer to core config's GroupID to enable automatic migration sync
-	frontend.SetCoreGroupIDPointer(&config.Telegram.GroupID)
-
-	logger.Info("Using Telegram as chat frontend",
-		zap.Bool("admin_approval", config.Chat.AdminApproval),
-		zap.String("language", config.App.Language))
-
-	return frontend
 }
 
 func createWebchatFrontend() (*chatFrontend, error) {
@@ -553,120 +496,14 @@ func runServices(ctx context.Context, svcs *services) error {
 	return nil
 }
 
-func promptForTelegramGroup() (int64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeoutSecs*time.Second)
-	defer cancel()
-
-	fmt.Println("\n🤖 DJALGORHYTHM_TELEGRAM_GROUP_ID not set. Scanning for available groups...")
-
-	// Create a temporary Telegram frontend to list groups
-	telegramConfig := &telegram.Config{
-		BotToken:           config.Telegram.BotToken,
-		GroupID:            0, // Temporary - we'll set this after selection
-		AdminApproval:      config.Chat.AdminApproval,
-		AdminNeedsApproval: config.Chat.AdminNeedsApproval,
-		CommunityApproval:  config.Chat.CommunityApproval,
-		Language:           config.App.Language,
-	}
-
-	tempFrontend := telegram.NewFrontend(telegramConfig, logger.Named("telegram-setup"))
-	if err := tempFrontend.Start(ctx); err != nil {
-		return 0, fmt.Errorf("failed to initialize Telegram bot: %w", err)
-	}
-
-	// Wait a moment for the bot to be ready
-	time.Sleep(gracefulShutdownDelay * time.Second)
-
-	// List available groups
-	groups, err := tempFrontend.ListAvailableGroups(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("failed to list groups: %w", err)
-	}
-
-	if len(groups) == 0 {
-		return 0, errors.New("no groups found. Please add the bot to a group first and send some messages")
-	}
-
-	// Auto-select if only one group (unambiguous - no need to prompt)
-	if len(groups) == 1 {
-		selectedGroup := groups[0]
-		fmt.Printf("\n✅ Auto-selected group: %s (ID: %d)\n", selectedGroup.Title, selectedGroup.ID)
-		fmt.Printf("💡 To skip discovery, set: DJALGORHYTHM_TELEGRAM_GROUP_ID=%d\n\n", selectedGroup.ID)
-		return selectedGroup.ID, nil
-	}
-
-	// Display available groups
-	fmt.Println("\n📋 Available groups:")
-	for i, group := range groups {
-		fmt.Printf("  %d. %s (ID: %d, Type: %s)\n", i+1, group.Title, group.ID, group.Type)
-	}
-
-	// Prompt user for selection
-	fmt.Printf("\nSelect a group (1-%d): ", len(groups))
-	var selection int
-	if _, err := fmt.Scanln(&selection); err != nil {
-		// EOF or other read error (e.g., no TTY available)
-		fmt.Println() // Newline for formatting
-		return 0, fmt.Errorf(
-			"failed to read selection (stdin not available): %w\n\n"+
-				"Multiple groups found. Set DJALGORHYTHM_TELEGRAM_GROUP_ID to one of the group IDs listed above",
-			err)
-	}
-
-	if selection < 1 || selection > len(groups) {
-		return 0, fmt.Errorf("invalid selection: %d (must be between 1 and %d)", selection, len(groups))
-	}
-
-	selectedGroup := groups[selection-1]
-	fmt.Printf("\n✅ Selected group: %s (ID: %d)\n", selectedGroup.Title, selectedGroup.ID)
-	fmt.Printf("💡 To avoid this prompt in the future, set: DJALGORHYTHM_TELEGRAM_GROUP_ID=%d\n\n", selectedGroup.ID)
-
-	return selectedGroup.ID, nil
-}
-
 func validateConfig() error {
-	if err := validateChatFrontends(); err != nil {
-		return err
-	}
-
+	// The web chat needs no credentials; it mints its own invite tokens.
 	if err := validateSpotifyConfig(); err != nil {
 		return err
 	}
 
 	if err := validateLLMConfig(); err != nil {
 		return err
-	}
-
-	return nil
-}
-
-func validateChatFrontends() error {
-	switch config.Chat.Frontend {
-	case core.FrontendWebchat:
-		// The web chat needs no credentials; it mints its own invite tokens.
-		return nil
-	case core.FrontendTelegram:
-		return validateTelegramConfig()
-	default:
-		return fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
-			config.Chat.Frontend, core.FrontendWebchat, core.FrontendTelegram)
-	}
-}
-
-func validateTelegramConfig() error {
-	if config.Telegram.BotToken == "" {
-		return errors.New("telegram bot token is required when --chat-frontend=telegram")
-	}
-
-	if config.Telegram.GroupID == 0 {
-		// Interactive group selection if group ID not provided
-		groupID, err := promptForTelegramGroup()
-		if err != nil {
-			return fmt.Errorf("failed to select Telegram group: %w", err)
-		}
-
-		config.Telegram.GroupID = groupID
-		logger.Info("Selected Telegram group interactively", zap.Int64("groupID", groupID))
 	}
 
 	return nil
@@ -749,7 +586,6 @@ func generateEnvExampleContent(cmd *cobra.Command) string {
 
 	// Generate sections
 	generateChatSection(&content, cmd)
-	generateTelegramSection(&content, cmd)
 	generateSpotifySection(&content, cmd)
 	generateLLMSection(&content, cmd)
 	generateAppSection(&content, cmd)
@@ -772,19 +608,6 @@ func getDefaultValueString(cmd *cobra.Command, flagName string) string {
 }
 
 func generateChatSection(content *strings.Builder, cmd *cobra.Command) {
-	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## Chat Frontend\n")
-	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --chat-frontend\n")
-
-	frontendDefault := getDefaultValueString(cmd, "chat-frontend")
-
-	fmt.Fprintf(content, "## Which chat frontend to run: %s or %s (default: %s)\n",
-		core.FrontendWebchat, core.FrontendTelegram, frontendDefault)
-	content.WriteString("## NOTE: existing Telegram deployments must set this to 'telegram' explicitly.\n")
-	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("chat-frontend"), frontendDefault)
-	content.WriteString("\n")
-
 	generateWebchatSection(content, cmd)
 	generateApprovalSection(content, cmd)
 }
@@ -830,20 +653,6 @@ func generateApprovalSection(content *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("admin-needs-approval"), adminDefault)
 	fmt.Fprintf(content, "## 👍 reactions to bypass admin approval, 0=disabled (default: %s)\n", communityDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("community-approval"), communityDefault)
-	content.WriteString("\n")
-}
-
-func generateTelegramSection(content *strings.Builder, _ *cobra.Command) {
-	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## Telegram Bot Setup (used when chat-frontend=telegram)\n")
-	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --telegram-bot-token, --telegram-group-id\n")
-
-	content.WriteString("## Bot token from @BotFather (required for the Telegram frontend)\n")
-	fmt.Fprintf(content, "%s=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11\n",
-		flagToEnvVar("telegram-bot-token"))
-	content.WriteString("## Group ID (auto-detected if not set, get from @userinfobot)\n")
-	fmt.Fprintf(content, "%s=-100xxxxxxxxxx\n", flagToEnvVar("telegram-group-id"))
 	content.WriteString("\n")
 }
 
@@ -1058,13 +867,13 @@ func generateSetupGuideHeader(content *strings.Builder) {
 }
 
 func generateSetupSteps(content *strings.Builder) {
-	content.WriteString("## 1. TELEGRAM SETUP (Recommended):\n")
-	content.WriteString("##    - Message @BotFather on Telegram\n")
-	content.WriteString("##    - Create bot with /newbot command\n")
-	content.WriteString("##    - Copy bot token to DJALGORHYTHM_TELEGRAM_BOT_TOKEN above\n")
-	content.WriteString("##    - Add bot to your group as admin\n")
-	content.WriteString("##    - Get group ID with @userinfobot and set DJALGORHYTHM_TELEGRAM_GROUP_ID above\n")
+	content.WriteString("## 1. WEB CHAT SETUP:\n")
+	content.WriteString("##    - Nothing to register: the room is served by this app itself\n")
+	content.WriteString("##    - Set DJALGORHYTHM_SERVER_HOST=0.0.0.0 so phones on the network can reach it\n")
+	content.WriteString("##    - Two invite links are printed at startup; share the guest one, keep the admin one\n")
+	content.WriteString("##    - Set DJALGORHYTHM_PUBLIC_URL if the auto-detected address is wrong\n")
 	content.WriteString("##    - Optional: Enable admin approval by setting DJALGORHYTHM_ADMIN_APPROVAL=true\n")
+	content.WriteString("##    - Optional: Set DJALGORHYTHM_WEBCHAT_SESSION_SECRET to keep guests signed in across restarts\n")
 	content.WriteString("\n")
 	content.WriteString("## 2. SPOTIFY SETUP (Required):\n")
 	content.WriteString("##    - Go to https://developer.spotify.com/dashboard\n")
@@ -1092,10 +901,10 @@ func generateTroubleshootingSection(content *strings.Builder) {
 	content.WriteString("## TROUBLESHOOTING\n")
 	content.WriteString("## =============================================================================\n")
 	content.WriteString("\n")
-	content.WriteString("## Issue: \"Bot doesn't respond to messages\"\n")
-	content.WriteString("## - Check DJALGORHYTHM_TELEGRAM_GROUP_ID is correct (negative number for groups)\n")
-	content.WriteString("## - Ensure bot is admin in the group\n")
-	content.WriteString("## - Check bot token is valid with curl: curl https://api.telegram.org/bot<TOKEN>/getMe\n")
+	content.WriteString("## Issue: \"Nobody can reach the web chat\"\n")
+	content.WriteString("## - Check DJALGORHYTHM_SERVER_HOST is 0.0.0.0, not 127.0.0.1\n")
+	content.WriteString("## - Check the invite link host is reachable from a phone, and set\n")
+	content.WriteString("##   DJALGORHYTHM_PUBLIC_URL explicitly behind a proxy or tunnel\n")
 	content.WriteString("\n")
 	content.WriteString("## Issue: \"Spotify authentication fails\"\n")
 	content.WriteString("## - Verify redirect URL in Spotify app matches DJALGORHYTHM_SPOTIFY_REDIRECT_URL\n")

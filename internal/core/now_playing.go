@@ -39,8 +39,8 @@ type NowPlaying struct {
 // nowPlayingState is the dispatcher's view of current playback.
 type nowPlayingState struct {
 	mu sync.RWMutex
-	// observer receives every change. Nil when no frontend wants updates,
-	// which is the case for Telegram, and keeps the poll loop from running.
+	// observer receives every change. Nil when nothing wants updates, which
+	// keeps the poll loop from running at all.
 	observer func(*NowPlaying)
 	// current is the last published value, used to publish only on change.
 	current *NowPlaying
@@ -49,9 +49,9 @@ type nowPlayingState struct {
 // SetNowPlayingObserver registers a callback invoked whenever the playing track
 // changes. Passing nil disables now-playing entirely, including its poll.
 //
-// This is deliberately not part of chat.Frontend: only the web chat can display
-// it, and adding a method that every frontend must implement would put dead
-// code in the Telegram frontend and the test fake.
+// This is deliberately not part of chat.Frontend: it needs a persistent panel
+// rather than a chat transcript, so a mandatory interface method would put dead
+// code in any frontend that has no such panel, including the test fake.
 func (d *Dispatcher) SetNowPlayingObserver(observer func(*NowPlaying)) {
 	d.nowPlaying.mu.Lock()
 	defer d.nowPlaying.mu.Unlock()
@@ -94,8 +94,8 @@ func (d *Dispatcher) requesterFor(trackID string) string {
 // runPlaybackMonitoring polls playback and publishes the playing track and the
 // queue.
 //
-// It exits immediately when neither has an observer, so the Telegram frontend
-// pays nothing for features it cannot display.
+// It exits immediately when neither has an observer, so a frontend that cannot
+// display playback pays nothing for it.
 func (d *Dispatcher) runPlaybackMonitoring(ctx context.Context) {
 	if d.nowPlayingObserver() == nil && d.queueObserver() == nil {
 		d.logger.Debug("No playback observer registered, skipping its poll")

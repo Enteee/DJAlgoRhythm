@@ -499,7 +499,7 @@ func TestGuestCannotAnswerAnAdminQuestion(t *testing.T) {
 	}
 
 	if !prompt.Private {
-		t.Error("An admin approval prompt should be private, mirroring Telegram's direct messages")
+		t.Error("An admin approval prompt should be private, keeping the decision out of the room's view")
 	}
 
 	guest.send(t, &clientAction{Type: actionAnswer, QuestionID: prompt.Question.ID, Approved: true})

@@ -6,8 +6,6 @@ var berneseGermanMessages = map[string]string{
 	"error.spotify.extract_track_id": "Ha d Spotify-Track-ID nid chönne us em Link useläse.",
 	"error.llm.no_provider":          "Ha's nid chönne errate. Chasch mir äch e Spotify-Link vom Lied schicke?",
 	"error.spotify.search_failed":    "Ha das nid chönne uf Spotify sueche. Bitte probiers nomau.",
-	"error.llm.understand":           "Ha di nid ganz verstandä. Chasch es bitzeli konkreter si?",
-	"error.llm.no_songs":             "Ha kei Lieder gfunde. Chasch mir meh verzeuä?",
 	"error.spotify.no_matches":       "Ha kei passendi Lieder uf Spotify gfunde. Chasch es bitzeli genauer si?",
 	"error.generic":                  "Öppis isch schief gloffe. Probier's haut nomau, bitte.",
 	"error.spotify.not_found":        "Ha's uf Spotify nid gfunde – chasch das no chli erlüterä?",
@@ -29,8 +27,6 @@ var berneseGermanMessages = map[string]string{
 	"admin.denied": "❌ Admin het z'Lied abglehnt.",
 	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %s\nLied: %s\nLink: %s\n\n🎯 Track-Stimmig: %s\n\n" +
 		"Wottsch das Lied zur Playlist hinzuefüege?",
-	"admin.button_approve": "✅ Isch ok",
-	"admin.button_deny":    "❌ Ablehnä",
 
 	// Success messages
 	"success.track_added":              "Hinzuegfüegt: %s - %s (%s)",
@@ -39,22 +35,8 @@ var berneseGermanMessages = map[string]string{
 	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: %s - %s (%s) - " +
 		"Warteschlange-Position: %d",
 	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: %s - %s (%s)",
-	"success.community_approved_and_added_queue": "✅ Community hets guetgeheisse und hinzuegfüegt: %s - %s (%s) - " +
-		"Warteschlange-Position: %d",
-	"success.track_priority_playing": "🚀 Spielt jetzt: %s - %s (%s)",
-	"success.duplicate":              "Isch scho i dr Playliste.",
-
-	// Callback messages
-	"callback.approved":       "✅ Lied isch vom Admin guet geheisse worde.",
-	"callback.denied":         "❌ Lied isch vom Admin abglehnt worde.",
-	"callback.expired":        "D Freigab-Afrag isch abgloffe.",
-	"callback.unauthorized":   "Nur Gruppe-Admins chöi do druf antworte.",
-	"callback.sender_only":    "Nur dä, wo s Lied gschickt het, cha da antworte.",
-	"callback.prompt_expired": "Die Afrag isch abgloffe.",
-
-	// Button texts
-	"button.confirm":  "👍 Ja, das isch's",
-	"button.not_this": "👎 Nö, nid das",
+	"success.track_priority_playing":       "🚀 Spielt jetzt: %s - %s (%s)",
+	"success.duplicate":                    "Isch scho i dr Playliste.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
@@ -97,10 +79,6 @@ var berneseGermanMessages = map[string]string{
 		"Track-Repeat verhinderet Playlist-Fortschritt.",
 
 	// Queue track approval messages
-	"button.queue_approve":    "✅ Isch ok",
-	"button.queue_deny":       "❌ Ou nei",
-	"callback.queue_approved": "✅ Queue-Track isch guetgeheisse worde",
-	"callback.queue_denied":   "❌ Queue-Track isch abglehnt worde",
 
 	// Device notifications
 	"admin.no_active_device": "🔇 Kei aktivi Spotify-Grät gfunde!\n\n" +

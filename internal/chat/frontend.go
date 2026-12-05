@@ -1,4 +1,4 @@
-// Package chat provides a unified interface for chat frontends (Telegram, web chat).
+// Package chat provides the interface every chat frontend implements.
 package chat
 
 import (

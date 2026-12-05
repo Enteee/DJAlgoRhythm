@@ -58,7 +58,6 @@
       "WebFetch(domain:developer.spotify.com)",
       "WebFetch(domain:pkg.go.dev)",
       "WebFetch(domain:community.spotify.com)",
-      "WebFetch(domain:core.telegram.org)",
       "WebFetch(domain:platform.openai.com)",
       "WebFetch(domain:github.com)",
       "WebFetch(domain:devenv.sh)",

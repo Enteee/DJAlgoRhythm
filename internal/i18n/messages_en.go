@@ -6,8 +6,6 @@ var englishMessages = map[string]string{
 	"error.spotify.extract_track_id": "Couldn't extract Spotify track ID from the link",
 	"error.llm.no_provider":          "I couldn't guess. Could you send me a spotify link to the song?",
 	"error.spotify.search_failed":    "I couldn't search Spotify. Please try again.",
-	"error.llm.understand":           "I couldn't understand. Could you be more specific?",
-	"error.llm.no_songs":             "I couldn't find any songs. Could you be more specific?",
 	"error.spotify.no_matches":       "Couldn't find matching songs on Spotify. Could you be more specific?",
 	"error.generic":                  "Something went wrong. Please try again.",
 	"error.spotify.not_found":        "Couldn't find on Spotify—mind clarifying?",
@@ -31,30 +29,15 @@ var englishMessages = map[string]string{
 	"admin.approval_prompt": "🎵 *Admin Approval Required*\n\n" +
 		"User: %s\nSong: %s\nLink: %s\n\n🎯 Track mood: %s\n\n" +
 		"Do you approve adding this song to the playlist?",
-	"admin.button_approve": "✅ Approve",
-	"admin.button_deny":    "❌ Deny",
 
 	// Success messages
-	"success.track_added":                        "Added: %s - %s (%s)",
-	"success.track_added_with_queue":             "Added: %s - %s (%s) - Queue position: %d",
-	"success.admin_approved_and_added":           "✅ Admin approved and added: %s - %s (%s)",
-	"success.admin_approved_and_added_queue":     "✅ Admin approved and added: %s - %s (%s) - Queue position: %d",
-	"success.community_approved_and_added":       "✅ Community approved and added: %s - %s (%s)",
-	"success.community_approved_and_added_queue": "✅ Community approved and added: %s - %s (%s) - Queue position: %d",
-	"success.track_priority_playing":             "🚀 Now playing: %s - %s (%s)",
-	"success.duplicate":                          "Already in playlist.",
-
-	// Callback messages
-	"callback.approved":       "✅ Song approved by admin",
-	"callback.denied":         "❌ Song denied by admin",
-	"callback.expired":        "This approval request has expired.",
-	"callback.unauthorized":   "Only group administrators can respond to this.",
-	"callback.sender_only":    "Only the original sender can respond to this.",
-	"callback.prompt_expired": "This prompt has expired.",
-
-	// Button texts
-	"button.confirm":  "👍 Confirm",
-	"button.not_this": "👎 Not this",
+	"success.track_added":                    "Added: %s - %s (%s)",
+	"success.track_added_with_queue":         "Added: %s - %s (%s) - Queue position: %d",
+	"success.admin_approved_and_added":       "✅ Admin approved and added: %s - %s (%s)",
+	"success.admin_approved_and_added_queue": "✅ Admin approved and added: %s - %s (%s) - Queue position: %d",
+	"success.community_approved_and_added":   "✅ Community approved and added: %s - %s (%s)",
+	"success.track_priority_playing":         "🚀 Now playing: %s - %s (%s)",
+	"success.duplicate":                      "Already in playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
@@ -97,10 +80,6 @@ var englishMessages = map[string]string{
 		"Track repeat prevents playlist progression.",
 
 	// Queue track approval messages
-	"button.queue_approve":    "✅ Approve",
-	"button.queue_deny":       "❌ Deny",
-	"callback.queue_approved": "✅ Queue track approved",
-	"callback.queue_denied":   "❌ Queue track denied",
 
 	// Device notifications
 	"admin.no_active_device": "🔇 No active Spotify device found!\n\n" +

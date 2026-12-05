@@ -9,7 +9,6 @@ Turn your group chat into a collaborative music experience
 
   [![Go Version](https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat&logo=go)](https://golang.org/)
   [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-  [![Telegram](https://img.shields.io/badge/Platform-Telegram-26A5E4?style=flat&logo=telegram)](https://telegram.org/)
   [![Spotify](https://img.shields.io/badge/Platform-Spotify-1DB954?style=flat&logo=spotify)](https://spotify.com/)
 
 </div>
@@ -33,7 +32,7 @@ or even cross-platform music links (YouTube, Apple Music, Tidal, etc.) into the 
 automatically adds it to your shared Spotify playlist.
 
 It ships with its own **self-hosted web chat**: guests scan a QR code, pick a name, and start requesting songs — no
-accounts, no apps, nothing to install. **Telegram** remains fully supported as an alternative.
+accounts, no apps, nothing to install.
 
 **✨ The magic happens when someone says:** *"Play some Arctic Monkeys"* and the AI figures out exactly which song they meant!
 
@@ -58,10 +57,10 @@ accounts, no apps, nothing to install. **Telegram** remains fully supported as a
 </td>
 <td width="50%">
 
-### 💬 **Two Chat Frontends**
+### 💬 **Built-in Web Chat**
 
-- **Built-in Web Chat** → QR code to join, no accounts needed
-- **Telegram** → Reactions, inline buttons, group management
+- **QR code to join** → no accounts, no app to install
+- **Reactions, replies and a live queue** → in the browser
 - **Guest and Admin invite links** → admins get priority requests
 
 ### 🛡️ **Smart Safeguards**
@@ -91,7 +90,6 @@ accounts, no apps, nothing to install. **Telegram** remains fully supported as a
 | Requirement | Status | Notes |
 | ------------- | -------- | ------- |
 | 🐹 **Go 1.25+** | ✅ Required | For building from source |
-| 📱 **Telegram Bot** | ⬜ Optional | Only for `--chat-frontend=telegram`; create with [@BotFather](https://t.me/botfather) |
 | 💚 **Spotify Premium** | ✅ Required | Free accounts can't control playback |
 | 🤖 **AI Provider** | ✅ Required | OpenAI GPT (fully supported), Anthropic and Ollama (stubs only) |
 
@@ -142,23 +140,13 @@ docker run --env-file .env -p 8080:8080 ghcr.io/enteee/djalgorhythm:latest
 
 </details>
 
-### 💬 **Choosing a Chat Frontend**
+### 💬 **The Web Chat**
 
-DJAlgoRhythm runs exactly one chat frontend per process, selected with `--chat-frontend`
-(`DJALGORHYTHM_CHAT_FRONTEND`).
-
-> [!IMPORTANT]
-> **Upgrading from a release before the web chat?** The default is now `webchat`. Existing
-> Telegram deployments must set `DJALGORHYTHM_CHAT_FRONTEND=telegram`, otherwise the bot
-> starts the web chat instead of connecting to your group.
-
-#### 🌐 Web chat (default)
-
-A self-hosted, Telegram-like group chat served by DJAlgoRhythm itself. Nobody needs an account.
+A self-hosted group chat served by DJAlgoRhythm itself. Nobody needs an account.
 
 ```bash
 # Bind to all interfaces so phones on the same network can reach it
-djalgorhythm --chat-frontend=webchat --server-host=0.0.0.0
+djalgorhythm --server-host=0.0.0.0
 ```
 
 Two invite links are printed at startup and shown in the UI:
@@ -208,7 +196,7 @@ server's bind address, falling back to the primary LAN address when bound to `0.
 a reverse proxy or a tunnel, set it explicitly so the QR code points somewhere reachable:
 
 ```bash
-djalgorhythm --chat-frontend=webchat --public-url=https://dj.party.example
+djalgorhythm --public-url=https://dj.party.example
 ```
 
 > [!WARNING]
@@ -221,16 +209,6 @@ djalgorhythm --chat-frontend=webchat --public-url=https://dj.party.example
 Sessions live in memory: a restart clears the room's history and signs everyone out, leaving the
 playlist and queue untouched. Set `--webchat-session-secret` to keep people signed in across
 restarts.
-
-#### 📱 Telegram
-
-```bash
-djalgorhythm --chat-frontend=telegram
-```
-
-Requires `DJALGORHYTHM_TELEGRAM_BOT_TOKEN`; the group is auto-detected if
-`DJALGORHYTHM_TELEGRAM_GROUP_ID` is unset. Admin status comes from the Telegram group's own
-administrator list, so whoever administers the group gets priority requests.
 
 ### ⚙️ **Configuration**
 
@@ -274,25 +252,7 @@ DJALGORHYTHM_SPOTIFY_PLAYLIST_ID=37i9dQZF1DXcBWIGoYBM5M  # Your playlist ID from
 
 </details>
 
-#### **Step 3: Telegram Setup** 📱
-
-<details>
-<summary>Click to expand Telegram configuration</summary>
-
-1. **Create Bot**: Message [@BotFather](https://t.me/botfather) → `/newbot`
-2. **Add to Group**: Invite your new bot to your music group
-3. **Make Admin**: Give the bot admin permissions (required for reading messages)
-4. **Configure**: Add bot token to `.env`:
-
-```bash
-DJALGORHYTHM_TELEGRAM_ENABLED=true
-DJALGORHYTHM_TELEGRAM_BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
-# Group ID will be auto-detected on first run! 🚀
-```
-
-</details>
-
-#### **Step 4: AI Setup (Required)** 🤖
+#### **Step 3: AI Setup (Required)** 🤖
 
 <details>
 <summary>Click to expand AI provider configuration</summary>
@@ -359,12 +319,12 @@ go run ./cmd/djalgorhythm
 
 ```bash
 # Reachable from phones on the same network
-./bin/djalgorhythm --chat-frontend=webchat --server-host=0.0.0.0
+./bin/djalgorhythm --server-host=0.0.0.0
 ```
 
 The startup logs print a guest and an admin invite link. Open the guest link yourself to show
 the QR code on a laptop or a TV, and let people scan it. See
-[Choosing a Chat Frontend](#-choosing-a-chat-frontend) for what each link grants.
+[The Web Chat](#-the-web-chat) for what each link grants.
 
 #### 🔐 **First Run: Spotify Authorization**
 
@@ -378,7 +338,7 @@ On first startup, DJAlgoRhythm will guide you through Spotify OAuth:
 
 **No manual code copy-paste needed!** The OAuth flow is fully automated with a temporary callback server.
 
-🎉 **Additional Setup**: The app will automatically scan for Telegram groups and let you pick one!
+🎉 **Additional Setup**: Share the guest invite link printed at startup and people can join by scanning it.
 
 ---
 
@@ -443,11 +403,12 @@ Bot: 🎵 Found: Rick Astley - Never Gonna Give You Up
 
 ### 🎮 **How Users Interact**
 
-#### 📱 Telegram Features
+#### 💬 In the Web Chat
 
-- 🔘 **Inline Buttons** → "👍 Confirm" or "👎 Not this"
-- 😊 **Emoji Reactions** → React with 👍/👎 on messages
-- 👑 **Admin Controls** → Optional approval workflows
+- 😊 **Emoji Reactions** → react with 👍/👎, or any emoji you like
+- ↩️ **Inline Replies** → answer the bot right under its question
+- 🗳️ **Queue Voting** → vote tracks up or down to reorder what plays next
+- 👑 **Admin Controls** → approval workflows, priority requests, remove and skip
 
 ### 🔄 **The DJAlgoRhythm Flow**
 
@@ -501,7 +462,6 @@ djalgorhythm --help
 
 Flags:
       --admin-needs-approval                         Require approval even for admins (for testing)
-      --chat-frontend string                         Chat frontend to run (webchat, telegram) (default "webchat")
       --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature)
       --config string                                config file (default is .env)
       --confirm-admin-timeout-secs int               Admin confirmation timeout in seconds (default 3600)
@@ -530,8 +490,6 @@ Flags:
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)
       --spotify-playlist-id string                   Spotify playlist ID
-      --telegram-bot-token string                    Telegram bot token
-      --telegram-group-id int                        Telegram group ID
       --webchat-history-size int                     Number of recent web chat messages replayed to joining clients (default 200)
       --webchat-session-secret string                Secret signing web chat identity cookies (random each run when empty)
 ```
@@ -551,7 +509,6 @@ cmd/djalgorhythm/           # Main application entry point
 internal/
   ├── chat/           # Unified chat frontend interface
   │   ├── chattest/   # Fake frontend + contract suite for any implementation
-  │   ├── telegram/   # Telegram Bot API client
   │   └── webchat/    # Self-hosted web chat (WebSocket hub + Svelte UI in ui/)
   ├── core/           # Domain types and message dispatcher
   ├── spotify/        # Spotify Web API client (zmb3/spotify)
@@ -641,7 +598,7 @@ go test -cover ./...
 go test -race ./...
 
 # Test specific package
-go test ./internal/chat/telegram/
+go test ./internal/chat/webchat/
 ```
 
 ## API Endpoints
@@ -691,14 +648,17 @@ docker run --env-file .env -p 8080:8080 enteee/djalgorhythm:latest
 
 ### Common Issues
 
-**Telegram Bot Setup:**
+**Web Chat Access:**
 
 ```bash
-# Check bot token is valid
-curl "https://api.telegram.org/bot<TOKEN>/getMe"
+# Bind to every interface, or only this machine can reach the room
+djalgorhythm --server-host=0.0.0.0
 
-# Verify bot is admin in group
-# Check group ID is correct (negative number)
+# Check the room answers on the address the invite link uses
+curl -I http://<your-lan-ip>:8080/chat
+
+# Behind a proxy or tunnel, set the public URL explicitly
+djalgorhythm --public-url=https://dj.party.example
 ```
 
 ### Spotify Authentication
@@ -751,7 +711,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 DJAlgoRhythm stands on the shoulders of giants:
 
-- 🤖 **[go-telegram/bot](https://github.com/go-telegram/bot)** - Telegram Bot API client
 - 🎵 **[zmb3/spotify](https://github.com/zmb3/spotify)** - Spotify Web API wrapper
 - 🧠 **[OpenAI](https://openai.com/) / [Anthropic](https://anthropic.com/)** - AI disambiguation power
 - 📊 **[Prometheus](https://prometheus.io/)** - Monitoring and alerting

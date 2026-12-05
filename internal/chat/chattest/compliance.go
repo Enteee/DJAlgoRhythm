@@ -19,10 +19,6 @@ type Options struct {
 
 	// WantRoomID is the room the frontend is expected to report.
 	WantRoomID string
-
-	// SkipListen omits the Listen contract check. Frontends that build their
-	// transport inside Start cannot Listen on an unstarted instance.
-	SkipListen bool
 }
 
 // RunComplianceSuite checks the parts of the chat.Frontend contract that hold
@@ -40,10 +36,7 @@ func RunComplianceSuite(t *testing.T, opts Options) {
 
 	runRoomIDChecks(t, opts)
 	runApprovalChecks(t, opts)
-
-	if !opts.SkipListen {
-		runListenCheck(t, opts)
-	}
+	runListenCheck(t, opts)
 }
 
 // runRoomIDChecks verifies RoomID reports the expected room consistently.

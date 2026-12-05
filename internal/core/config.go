@@ -28,28 +28,17 @@ const (
 
 // Config represents the main application configuration.
 type Config struct {
-	Chat     ChatConfig
-	Webchat  WebchatConfig
-	Telegram TelegramConfig
-	Spotify  SpotifyConfig
-	LLM      LLMConfig
-	Server   ServerConfig
-	Log      LogConfig
-	App      AppConfig
+	Chat    ChatConfig
+	Webchat WebchatConfig
+	Spotify SpotifyConfig
+	LLM     LLMConfig
+	Server  ServerConfig
+	Log     LogConfig
+	App     AppConfig
 }
 
-// Chat frontend identifiers accepted by ChatConfig.Frontend.
-const (
-	// FrontendWebchat serves the built-in, self-hosted web chat.
-	FrontendWebchat = "webchat"
-	// FrontendTelegram connects to a Telegram group.
-	FrontendTelegram = "telegram"
-)
-
-// ChatConfig holds settings that apply to every chat frontend.
+// ChatConfig holds settings for the chat room.
 type ChatConfig struct {
-	// Frontend selects the chat implementation to run.
-	Frontend string
 	// AdminApproval requires an administrator to approve each track.
 	AdminApproval bool
 	// AdminNeedsApproval makes administrators' own requests need approval too.
@@ -69,12 +58,6 @@ type WebchatConfig struct {
 	// SessionSecret signs identity cookies. Empty means a fresh random secret
 	// each run, which invalidates existing sessions on restart.
 	SessionSecret string
-}
-
-// TelegramConfig holds configuration specific to the Telegram frontend.
-type TelegramConfig struct {
-	BotToken string
-	GroupID  int64
 }
 
 // SpotifyConfig holds Spotify API configuration settings.
@@ -132,15 +115,10 @@ type AppConfig struct {
 // DefaultConfig returns a new Config instance with sensible default values.
 func DefaultConfig() *Config {
 	return &Config{
-		Chat: ChatConfig{
-			// Approval is opt-in; zero CommunityApproval disables it.
-			Frontend: FrontendWebchat,
-		},
+		// Approval is opt-in; zero CommunityApproval disables it.
+		Chat: ChatConfig{},
 		Webchat: WebchatConfig{
 			HistoryLimit: DefaultWebchatHistoryLimit,
-		},
-		Telegram: TelegramConfig{
-			// Credentials must be supplied when the Telegram frontend is selected.
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config

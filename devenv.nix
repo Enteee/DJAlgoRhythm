@@ -138,14 +138,7 @@ in
             }
           ];
       })
-    ])
-    # Linux-only packages (Telegram depends on Wayland which is Linux-only)
-    ++ (lib.optionals pkgs.stdenv.isLinux (
-      with pkgs;
-      [
-        telegram-desktop
-      ]
-    ));
+    ]);
 
   # https://devenv.sh/languages/
   languages.nix.enable = true;

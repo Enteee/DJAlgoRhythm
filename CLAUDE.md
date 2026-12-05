@@ -94,7 +94,7 @@ before proceeding or considering the task complete. This command runs:
 
 ```bash
 # Quick run requires real credentials
-# See .env.example for required Telegram, Spotify, and LLM configuration
+# See .env.example for required Spotify and LLM configuration
 
 # Run with debug logging
 go run ./cmd/djalgorhythm --log-level=debug
@@ -108,7 +108,7 @@ go run ./cmd/djalgorhythm --config=myconfig.env
 ```bash
 # Test a specific package
 go test ./internal/flood/
-go test ./internal/chat/telegram/
+go test ./internal/chat/webchat/
 go test ./internal/core/
 
 # Run tests with verbose output
@@ -258,7 +258,6 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **`internal/core/config.go`** - Configuration management with environment variables and CLI flags
 - **`internal/chat/frontend.go`** - The single `chat.Frontend` interface every frontend implements
 - **`internal/chat/webchat/`** - Self-hosted web chat (WebSocket hub + Svelte UI in `ui/`)
-- **`internal/chat/telegram/`** - Telegram Bot API frontend
 - **`internal/chat/chattest/`** - `FakeFrontend` and `RunComplianceSuite`; use these to test
   anything that touches a frontend
 - **`internal/spotify/`** - Spotify Web API client for playlist management
@@ -266,7 +265,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 
 ### Message Processing Flow
 
-1. **Chat Frontend** → receives messages from Telegram/other platforms
+1. **Chat Frontend** → receives messages from the web chat
 2. **Dispatcher** → processes messages and determines track requests
 3. **LLM Provider** → disambiguates natural language requests
 4. **Spotify Client** → adds tracks to playlist
@@ -301,7 +300,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - All configuration goes through **dual validation**: environment variables AND CLI flags
 - USE CLI flags in `cmd/djalgorhythm/main.go` as the authoritative source for configuration options
 - `.env.example` must match CLI flags.
-- **Required fields**: Spotify credentials, Telegram bot token (if enabled), LLM provider
+- **Required fields**: Spotify credentials, LLM provider
 
 ### Message Processing Pipeline
 

@@ -113,8 +113,6 @@ func TestI18nKeyConsistency(t *testing.T) {
 		"format.",
 		"admin.",
 		"success.",
-		"callback.",
-		"button.",
 		"bot.",
 	}
 

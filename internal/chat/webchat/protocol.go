@@ -1,4 +1,4 @@
-// Package webchat implements a self-hosted, Telegram-like group chat that
+// Package webchat implements a self-hosted group chat that
 // serves as a chat.Frontend. Guests join by scanning a QR code; a second
 // invite link grants administrator privileges.
 package webchat

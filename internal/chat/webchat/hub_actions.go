@@ -179,8 +179,7 @@ type questionSpec struct {
 	// replyTo quotes an existing message.
 	replyTo string
 	// recipients, when non-empty, posts one private copy per user instead of a
-	// single public message. This mirrors Telegram's per-admin direct messages,
-	// which keep admin approval out of the room's view.
+	// single public message, which keeps admin approval out of the room's view.
 	recipients []string
 }
 

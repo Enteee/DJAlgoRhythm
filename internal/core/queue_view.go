@@ -42,8 +42,7 @@ type QueueView struct {
 // queueState holds the queue observer and the cached committed head.
 type queueState struct {
 	mu sync.RWMutex
-	// observer is nil when no frontend wants queue updates, which is the case
-	// for Telegram.
+	// observer is nil when nothing wants queue updates.
 	observer func(*QueueView)
 
 	committed []CommittedEntry
@@ -55,8 +54,8 @@ type queueState struct {
 // Passing nil disables publication.
 //
 // Like SetNowPlayingObserver, this is deliberately not part of chat.Frontend:
-// only the web chat can render a queue, and a mandatory interface method would
-// put dead code in the Telegram frontend and the test fake.
+// a queue needs a panel to render into, so a mandatory interface method would
+// put dead code in any frontend without one, including the test fake.
 func (d *Dispatcher) SetQueueObserver(observer func(*QueueView)) {
 	d.queue.mu.Lock()
 	defer d.queue.mu.Unlock()
