@@ -1,10 +1,14 @@
 package core
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/chat/chattest"
 )
 
 // newFlowTestDispatcher builds a dispatcher wired for recommendation flows, with
@@ -146,3 +150,120 @@ func TestATimedOutApprovalAndALateClickAddTheTrackOnce(t *testing.T) {
 		t.Fatal("the same timed-out approval was claimed twice")
 	}
 }
+
+// recommendingStub counts recommendation requests, so a test can tell whether
+// the autodj asked for another suggestion or stood down.
+type recommendingStub struct {
+	spotifyStub
+
+	recommendations int
+}
+
+func (s *recommendingStub) GetRecommendedTrack(
+	_ context.Context,
+) (trackID, searchQuery, newTrackMood string, err error) {
+	s.recommendations++
+
+	return "suggested", "something upbeat", "upbeat", nil
+}
+
+func (s *recommendingStub) GetTrack(_ context.Context, trackID string) (*Track, error) {
+	return track(trackID, 3), nil
+}
+
+// newReplacementTestDispatcher wires a dispatcher able to run the rejection path.
+func newReplacementTestDispatcher(t *testing.T, spotify *recommendingStub) *Dispatcher {
+	t.Helper()
+
+	dispatcher := newWalkTestDispatcher(t, &spotify.spotifyStub)
+	dispatcher.spotify = spotify
+	dispatcher.config.App.QueueTrackApprovalTimeoutSecs = DefaultQueueTrackApprovalTimeoutSecs
+	dispatcher.config.App.MaxQueueTrackReplacements = DefaultMaxQueueTrackReplacements
+	dispatcher.frontend = chattest.NewFake()
+
+	return dispatcher
+}
+
+// TestAutodjStandsDownWhenTheRoomSuppliesMusic covers the gap an approval round
+// trip opens.
+//
+// The autodj is for one situation: nothing requested and the playlist spent.
+// That held when the first suggestion went out, but rejecting it used to go
+// straight to another suggestion without looking again — and thirty seconds of
+// approval is plenty of time for somebody to ask for a song. The room ended up
+// answering "no, not that" while what it wanted was already queued behind the
+// prompt.
+func TestAutodjStandsDownWhenTheRoomSuppliesMusic(t *testing.T) {
+	spotify := &recommendingStub{}
+	dispatcher := newReplacementTestDispatcher(t, spotify)
+
+	flow := dispatcher.beginQueueManagementFlow()
+
+	// Somebody asked for a song while the first suggestion was on screen.
+	dispatcher.pending.add(track("requested", 3), "ana")
+
+	dispatcher.findAndSuggestReplacementTrack(context.Background(), flow)
+
+	if spotify.recommendations != 0 {
+		t.Fatalf("asked for %d replacement(s) while the room had music waiting, want 0",
+			spotify.recommendations)
+	}
+
+	// The flow is gone, so the guard is released and the loop is free to push
+	// the real request.
+	if next := dispatcher.beginQueueManagementFlow(); next == nil {
+		t.Fatal("the abandoned flow still blocks the autodj")
+	}
+}
+
+// TestAutodjStandsDownForAnExtendedPlaylist covers the same thing arriving the
+// other way: somebody adds tracks to the playlist in Spotify rather than asking
+// in chat.
+func TestAutodjStandsDownForAnExtendedPlaylist(t *testing.T) {
+	spotify := &recommendingStub{}
+	dispatcher := newReplacementTestDispatcher(t, spotify)
+
+	flow := dispatcher.beginQueueManagementFlow()
+
+	spotify.playlist = playlistOf("added-by-someone")
+
+	dispatcher.findAndSuggestReplacementTrack(context.Background(), flow)
+
+	if spotify.recommendations != 0 {
+		t.Fatalf("asked for %d replacement(s) after the playlist grew, want 0", spotify.recommendations)
+	}
+}
+
+// TestAutodjKeepsGoingWhenThereIsStillNothingToPlay is the other half: a
+// rejection with nothing new really should produce another suggestion, or an
+// administrator saying "no" would silence the room.
+func TestAutodjKeepsGoingWhenThereIsStillNothingToPlay(t *testing.T) {
+	spotify := &recommendingStub{}
+	dispatcher := newReplacementTestDispatcher(t, spotify)
+	flow := dispatcher.beginQueueManagementFlow()
+
+	dispatcher.findAndSuggestReplacementTrack(context.Background(), flow)
+
+	if spotify.recommendations != 1 {
+		t.Fatalf("asked for %d replacement(s) with nothing to play, want 1", spotify.recommendations)
+	}
+}
+
+// TestAutodjCarriesOnWhenThePlaylistCannotBeRead keeps the failure direction
+// right: not being able to see the playlist is not evidence that the room has
+// music, and going quiet would be the worse way to be wrong.
+func TestAutodjCarriesOnWhenThePlaylistCannotBeRead(t *testing.T) {
+	spotify := &recommendingStub{}
+	spotify.playlistErr = errPlaylistUnreadable
+	dispatcher := newReplacementTestDispatcher(t, spotify)
+	flow := dispatcher.beginQueueManagementFlow()
+
+	dispatcher.findAndSuggestReplacementTrack(context.Background(), flow)
+
+	if spotify.recommendations != 1 {
+		t.Fatalf("asked for %d replacement(s) with an unreadable playlist, want 1", spotify.recommendations)
+	}
+}
+
+// errPlaylistUnreadable stands in for Spotify being unreachable.
+var errPlaylistUnreadable = errors.New("spotify is unreachable")

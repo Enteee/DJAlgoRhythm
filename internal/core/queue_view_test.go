@@ -29,6 +29,7 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 		// wake-up fall through its select's default and vanish silently, which
 		// is exactly the bug these tests are here to catch.
 		queueManagementWakeup: make(chan struct{}, 1),
+		queueManagementFlows:  make(map[string]*QueueManagementFlow),
 	}
 }
 

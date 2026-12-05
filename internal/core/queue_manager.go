@@ -851,6 +851,10 @@ func (d *Dispatcher) resetQueueManagementFlag() {
 func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *QueueManagementFlow) {
 	d.logger.Debug("Finding replacement track for queue", zap.String("flowID", flow.FlowID))
 
+	if d.standDownIfTheRoomHasMusic(ctx, flow) {
+		return
+	}
+
 	// Check if we've exceeded the rejection limit for auto-approval
 	d.queueManagementMutex.RLock()
 	rejectionCount := flow.RejectionCount
@@ -1015,4 +1019,53 @@ func (d *Dispatcher) removeQueueManagementFlow(flowID string) {
 	d.logger.Debug("Removed queue management flow",
 		zap.String("flowID", flowID),
 		zap.Bool("existed", exists))
+}
+
+// standDownIfTheRoomHasMusic ends a recommendation flow when there is something
+// real to play again, and reports whether it did.
+//
+// The autodj exists for one situation: nothing requested and the playlist spent.
+// That was true when the first suggestion went out, but an approval round trip
+// is thirty seconds in which somebody can ask for a song or add to the playlist
+// — and rejecting a suggestion used to go straight to another one without ever
+// looking again. The room would be answering "no, not that" while the answer it
+// actually wanted was already in the queue behind the prompt.
+//
+// It stands down rather than suggesting something quieter: real music beats a
+// recommendation every time, and the loop asks again by itself once the playlist
+// runs low. The rejection count goes with the flow, which is right — the
+// escalation to auto-approval exists to end one "we need something now" episode,
+// and this is no longer that episode.
+func (d *Dispatcher) standDownIfTheRoomHasMusic(ctx context.Context, flow *QueueManagementFlow) bool {
+	// Read-only: this asks the same question the push path asks, without the
+	// push lock, because nothing is being claimed. A candidate appearing a
+	// moment later simply means the loop picks it up on its next tick.
+	candidates, source, err := d.nextCandidates(ctx)
+	if err != nil {
+		// We cannot see the playlist, so we cannot say the room has music.
+		// Carrying on with the recommendation is the safer way to be wrong.
+		d.logger.Debug("Could not check for new music before suggesting a replacement",
+			zap.Error(err))
+
+		return false
+	}
+
+	if len(candidates) == 0 {
+		return false
+	}
+
+	d.logger.Info("Standing down: the room has music again",
+		zap.String("flowID", flow.FlowID),
+		zap.String("source", source),
+		zap.Int("candidates", len(candidates)),
+		zap.String("next", candidates[0].ID))
+
+	d.removeQueueManagementFlow(flow.FlowID)
+	d.resetQueueManagementFlag()
+
+	// The loop may be sitting out a long interval on the assumption that there
+	// was nothing to queue.
+	d.wakeQueueManager("the room has music again")
+
+	return true
 }
