@@ -48,12 +48,7 @@ func TestNormalize(t *testing.T) {
 func TestNormalizeRejectsUnsupportedLanguages(t *testing.T) {
 	// Real languages we do not carry have to fall back rather than match
 	// something vaguely nearby.
-	//
-	// fr and it are listed on purpose: a language joins the registry only once
-	// its catalog is complete, so until then --language fr must warn rather
-	// than quietly serve English. Remove them from this list in the commit that
-	// adds their catalogs.
-	for _, input := range []string{"fr", "it", "pt", "pt-BR", "ja", "zz"} {
+	for _, input := range []string{"pt", "pt-BR", "ja", "zz"} {
 		if got, ok := NormalizeOK(input); got != DefaultLanguage || ok {
 			t.Errorf("NormalizeOK(%q) = (%q, %v), want (%q, false)", input, got, ok, DefaultLanguage)
 		}

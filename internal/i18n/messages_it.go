@@ -1,0 +1,100 @@
+package i18n
+
+// italianMessages holds the Italian catalog.
+//
+// The bot speaks informally throughout ("tu"): this is a party, not a bank.
+var italianMessages = map[string]string{
+	// Error messages
+	"error.spotify.extract_track_id": "Non sono riuscito a leggere l'ID Spotify da questo link.",
+	"error.llm.no_provider":          "Non ho saputo indovinare. Mi mandi un link Spotify del brano?",
+	"error.spotify.search_failed":    "Non sono riuscito a cercare su Spotify. Riprova, per favore.",
+	"error.spotify.no_matches":       "Non ho trovato brani corrispondenti su Spotify. Puoi essere più preciso?",
+	"error.generic":                  "Qualcosa è andato storto. Riprova, per favore.",
+	"error.spotify.not_found":        "Non l'ho trovato su Spotify — puoi essere più preciso?",
+	"error.admin.process_failed":     "L'approvazione dell'admin non è andata a buon fine.",
+	"error.playlist.add_failed":      "Non sono riuscito ad aggiungere il brano alla playlist.",
+
+	// Questions and prompts
+	"prompt.which_song": "Quale brano intendi?",
+	"prompt.enhanced_approval": "🎵 Trovato: %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n🎯 Atmosfera: %[6]s\n\n" +
+		"È questo che cercavi?",
+
+	// Format helpers composed into the prompts above
+	"format.album": " (Album: %[1]s)",
+	"format.year":  " (%[1]d)",
+	"format.url":   "\n🔗 %[1]s",
+
+	// Admin approval messages
+	"admin.approval_required_community": "⏳ Serve l'approvazione di un admin\n\n🎵 %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n" +
+		"🎯 Atmosfera: %[6]s\n\n" +
+		"Aspetto l'approvazione di un admin — oppure reagisci con 👍 qui sotto se lo vuoi anche tu " +
+		"(con %[7]d reazioni o più passa per tutti).",
+	"admin.denied": "❌ Un admin ha rifiutato la richiesta.",
+	"admin.approval_prompt": "🎵 *Serve l'approvazione di un admin*\n\n" +
+		"Da: %[1]s\nBrano: %[2]s\nLink: %[3]s\n\n🎯 Atmosfera: %[4]s\n\n" +
+		"Aggiungo questo brano alla playlist?",
+
+	// Success messages
+	"success.track_added":            "Aggiunto: %[2]s di %[1]s (%[3]s)",
+	"success.track_added_with_queue": "Aggiunto: %[2]s di %[1]s (%[3]s) — posizione %[4]d in coda",
+	"success.admin_approved_and_added": "✅ Approvato da un admin e aggiunto: %[2]s di %[1]s " +
+		"(%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Approvato da un admin e aggiunto: %[2]s di %[1]s " +
+		"(%[3]s) — posizione %[4]d in coda",
+	"success.community_approved_and_added": "✅ Approvato dalla sala e aggiunto: %[2]s di %[1]s " +
+		"(%[3]s)",
+	"success.track_priority_playing": "🚀 Ora in riproduzione: %[2]s di %[1]s (%[3]s)",
+	"success.duplicate":              "È già nella playlist.",
+
+	// Bot status messages
+	"bot.name":     "DJAlgoRhythm",
+	"bot.startup":  "🎵 Sono online e pronto per la vostra musica!\n\n📀 Playlist: %[1]s",
+	"bot.shutdown": "🎵 Vado offline. A presto!\n\n📀 Tutti i brani di questa serata: %[1]s",
+	"bot.help_message": "🎵 DJAlgoRhythm — guida\n\n" +
+		"Ti aiuto a mettere brani nella playlist. Ecco come:\n\n" +
+		"📍 Manda un link Spotify:\n" +
+		"Incolla il link di un brano e lo aggiungo subito.\n\n" +
+		"🔗 Manda un altro link musicale:\n" +
+		"YouTube, Apple Music e così via — trovo il brano corrispondente su Spotify.\n\n" +
+		"✍️ Scrivi e basta:\n" +
+		"Dimmi cosa vuoi sentire:\n" +
+		"• «Metti gli Arctic Monkeys»\n" +
+		"• «Bohemian Rhapsody dei Queen»\n" +
+		"• «Qualcosa di tranquillo, lofi»\n\n" +
+		"⚡ Priorità (admin):\n" +
+		"Con «prio:» davanti, il brano va subito dopo:\n" +
+		"• «prio: nome del brano»\n\n" +
+		"👥 Approvazioni:\n" +
+		"Alcuni brani richiedono l'approvazione di un admin o i voti della sala.\n\n" +
+		"Manda la tua richiesta, al resto penso io! 🎶",
+
+	// Queue management messages
+	"bot.queue_management": "🤖 La playlist sta finendo! Aggiunto: %[2]s di %[1]s\n%[3]s\n\n" +
+		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
+		"Chiedetene altri, così la musica continua!",
+	"bot.queue_management_auto": "🤖 La playlist sta finendo! Aggiunto automaticamente: %[2]s di %[1]s\n%[3]s\n\n" +
+		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
+		"✅ Aggiunto d'ufficio dopo diversi rifiuti.",
+	"bot.queue_replacement": "🔄 Proposto come sostituto: %[2]s di %[1]s\n%[3]s\n\n" +
+		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\nVa bene questo?",
+	"bot.queue_replacement_auto": "🔄 Sostituto aggiunto automaticamente: %[2]s di %[1]s\n%[3]s\n\n" +
+		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
+		"✅ Aggiunto d'ufficio dopo diversi rifiuti.",
+
+	// Playlist monitoring messages
+	"bot.shuffle_warning": "⚠️ Attenzione: la riproduzione casuale è attiva!\n\n" +
+		"🔀 Disattivala, altrimenti non riesco a mandare i brani in fila. " +
+		"Il casuale rovina l'ordine dei brani e la coda.",
+	"bot.repeat_warning": "⚠️ Attenzione: la ripetizione è impostata sul singolo brano!\n\n" +
+		"🔁 Metti la ripetizione su «disattivata» o sulla playlist, altrimenti non riesco a continuare. " +
+		"Così la playlist resta ferma.",
+
+	// Device notifications
+	"admin.no_active_device": "🔇 Nessun dispositivo Spotify attivo!\n\n" +
+		"💡 Apri Spotify e avvia una qualsiasi playlist per attivare un dispositivo.",
+
+	// Queue sync notifications
+	"admin.queue_sync_warning": "🚨 La coda sembra non essere più sincronizzata!\n\n" +
+		"Questi sono i brani che ho in coda:\n%[1]s\n" +
+		"💡 Per sistemare: avvia uno di questi su Spotify e tornerà a posto.",
+}

@@ -277,7 +277,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Queue Manager** (`internal/core/queue_manager.go`) - Maintains continuous playback by managing queue ahead duration
 - **Approval Handler** (`internal/core/approval_handler.go`) - Manages user confirmations via reactions/buttons
 - **Flood Protection** (`internal/flood/`) - Anti-spam protection with sliding window rate limiting
-- **Internationalization** (`internal/i18n/`) - Multi-language support (English, German, Swiss German)
+- **Internationalization** (`internal/i18n/`) - Multi-language support (English, German, Swiss German, French, Italian)
 
 ### Testing Strategy
 
