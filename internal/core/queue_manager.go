@@ -584,8 +584,14 @@ func (d *Dispatcher) fillQueueToTargetDuration(ctx context.Context, targetDurati
 	d.logger.Info("Need to add tracks to fill queue duration",
 		zap.Duration("neededDuration", neededDuration))
 
-	// Create a new flow for this queue filling operation
-	flow := d.createQueueManagementFlow("fill")
+	// One recommendation in flight at a time, held for the whole approval round
+	// trip rather than for one tick of the loop.
+	flow := d.beginQueueManagementFlow()
+	if flow == nil {
+		d.logger.Debug("A recommendation is already waiting for an answer, not asking for another")
+
+		return
+	}
 
 	// Check if we've exceeded the rejection limit for auto-approval
 	autoApprove := flow.RejectionCount >= d.config.App.MaxQueueTrackReplacements
@@ -594,6 +600,10 @@ func (d *Dispatcher) fillQueueToTargetDuration(ctx context.Context, targetDurati
 	trackID, searchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx)
 	if err != nil {
 		d.logger.Warn("Failed to get queue-filling track", zap.Error(err))
+		// Nothing was ever suggested, so the flow would otherwise sit there
+		// holding the guard until the sweep noticed.
+		d.removeQueueManagementFlow(flow.FlowID)
+
 		return
 	}
 
@@ -818,7 +828,11 @@ func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *Q
 	newTrackID, newSearchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx)
 	if err != nil {
 		d.logger.Warn("Failed to get replacement queue track", zap.Error(err))
+		// There is nothing more to answer, so the flow has to go or it holds the
+		// recommendation guard until the sweep expires it.
+		d.removeQueueManagementFlow(flow.FlowID)
 		d.resetQueueManagementFlag()
+
 		return
 	}
 
@@ -860,9 +874,29 @@ func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *Q
 
 // Flow management helper functions
 
-// createQueueManagementFlow creates a new queue management flow with a unique ID.
-func (d *Dispatcher) createQueueManagementFlow(flowType string) *QueueManagementFlow {
-	flowID := fmt.Sprintf("%s-%d", flowType, time.Now().UnixNano())
+// beginQueueManagementFlow starts a flow for a new recommendation, or returns
+// nil because one is already waiting for an answer.
+//
+// The claim and the flow are taken together under one lock, so the guard spans
+// the whole approval round trip rather than one tick of the management loop. It
+// used to be released by a deferred call at the end of every tick, which meant
+// an exhausted playlist produced a flow, a recommendation call and a message to
+// the room every two seconds for the entire thirty-second approval window — the
+// loop aims at the end of the playing track, and with the push already due the
+// delay floors at two seconds.
+//
+// Being "a flow exists" rather than a separate flag is deliberate: there is then
+// no second piece of state to get out of step, and the TTL sweep that bounds the
+// flows bounds the guard with it.
+func (d *Dispatcher) beginQueueManagementFlow() *QueueManagementFlow {
+	d.queueManagementMutex.Lock()
+	defer d.queueManagementMutex.Unlock()
+
+	if len(d.queueManagementFlows) > 0 {
+		return nil
+	}
+
+	flowID := fmt.Sprintf("fill-%d", time.Now().UnixNano())
 	flow := &QueueManagementFlow{
 		FlowID:         flowID,
 		RejectionCount: 0,
@@ -870,12 +904,66 @@ func (d *Dispatcher) createQueueManagementFlow(flowType string) *QueueManagement
 		CreatedAt:      time.Now(),
 	}
 
-	d.queueManagementMutex.Lock()
 	d.queueManagementFlows[flowID] = flow
-	d.queueManagementMutex.Unlock()
 
 	d.logger.Debug("Created new queue management flow", zap.String("flowID", flowID))
+
 	return flow
+}
+
+// queueManagementFlowTTL is how long a flow may live before it is assumed that
+// no answer is coming.
+//
+// Derived rather than configured, because what it has to outlast is already
+// configured: a flow legitimately spans one approval window per rejection,
+// plus the first one. The generous multiplier is because the cost of reaping too
+// early is a duplicate suggestion, where the cost of reaping too late is only
+// delay.
+func (d *Dispatcher) queueManagementFlowTTL() time.Duration {
+	rounds := d.config.App.MaxQueueTrackReplacements + 1
+	seconds := d.config.App.QueueTrackApprovalTimeoutSecs * rounds * flowTTLSlack
+
+	ttl := time.Duration(seconds) * time.Second
+	if ttl < minFlowTTL {
+		return minFlowTTL
+	}
+
+	return ttl
+}
+
+// reapStaleQueueManagementFlows drops flows that no answer is ever coming for,
+// and reports how many it dropped.
+//
+// This is what makes a guard spanning the approval round trip safe to have. A
+// flow left behind by a missed cleanup would otherwise block every further
+// recommendation for good and the bot would go quiet — strictly worse than the
+// flood the guard exists to stop. It is also the first reader CreatedAt has had.
+func (d *Dispatcher) reapStaleQueueManagementFlows() int {
+	ttl := d.queueManagementFlowTTL()
+
+	d.queueManagementMutex.Lock()
+	defer d.queueManagementMutex.Unlock()
+
+	reaped := 0
+
+	for flowID, flow := range d.queueManagementFlows {
+		age := time.Since(flow.CreatedAt)
+		if age <= ttl {
+			continue
+		}
+
+		delete(d.queueManagementFlows, flowID)
+
+		reaped++
+
+		d.logger.Warn("Dropping a queue management flow nobody answered",
+			zap.String("flowID", flowID),
+			zap.Duration("age", age),
+			zap.Duration("ttl", ttl),
+			zap.Int("tracksStillPending", len(flow.PendingTracks)))
+	}
+
+	return reaped
 }
 
 // removeQueueManagementFlow removes a flow from the registry.

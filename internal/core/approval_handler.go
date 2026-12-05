@@ -565,41 +565,18 @@ func (d *Dispatcher) handleQueueTrackApprovalTimeout(ctx context.Context, messag
 
 	// Check if timeout expired (not canceled by approval/denial)
 	if ctx.Err() == context.DeadlineExceeded {
-		d.queueManagementMutex.Lock()
-		approvalCtx, exists := d.pendingApprovalMessages[messageID]
-		if !exists {
-			d.queueManagementMutex.Unlock()
-			return // Already handled by auto-approval or manual decision
+		trackID, chatID, flowID, claimed := d.claimTimedOutApproval(messageID)
+		if !claimed {
+			return // Already answered, by a click or by an earlier auto-accept.
 		}
-
-		trackID := approvalCtx.trackID
-		chatID := approvalCtx.chatID
-
-		// Double-check that the track is still pending (race condition protection)
-		trackStillPending := false
-		for _, flow := range d.queueManagementFlows {
-			if _, exists := flow.PendingTracks[trackID]; exists {
-				trackStillPending = true
-				break
-			}
-		}
-		if !trackStillPending {
-			// Track was already processed by auto-approval, clean up and exit
-			delete(d.pendingApprovalMessages, messageID)
-			d.queueManagementMutex.Unlock()
-			d.logger.Debug("Track already processed by auto-approval, skipping timeout handler",
-				zap.String("trackID", trackID),
-				zap.String("messageID", messageID))
-			return
-		}
-
-		// Clean up pending approval
-		delete(d.pendingApprovalMessages, messageID)
-		d.queueManagementMutex.Unlock()
 
 		d.logger.Info("Queue approval timed out, auto-accepting track",
 			zap.String("trackID", trackID),
 			zap.String("messageID", messageID))
+
+		// The flow is finished either way: the one track it was waiting on has
+		// just been taken out of it.
+		defer d.removeQueueManagementFlow(flowID)
 
 		// Create a fresh context for post-timeout operations (the original ctx is expired)
 		// We must use context.Background() here because ctx has exceeded its deadline.
@@ -619,6 +596,47 @@ func (d *Dispatcher) handleQueueTrackApprovalTimeout(ctx context.Context, messag
 		//nolint:contextcheck // Parent context is intentionally expired; we need a fresh context
 		d.removeQueueTrackApprovalButtons(freshCtx, chatID, messageID)
 	}
+}
+
+// claimTimedOutApproval takes a timed-out suggestion out of both the message
+// record and its flow, and reports whether this caller got it.
+//
+// Both deletions happen under one lock, which is the fix: the timeout handler
+// used to delete only the message record and leave the track sitting in
+// PendingTracks, so a button click arriving after the auto-accept found it still
+// pending and added the same track a second time. Whoever removes it from the
+// flow owns it, and that is now this function or handleQueueTrackDecision,
+// never both.
+func (d *Dispatcher) claimTimedOutApproval(messageID string) (trackID, chatID, flowID string, claimed bool) {
+	d.queueManagementMutex.Lock()
+	defer d.queueManagementMutex.Unlock()
+
+	approvalCtx, exists := d.pendingApprovalMessages[messageID]
+	if !exists {
+		return "", "", "", false
+	}
+
+	trackID = approvalCtx.trackID
+	chatID = approvalCtx.chatID
+
+	delete(d.pendingApprovalMessages, messageID)
+
+	for _, flow := range d.queueManagementFlows {
+		if _, pending := flow.PendingTracks[trackID]; !pending {
+			continue
+		}
+
+		delete(flow.PendingTracks, trackID)
+
+		return trackID, chatID, flow.FlowID, true
+	}
+
+	// The track has already left its flow, so a decision has been made for it.
+	d.logger.Debug("Queue approval timed out for a track already answered",
+		zap.String("trackID", trackID),
+		zap.String("messageID", messageID))
+
+	return "", "", "", false
 }
 
 // removeQueueTrackApprovalButtons removes approval buttons from an queue message.

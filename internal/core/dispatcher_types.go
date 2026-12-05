@@ -28,6 +28,13 @@ const (
 	// is aiming at has already passed.
 	minQueueCheckDelay = 2 * time.Second
 
+	// flowTTLSlack multiplies the approval windows a recommendation flow may
+	// legitimately span before it is assumed abandoned.
+	flowTTLSlack = 2
+	// minFlowTTL floors that, so a misconfigured approval timeout cannot make
+	// the sweep reap flows that are still being answered.
+	minFlowTTL = time.Minute
+
 	// Where a queued track came from. Only sourceWalk moves the playlist
 	// cursor, which is the distinction the old single "playlist" label could
 	// not make: every pending-sourced push wore it too, and sourceQueueFill was

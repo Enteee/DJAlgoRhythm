@@ -465,6 +465,10 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 	// longer than a party.
 	d.sweepCommittedTracks(currentTrackID)
 
+	// And drop any recommendation nobody is going to answer, which is what keeps
+	// the one-in-flight guard from becoming a permanent silence.
+	d.reapStaleQueueManagementFlows()
+
 	if drained > 0 {
 		// We no longer own what plays next, and the management loop may be
 		// sitting out a long interval believing otherwise.
