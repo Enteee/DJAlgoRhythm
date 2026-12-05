@@ -72,6 +72,13 @@ func (h *Hub) postUserMessage(userID, text, replyTo string) error {
 		return errEmptyMessage
 	}
 
+	// Everyone picks a name before they can post, so messages always carry a
+	// name a human chose. The client shows a dialog for this; the check here is
+	// what actually enforces it.
+	if !h.hasChosenName(userID) {
+		return errNameRequired
+	}
+
 	// A message from someone with an outstanding question answers it, rather
 	// than entering the pipeline as a new request.
 	if h.answerPendingQuestion(userID, text) {

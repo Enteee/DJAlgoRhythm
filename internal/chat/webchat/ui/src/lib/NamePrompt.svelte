@@ -1,15 +1,15 @@
 <script>
   import { room } from './room.svelte.js';
 
-  // Pre-filled with the generated placeholder so pressing Enter is a valid
-  // answer; people who do not care are not blocked by a required field.
-  let name = $state(room.self?.name ?? '');
+  // Deliberately empty: everyone types their own name, so a room never fills
+  // up with generated guest-ab12 placeholders.
+  let name = $state('');
 
   /** @type {HTMLInputElement | undefined} */
   let input = $state();
 
   $effect(() => {
-    input?.select();
+    input?.focus();
   });
 
   function submit(event) {
@@ -28,10 +28,12 @@
   <input
     bind:this={input}
     bind:value={name}
+    placeholder="Your name"
     aria-label="Display name"
     maxlength="32"
     autocomplete="off"
     spellcheck="false"
+    required
   />
 
   <button type="submit" class="primary" disabled={!name.trim()}>Join the chat</button>

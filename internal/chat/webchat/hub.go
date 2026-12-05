@@ -30,6 +30,7 @@ var (
 	errNotYourQuestion = errors.New("webchat: question is addressed to someone else")
 	errAdminOnly       = errors.New("webchat: administrators only")
 	errEmptyMessage    = errors.New("webchat: message is empty")
+	errNameRequired    = errors.New("webchat: choose a display name first")
 )
 
 // hubUser is a participant's mutable room state.
@@ -353,4 +354,16 @@ func toWireUser(user *hubUser) *wireUser {
 		Role:  string(user.role),
 		Named: user.named,
 	}
+}
+
+// hasChosenName reports whether userID has picked their own display name.
+// Posting is gated on it so the requirement is enforced by the server rather
+// than only by the client's dialog.
+func (h *Hub) hasChosenName(userID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	user, ok := h.users[userID]
+
+	return ok && user.named
 }

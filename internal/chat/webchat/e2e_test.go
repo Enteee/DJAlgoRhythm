@@ -208,8 +208,20 @@ type client struct {
 	self   *wireUser
 }
 
-// connect dials the room and consumes the hello event.
+// connect dials the room and picks a display name, which the server requires
+// before anyone may post. This is what a fully joined participant looks like.
 func (r *testRoom) connect(t *testing.T, cookie string) *client {
+	t.Helper()
+
+	c := r.connectUnnamed(t, cookie)
+	c.chooseName(t, "member-"+strings.TrimPrefix(c.self.ID, "u_")[:4])
+
+	return c
+}
+
+// connectUnnamed dials the room and consumes hello without choosing a name,
+// for tests that exercise the join-time name requirement itself.
+func (r *testRoom) connectUnnamed(t *testing.T, cookie string) *client {
 	t.Helper()
 
 	c := &client{socket: r.dial(t, cookie)}
@@ -217,6 +229,16 @@ func (r *testRoom) connect(t *testing.T, cookie string) *client {
 	c.self = c.hello.Self
 
 	return c
+}
+
+// chooseName sets the client's display name and waits for confirmation.
+func (c *client) chooseName(t *testing.T, name string) {
+	t.Helper()
+
+	c.send(t, &clientAction{Type: actionSetName, Name: name})
+	c.self = c.await(t, func(e *serverEvent) bool {
+		return e.Type == eventHello && e.Self != nil && e.Self.Named
+	}).Self
 }
 
 // send writes one action.
@@ -614,7 +636,7 @@ func TestHistoryIsReplayedOnReconnect(t *testing.T) {
 	first.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "remember me" })
 
 	// Reconnecting with the same cookie keeps the identity and replays history.
-	again := room.connect(t, cookie)
+	again := room.connectUnnamed(t, cookie)
 
 	if again.self.ID != first.self.ID {
 		t.Errorf("Reconnect changed the identity: %q then %q", first.self.ID, again.self.ID)
@@ -705,7 +727,7 @@ func TestReplyToSurvivesHistoryReplay(t *testing.T) {
 
 	// Reconnecting must still render the quote, so replyTo has to be stored
 	// rather than only broadcast.
-	again := room.connect(t, cookie)
+	again := room.connectUnnamed(t, cookie)
 
 	for _, msg := range again.hello.History {
 		if msg.Text == "quoted reply" {
@@ -724,7 +746,7 @@ func TestNewMemberIsNotNamedUntilTheyChoose(t *testing.T) {
 	room := newTestRoom(t, nil)
 
 	cookie := room.join(t, room.frontend.invites.guestToken)
-	client := room.connect(t, cookie)
+	client := room.connectUnnamed(t, cookie)
 
 	// Clients prompt for a name on this flag, so a fresh member must report
 	// false even though they already have a generated placeholder.
@@ -762,8 +784,9 @@ func TestChosenNameSurvivesReconnect(t *testing.T) {
 		return e.Type == eventPresence && len(e.Presence) == 1 && e.Presence[0].Name == "Alice"
 	})
 
-	// Reconnecting must not re-prompt someone who already chose a name.
-	again := room.connect(t, cookie)
+	// Reconnecting must not re-prompt someone who already chose a name, so this
+	// deliberately does not set one.
+	again := room.connectUnnamed(t, cookie)
 
 	if again.self.Name != "Alice" {
 		t.Errorf("Name after reconnect = %q, want Alice", again.self.Name)
@@ -801,5 +824,40 @@ func TestPresenceReportsChosenNames(t *testing.T) {
 		if user.ID == alice.self.ID && !user.Named {
 			t.Error("Presence reports Named=false for a member who chose their name")
 		}
+	}
+}
+
+func TestPostingRequiresAChosenName(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	client := room.connectUnnamed(t, room.join(t, room.frontend.invites.guestToken))
+
+	// The dialog is only a prompt; the server is what makes a name mandatory,
+	// so a client that skips the dialog still cannot post.
+	client.send(t, &clientAction{Type: actionSend, Text: "sneaking in unnamed"})
+	client.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+
+	select {
+	case inbound := <-room.inbound:
+		t.Fatalf("An unnamed member reached the dispatcher with %q", inbound.Text)
+	case <-time.After(negativeWaitWindow):
+	}
+
+	// Once named, the same message goes through.
+	client.chooseName(t, "Alice")
+	client.send(t, &clientAction{Type: actionSend, Text: "properly introduced"})
+
+	posted := client.awaitMessage(t, func(m *wireMessage) bool { return m.Kind == kindUser })
+	if posted.SenderName != "Alice" {
+		t.Errorf("Posted message sender = %q, want Alice", posted.SenderName)
+	}
+
+	select {
+	case inbound := <-room.inbound:
+		if inbound.Text != "properly introduced" {
+			t.Errorf("Dispatcher received %q", inbound.Text)
+		}
+	case <-time.After(eventWaitTimeout):
+		t.Fatal("A named member's message never reached the dispatcher")
 	}
 }

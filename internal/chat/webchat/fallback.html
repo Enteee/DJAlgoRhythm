@@ -35,7 +35,7 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 </head>
 <body>
 <div id="banner">Minimal built-in client. Run <code>make build-frontend</code> for the full interface.</div>
-<form id="namegate" hidden><label>What should we call you?<input id="namebox" maxlength="32" autocomplete="off"></label><button type="submit">Join the chat</button></form>
+<form id="namegate" hidden><label>What should we call you?<input id="namebox" maxlength="32" autocomplete="off" placeholder="Your name" required></label><button type="submit">Join the chat</button></form>
 <header><strong>DJAlgoRhythm</strong><span id="who"></span><span id="present"></span></header>
 <div id="log"></div>
 <div id="typing"></div>
@@ -116,10 +116,8 @@ function onEvent(e) {
       const gate = document.getElementById('namegate');
       gate.hidden = !!e.self.named;
       if (!e.self.named) {
-        const box = document.getElementById('namebox');
-        box.value = e.self.name;
-        box.focus();
-        box.select();
+        // Left empty on purpose: everyone types their own name.
+        document.getElementById('namebox').focus();
       }
     }
     if (e.history) { log.innerHTML = ''; state.messages.clear(); e.history.forEach(upsert); }
