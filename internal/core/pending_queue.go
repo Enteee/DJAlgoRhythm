@@ -87,6 +87,16 @@ func (q *pendingQueue) add(track *Track, requestedBy string) *PendingEntry {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	// One entry per track. The ID comment above is about a track being requested
+	// again *later*, after the first has played; two entries for the same track
+	// waiting at once means it plays twice in a row, and it also breaks
+	// progression detection, which reads the head of what we queued.
+	for _, existing := range q.entries {
+		if existing.Track.ID == track.ID {
+			return nil
+		}
+	}
+
 	q.nextID++
 	q.sequence++
 

@@ -37,16 +37,14 @@ func NewDedupStore(maxTracks int, bloomFalsePositiveRate float64) *DedupStore {
 }
 
 // Has checks if a track ID exists in the deduplication store.
+//
+// Callers deciding whether to accept a request want Reserve instead: Has leaves
+// a window between the answer and acting on it.
 func (ds *DedupStore) Has(trackID string) bool {
 	ds.mutex.RLock()
 	defer ds.mutex.RUnlock()
 
-	if !ds.bloom.TestString(trackID) {
-		return false
-	}
-
-	_, exists := ds.trackIDs[trackID]
-	return exists
+	return ds.hasLocked(trackID)
 }
 
 // Add adds a track ID to the deduplication store.
@@ -54,6 +52,35 @@ func (ds *DedupStore) Add(trackID string) {
 	ds.mutex.Lock()
 	defer ds.mutex.Unlock()
 
+	ds.addLocked(trackID)
+}
+
+// Reserve claims a track ID for a caller and reports whether the claim
+// succeeded. A track already in the store is refused.
+//
+// It is Has followed by Add, under one write lock, because that pair was the
+// duplicate-prevention gate and the gap between the two spanned an approval
+// round trip. Two people asking for the same track at once both saw it absent,
+// both were approved, and it played twice in a row — three times if one of them
+// asked as an administrator.
+//
+// A caller that claims a track and then abandons it must Remove it, or the track
+// cannot be asked for again.
+func (ds *DedupStore) Reserve(trackID string) bool {
+	ds.mutex.Lock()
+	defer ds.mutex.Unlock()
+
+	if ds.hasLocked(trackID) {
+		return false
+	}
+
+	ds.addLocked(trackID)
+
+	return true
+}
+
+// addLocked records a track. It requires the write lock.
+func (ds *DedupStore) addLocked(trackID string) {
 	if _, exists := ds.trackIDs[trackID]; exists {
 		return
 	}
@@ -65,6 +92,18 @@ func (ds *DedupStore) Add(trackID string) {
 	if len(ds.trackIDs) > ds.maxTracks {
 		ds.evictOldest()
 	}
+}
+
+// hasLocked reports whether a track is recorded. It requires the lock held
+// either way.
+func (ds *DedupStore) hasLocked(trackID string) bool {
+	if !ds.bloom.TestString(trackID) {
+		return false
+	}
+
+	_, exists := ds.trackIDs[trackID]
+
+	return exists
 }
 
 // Remove removes a track ID from the deduplication store.

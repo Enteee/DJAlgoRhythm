@@ -56,7 +56,8 @@ var englishMessages = map[string]string{
 		"(%[3]s) - Queue position: %[4]d",
 	"success.community_approved_and_added": "✅ Community approved and added: %[1]s - %[2]s " +
 		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Now playing: %[1]s - %[2]s (%[3]s)",
+	"success.track_priority_playing": "🚀 Up next: %[1]s - %[2]s (%[3]s)",
+	"success.track_priority_queued":  "🚀 Queued, right after what is already lined up: %[1]s - %[2]s (%[3]s)",
 	"success.duplicate":              "Already in playlist.",
 
 	// Bot status messages

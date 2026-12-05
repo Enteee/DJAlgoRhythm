@@ -281,7 +281,10 @@ func (d *Dispatcher) handleSpotifyLink(ctx context.Context, msgCtx *MessageConte
 		return
 	}
 
-	if d.dedup.Has(trackID) {
+	// Claimed, not merely checked. Between asking and recording lies an
+	// approval round trip, and two people asking for the same track both got
+	// through that gap and both were approved.
+	if !d.dedup.Reserve(trackID) {
 		d.reactDuplicate(ctx, msgCtx, originalMsg)
 		return
 	}
@@ -337,8 +340,9 @@ func (d *Dispatcher) handleNonSpotifyLink(ctx context.Context, msgCtx *MessageCo
 		return
 	}
 
-	// Check for duplicates.
-	if d.dedup.Has(track.ID) {
+	// Claimed before prompting, because the prompt is a round trip during which
+	// somebody else can ask for the same track.
+	if !d.dedup.Reserve(track.ID) {
 		d.reactDuplicate(ctx, msgCtx, originalMsg)
 		return
 	}

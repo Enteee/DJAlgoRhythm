@@ -39,7 +39,8 @@ var swissGermanMessages = map[string]string{
 	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s) - " +
 		"Warteschlange-Position: %[4]d",
 	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
-	"success.track_priority_playing":       "🚀 Spielt jetzt: %[1]s - %[2]s (%[3]s)",
+	"success.track_priority_playing":       "🚀 As Nächschts: %[2]s vom %[1]s (%[3]s)",
+	"success.track_priority_queued":        "🚀 I de Warteschlange, grad nach dem wo scho dra isch: %[2]s vom %[1]s (%[3]s)",
 	"success.duplicate":                    "Isch scho i dr Playliste.",
 
 	// Bot status messages

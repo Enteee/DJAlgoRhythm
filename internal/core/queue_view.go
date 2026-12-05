@@ -317,9 +317,13 @@ func (d *Dispatcher) withdrawRequest(ctx context.Context, entry *PendingEntry) {
 // resolveTrack returns the full track for an ID, preferring the candidates the
 // disambiguation step already fetched over a fresh API call.
 //
-// It returns nil when the details cannot be had, which costs a queue row rather
-// than the request itself: the track is still added to the playlist and still
-// plays.
+// It returns nil when the details cannot be had, and callers refuse the request
+// at that point. This used to be documented as costing "a queue row rather than
+// the request itself", on the reasoning that the track was appended to the
+// playlist and so would still play. It would not: with no pending entry it was
+// invisible, unvotable, unremovable, and the walk skips it once it is committed
+// — while the dedup claim it held meant nobody could ask for it again. Refusing
+// is both honest and recoverable.
 func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, trackID string) *Track {
 	if msgCtx != nil {
 		for i := range msgCtx.Candidates {
@@ -370,4 +374,23 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
 			zap.String("trackID", tracks[0].ID),
 			zap.Error(err))
 	}
+}
+
+// releaseRequest lets a track be asked for again, because the request for it
+// came to nothing.
+//
+// Reserve and release are a pair. Reserve is what stops two people's requests
+// for the same track both getting through an approval round trip, so anything
+// that abandons a request has to give the claim back — otherwise a track
+// somebody was refused, or that failed to reach the playlist, is unrequestable
+// for the rest of the night with nothing to show why.
+func (d *Dispatcher) releaseRequest(trackID string) {
+	if trackID == "" {
+		return
+	}
+
+	d.dedup.Remove(trackID)
+
+	d.logger.Debug("Released a claimed track, so it can be asked for again",
+		zap.String("trackID", trackID))
 }

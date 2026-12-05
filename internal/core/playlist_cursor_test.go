@@ -405,10 +405,21 @@ func newDedupRecorder() *dedupRecorder {
 }
 
 func (d *dedupRecorder) Has(trackID string) bool { return d.seen[trackID] }
-func (d *dedupRecorder) Add(trackID string)      { d.seen[trackID] = true }
-func (d *dedupRecorder) Remove(trackID string)   { delete(d.seen, trackID) }
-func (d *dedupRecorder) Size() int               { return len(d.seen) }
-func (d *dedupRecorder) Clear()                  { d.seen = make(map[string]bool) }
+
+func (d *dedupRecorder) Reserve(trackID string) bool {
+	if d.seen[trackID] {
+		return false
+	}
+
+	d.seen[trackID] = true
+
+	return true
+}
+
+func (d *dedupRecorder) Add(trackID string)    { d.seen[trackID] = true }
+func (d *dedupRecorder) Remove(trackID string) { delete(d.seen, trackID) }
+func (d *dedupRecorder) Size() int             { return len(d.seen) }
+func (d *dedupRecorder) Clear()                { d.seen = make(map[string]bool) }
 
 func (d *dedupRecorder) Load(trackIDs []string) {
 	for _, trackID := range trackIDs {

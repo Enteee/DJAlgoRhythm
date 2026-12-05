@@ -56,7 +56,8 @@ var frenchMessages = map[string]string{
 		"(%[3]s) — position %[4]d dans la file",
 	"success.community_approved_and_added": "✅ Validé par la salle et ajouté : %[2]s de %[1]s " +
 		"(%[3]s)",
-	"success.track_priority_playing": "🚀 En cours : %[2]s de %[1]s (%[3]s)",
+	"success.track_priority_playing": "🚀 Prochain morceau : %[2]s de %[1]s (%[3]s)",
+	"success.track_priority_queued":  "🚀 En file, juste après ce qui est déjà prévu : %[2]s de %[1]s (%[3]s)",
 	"success.duplicate":              "Déjà dans la playlist.",
 
 	// Bot status messages

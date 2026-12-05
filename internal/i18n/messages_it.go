@@ -51,7 +51,8 @@ var italianMessages = map[string]string{
 		"(%[3]s) — posizione %[4]d in coda",
 	"success.community_approved_and_added": "✅ Approvato dalla sala e aggiunto: %[2]s di %[1]s " +
 		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Ora in riproduzione: %[2]s di %[1]s (%[3]s)",
+	"success.track_priority_playing": "🚀 Prossimo brano: %[2]s di %[1]s (%[3]s)",
+	"success.track_priority_queued":  "🚀 In coda, subito dopo quello che è già in programma: %[2]s di %[1]s (%[3]s)",
 	"success.duplicate":              "È già nella playlist.",
 
 	// Bot status messages

@@ -169,6 +169,11 @@ type LLMProvider interface {
 // DedupStore defines the interface for a deduplication store to prevent duplicate track additions.
 type DedupStore interface {
 	Has(trackID string) bool
+	// Reserve claims a track and reports whether the claim succeeded, which is
+	// Has and Add in one step. Accept gates must use it: the gap between asking
+	// and recording spans an approval round trip, and two requests for one
+	// track both got through it.
+	Reserve(trackID string) bool
 	Add(trackID string)
 	Remove(trackID string)
 	Load(trackIDs []string)

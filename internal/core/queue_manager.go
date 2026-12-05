@@ -77,6 +77,12 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 
 	d.rememberRequester(trackID, originalMsg.SenderName)
 
+	// Whether this really is next depends on whether we have already handed
+	// Spotify something. Its queue is append-only, so a priority request made
+	// while one of ours is waiting lands behind it, and the confirmation has to
+	// say so rather than promise a position we cannot give.
+	playsNext := d.GetShadowQueueSize() == 0
+
 	// Add priority track to queue (will play next)
 	queueErr := d.AddToQueueWithShadowTracking(ctx, track, sourcePriority)
 	if queueErr != nil {
@@ -105,12 +111,13 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 		d.logger.Error("Failed to add priority track to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
+		d.releaseRequest(trackID)
 		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.playlist.add_failed"))
 		return
 	}
 
 	d.dedup.Add(trackID)
-	d.reactPriorityQueued(ctx, msgCtx, originalMsg, trackID)
+	d.reactPriorityQueued(ctx, msgCtx, originalMsg, trackID, playsNext)
 }
 
 // executePlaylistAddWithReaction performs the actual playlist addition with appropriate reaction.
@@ -124,11 +131,22 @@ func (d *Dispatcher) executePlaylistAddWithReaction(
 
 	// Show it in the room's queue, where it can be voted on or removed right up
 	// until the filler hands it to Spotify.
+	//
+	// A request we cannot describe is refused rather than accepted invisibly: it
+	// would have no queue row, so nobody could vote on it or remove it, and the
+	// claim it holds would stop anyone asking for it again.
 	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+	if entry == nil {
+		d.releaseRequest(trackID)
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))
+
+		return
+	}
 
 	// Add track to playlist and wake up queue manager.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
 		d.withdrawRequest(ctx, entry)
+		d.releaseRequest(trackID)
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))

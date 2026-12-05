@@ -55,7 +55,8 @@ var germanMessages = map[string]string{
 		"(%[3]s) – Platz %[4]d in der Warteschlange",
 	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: %[2]s von %[1]s " +
 		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Läuft jetzt: %[2]s von %[1]s (%[3]s)",
+	"success.track_priority_playing": "🚀 Als Nächstes: %[2]s von %[1]s (%[3]s)",
+	"success.track_priority_queued":  "🚀 In der Warteschlange, direkt nach dem, was schon dran ist: %[2]s von %[1]s (%[3]s)",
 	"success.duplicate":              "Ist schon in der Playlist.",
 
 	// Bot status messages

@@ -107,7 +107,10 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 		trackID = tracks[0].ID
 	}
 
-	if d.dedup.Has(trackID) {
+	// Claimed, not merely checked. Between asking and recording lies an
+	// approval round trip, and two people asking for the same track both got
+	// through that gap and both were approved.
+	if !d.dedup.Reserve(trackID) {
 		d.reactDuplicate(ctx, msgCtx, originalMsg)
 		return
 	}
@@ -365,6 +368,11 @@ func (d *Dispatcher) handleApprovalResult(
 			zap.String("song", songInfo),
 			zap.String("approval_source", approvalSource))
 
+		// The claim taken when the request was accepted goes back, so somebody
+		// else can ask for this track rather than being told it is a duplicate
+		// of something that never played.
+		d.releaseRequest(trackID)
+
 		// Notify user of denial
 		denialMessage := d.withMention(originalMsg, i18n.T("admin.denied"))
 		if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, denialMessage); err != nil {
@@ -392,12 +400,21 @@ func (d *Dispatcher) executePlaylistAddAfterApproval(
 		return
 	}
 
-	// Show it in the room's queue now that it has been approved.
+	// Show it in the room's queue now that it has been approved. A request we
+	// cannot describe is refused, for the same reason as on the direct path: an
+	// entry nobody can see is an entry nobody can vote on or take out.
 	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+	if entry == nil {
+		d.releaseRequest(trackID)
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))
+
+		return
+	}
 
 	// Add track to playlist and wake up queue manager.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
 		d.withdrawRequest(ctx, entry)
+		d.releaseRequest(trackID)
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))

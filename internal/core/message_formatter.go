@@ -33,10 +33,20 @@ func (d *Dispatcher) reactAddedAfterCommunityApproval(
 	d.reactAddedWithMessage(ctx, msgCtx, originalMsg, trackID, "success.community_approved_and_added")
 }
 
-// reactPriorityQueued reacts to priority tracks that were queued successfully.
+// reactPriorityQueued confirms a priority track, saying where it actually
+// landed.
+//
+// playsNext is false when something of ours was already waiting, because
+// Spotify's queue is append-only and this one therefore goes behind it. Claiming
+// otherwise is a promise the API cannot keep.
 func (d *Dispatcher) reactPriorityQueued(ctx context.Context, msgCtx *MessageContext,
-	originalMsg *chat.Message, trackID string) {
-	d.reactAddedWithMessage(ctx, msgCtx, originalMsg, trackID, "success.track_priority_playing")
+	originalMsg *chat.Message, trackID string, playsNext bool) {
+	key := "success.track_priority_queued"
+	if playsNext {
+		key = "success.track_priority_playing"
+	}
+
+	d.reactAddedWithMessage(ctx, msgCtx, originalMsg, trackID, key)
 }
 
 // reactAddedWithMessage reacts to successfully added tracks with a specific message.
