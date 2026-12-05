@@ -167,23 +167,23 @@
      stacked on narrow screens, where the invites become a bottom drawer. -->
 <div class="body">
   <div class="chat">
-    {#if artPath}
-      <!-- Keyed so each cover gets its own element and the two crossfade.
-           background-image itself is not animatable. -->
-      {#key artPath}
-        <div
-          class="artwork"
-          aria-hidden="true"
-          style:background-image={`url("${artPath}")`}
-          in:fade={{ duration: crossfadeMs }}
-          out:fade={{ duration: crossfadeMs }}
-        ></div>
-      {/key}
-    {/if}
+    <!-- The artwork is scoped to the message log, so the typing line and the
+         composer keep the app's own chrome rather than sitting on the cover. -->
+    <div class="log">
+      {#if artPath}
+        <!-- Keyed so each cover gets its own element and the two crossfade.
+             background-image itself is not animatable. -->
+        {#key artPath}
+          <div
+            class="artwork"
+            aria-hidden="true"
+            style:background-image={`url("${artPath}")`}
+            in:fade={{ duration: crossfadeMs }}
+            out:fade={{ duration: crossfadeMs }}
+          ></div>
+        {/key}
+      {/if}
 
-    <!-- The content sits in its own layer: an absolutely-positioned sibling
-         would otherwise paint above these static elements. -->
-    <div class="surface">
       <main bind:this={log} onscroll={syncScrollState}>
         {#if room.messages.length === 0}
           <p class="empty">
@@ -209,11 +209,11 @@
           {/if}
         </button>
       {/if}
-
-      <p class="typing" aria-live="polite">{typingLabel}</p>
-
-      <Composer />
     </div>
+
+    <p class="typing" aria-live="polite">{typingLabel}</p>
+
+    <Composer />
   </div>
 
   {#if invitesOpen}
@@ -329,6 +329,17 @@
     overflow: hidden;
   }
 
+  /* Holds the artwork and the scrolling messages, and nothing else. Clipping
+     here is what keeps the cover out of the composer. */
+  .log {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
   .artwork {
     position: absolute;
     inset: 0;
@@ -343,22 +354,10 @@
     will-change: opacity;
   }
 
-  .surface {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-    /* Anchors the floating jump-to-bottom button, and lifts the content above
-       the artwork layer. */
-    position: relative;
-    z-index: 1;
-  }
-
   .jump {
     position: absolute;
     right: 1rem;
-    /* Clears the typing line and the composer beneath it. */
-    bottom: 4.25rem;
+    bottom: 1rem;
     z-index: 4;
     display: flex;
     align-items: center;
@@ -406,6 +405,10 @@
   }
 
   main {
+    /* Lifted above the artwork: a positioned sibling paints over static
+       elements regardless of document order. */
+    position: relative;
+    z-index: 1;
     flex: 1;
     overflow-y: auto;
     padding: 0.75rem;
