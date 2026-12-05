@@ -469,7 +469,7 @@ Flags:
       --flood-limit-per-minute int                   Maximum messages per user per minute (default 6)
       --generate-env-example                         Generate .env.example file from current configuration and exit
   -h, --help                                         help for djalgorhythm
-      --language string                              Bot language (en, ch_be) (default "en")
+      --language string                              Bot language (en, de, de-ch) (default "en")
       --llm-api-key string                           LLM API key
       --llm-model string                             LLM model name
       --llm-provider string                          LLM provider (openai, anthropic, ollama) - REQUIRED
@@ -516,7 +516,7 @@ internal/
   ├── store/          # Dedup store (Bloom filter + LRU cache)
   ├── http/           # HTTP server, metrics, and service page
   ├── flood/          # Flood protection and rate limiting
-  └── i18n/           # Internationalization (en, ch_be)
+  └── i18n/           # Internationalization (en, de, de-ch)
 pkg/
   ├── text/           # Message parsing and URL detection
   ├── fuzzy/          # String similarity and normalization

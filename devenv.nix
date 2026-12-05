@@ -197,7 +197,11 @@ in
         "svg"
       ];
       excludes = [
-        "internal/i18n/messages_ch_be.go"
+        # Translation catalogs are not English and trip the spell-checker.
+        "internal/i18n/messages_de.go"
+        "internal/i18n/messages_de_ch.go"
+        "internal/i18n/messages_fr.go"
+        "internal/i18n/messages_it.go"
         ".golangci.yml"
         "go.mod"
         "internal/http/web/static/fontawesome/css/"

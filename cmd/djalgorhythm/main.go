@@ -248,26 +248,18 @@ func configureApp(cfg *core.Config) {
 		cfg.App.ShadowQueueMaxAgeHours = core.DefaultShadowQueueMaxAgeHours
 	}
 
-	// Language configuration with validation
-	cfg.App.Language = viper.GetString("language")
-	if cfg.App.Language == "" {
-		cfg.App.Language = i18n.DefaultLanguage
+	// The language is only the fallback for a browser that asks for nothing we
+	// carry: each guest's own language decides what they read. Normalize accepts
+	// any spelling, so "de_CH" and the historical "ch_be" both still work.
+	requested := viper.GetString("language")
+
+	resolved, ok := i18n.NormalizeOK(requested)
+	if !ok && strings.TrimSpace(requested) != "" {
+		fmt.Fprintf(os.Stderr, "Warning: Unsupported language %q, falling back to %q. Supported languages: %s\n",
+			requested, resolved, strings.Join(i18n.GetSupportedLanguages(), ", "))
 	}
 
-	// Validate that the specified language is supported
-	supportedLanguages := i18n.GetSupportedLanguages()
-	isSupported := false
-	for _, lang := range supportedLanguages {
-		if cfg.App.Language == lang {
-			isSupported = true
-			break
-		}
-	}
-	if !isSupported {
-		fmt.Fprintf(os.Stderr, "Warning: Unsupported language '%s', falling back to '%s'. Supported languages: %s\n",
-			cfg.App.Language, i18n.DefaultLanguage, strings.Join(supportedLanguages, ", "))
-		cfg.App.Language = i18n.DefaultLanguage
-	}
+	cfg.App.Language = resolved
 
 	// Flood prevention configuration
 	cfg.App.FloodLimitPerMinute = viper.GetInt("flood-limit-per-minute")

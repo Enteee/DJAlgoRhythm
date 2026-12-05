@@ -1,0 +1,104 @@
+package i18n
+
+// germanMessages holds the standard German catalog.
+//
+// It is also what Swiss German falls back to, so anything written here needs to
+// read naturally to a Bärndütsch speaker too — plain High German rather than
+// anything regional.
+//
+// The bot speaks informally throughout ("du"): this is a party, not a bank.
+var germanMessages = map[string]string{
+	// Error messages
+	"error.spotify.extract_track_id": "Ich konnte aus dem Link keine Spotify-Track-ID lesen.",
+	"error.llm.no_provider":          "Ich konnte es nicht erraten. Schickst du mir einen Spotify-Link zum Song?",
+	"error.spotify.search_failed":    "Ich konnte Spotify nicht durchsuchen. Bitte versuch es nochmal.",
+	"error.spotify.no_matches":       "Ich habe auf Spotify keine passenden Songs gefunden. Etwas genauer?",
+	"error.generic":                  "Da ist etwas schiefgelaufen. Bitte versuch es nochmal.",
+	"error.spotify.not_found":        "Auf Spotify nicht gefunden – kannst du das genauer sagen?",
+	"error.admin.process_failed":     "Die Admin-Freigabe hat nicht funktioniert.",
+	"error.playlist.add_failed":      "Ich konnte den Song nicht zur Playlist hinzufügen.",
+
+	// Questions and prompts
+	"prompt.which_song": "Welchen Song meinst du damit?",
+	"prompt.enhanced_approval": "🎵 Gefunden: %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n🎯 Stimmung: %[6]s\n\n" +
+		"Ist das der Richtige?",
+
+	// Format helpers composed into the prompts above
+	"format.album": " (Album: %[1]s)",
+	"format.year":  " (%[1]d)",
+	"format.url":   "\n🔗 %[1]s",
+
+	// Admin approval messages
+	"admin.approval_required_community": "⏳ Admin-Freigabe nötig\n\n🎵 %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n" +
+		"🎯 Stimmung: %[6]s\n\n" +
+		"Warte auf die Admin-Freigabe – oder reagiere unten mit 👍, wenn du den Song auch willst " +
+		"(%[7]d+ Reaktionen geben ihn für alle frei).",
+	"admin.denied": "❌ Der Admin hat den Songwunsch abgelehnt.",
+	"admin.approval_prompt": "🎵 *Admin-Freigabe nötig*\n\n" +
+		"Von: %[1]s\nSong: %[2]s\nLink: %[3]s\n\n🎯 Stimmung: %[4]s\n\n" +
+		"Soll der Song in die Playlist?",
+
+	// Success messages
+	"success.track_added":            "Hinzugefügt: %[2]s von %[1]s (%[3]s)",
+	"success.track_added_with_queue": "Hinzugefügt: %[2]s von %[1]s (%[3]s) – Platz %[4]d in der Warteschlange",
+	"success.admin_approved_and_added": "✅ Vom Admin freigegeben und hinzugefügt: %[2]s von %[1]s " +
+		"(%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Vom Admin freigegeben und hinzugefügt: %[2]s von %[1]s " +
+		"(%[3]s) – Platz %[4]d in der Warteschlange",
+	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: %[2]s von %[1]s " +
+		"(%[3]s)",
+	"success.track_priority_playing": "🚀 Läuft jetzt: %[2]s von %[1]s (%[3]s)",
+	"success.duplicate":              "Ist schon in der Playlist.",
+
+	// Bot status messages
+	"bot.name":     "DJAlgoRhythm",
+	"bot.startup":  "🎵 Ich bin online und bereit für deine Musikwünsche!\n\n📀 Playlist: %[1]s",
+	"bot.shutdown": "🎵 Ich gehe offline. Bis später!\n\n📀 Alle Songs dieser Session: %[1]s",
+	"bot.help_message": "🎵 DJAlgoRhythm – Hilfe\n\n" +
+		"Ich helfe dir, Songs in die Playlist zu bekommen. So geht's:\n\n" +
+		"📍 Spotify-Links schicken:\n" +
+		"Einfach einen Spotify-Track-Link einwerfen, dann landet er sofort drin.\n\n" +
+		"🔗 Andere Musik-Links schicken:\n" +
+		"YouTube, Apple Music und so weiter – ich finde den passenden Song auf Spotify.\n\n" +
+		"✍️ Einfach schreiben:\n" +
+		"Sag, was du hören willst:\n" +
+		"• \"Spiel Arctic Monkeys\"\n" +
+		"• \"Bohemian Rhapsody von Queen\"\n" +
+		"• \"Was Entspanntes, Lofi\"\n\n" +
+		"⚡ Vorrang (Admins):\n" +
+		"Mit \"prio:\" davor läuft der Song als Nächstes:\n" +
+		"• \"prio: Songname\"\n\n" +
+		"👥 Freigaben:\n" +
+		"Manche Songs brauchen eine Admin-Freigabe oder Stimmen aus der Runde.\n\n" +
+		"Schick einfach deinen Wunsch, um den Rest kümmere ich mich! 🎶",
+
+	// Queue management messages
+	"bot.queue_management": "🤖 Die Playlist geht zur Neige! Hinzugefügt: %[2]s von %[1]s\n%[3]s\n\n" +
+		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
+		"Wünscht noch was, damit die Musik weiterläuft!",
+	"bot.queue_management_auto": "🤖 Die Playlist geht zur Neige! Automatisch hinzugefügt: %[2]s von %[1]s\n%[3]s\n\n" +
+		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
+		"✅ Nach mehreren Absagen automatisch übernommen.",
+	"bot.queue_replacement": "🔄 Vorschlag als Ersatz: %[2]s von %[1]s\n%[3]s\n\n" +
+		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\nPasst der?",
+	"bot.queue_replacement_auto": "🔄 Ersatz automatisch übernommen: %[2]s von %[1]s\n%[3]s\n\n" +
+		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
+		"✅ Nach mehreren Absagen automatisch übernommen.",
+
+	// Playlist monitoring messages
+	"bot.shuffle_warning": "⚠️ Achtung: Shuffle ist an!\n\n" +
+		"🔀 Bitte schalte Shuffle aus, sonst kann ich nicht sauber auflegen. " +
+		"Shuffle bringt die Reihenfolge und die Warteschlange durcheinander.",
+	"bot.repeat_warning": "⚠️ Achtung: Repeat steht auf einzelnem Song!\n\n" +
+		"🔁 Bitte stelle Repeat auf 'aus' oder auf die Playlist, sonst kann ich nicht auflegen. " +
+		"Sonst bleibt die Playlist stehen.",
+
+	// Device notifications
+	"admin.no_active_device": "🔇 Kein aktives Spotify-Gerät gefunden!\n\n" +
+		"💡 Öffne Spotify und starte irgendeine Playlist, damit ein Gerät aktiv wird.",
+
+	// Queue sync notifications
+	"admin.queue_sync_warning": "🚨 Die Warteschlange scheint nicht synchron zu sein!\n\n" +
+		"Diese Songs stehen bei mir in der Warteschlange:\n%[1]s\n" +
+		"💡 Zum Beheben: Spiel einen davon in Spotify an, dann passt es wieder.",
+}

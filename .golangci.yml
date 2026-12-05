@@ -205,10 +205,21 @@ linters:
       # The language catalogs are parallel maps keyed identically by design, so
       # every message key necessarily appears once per language file. Since all
       # catalogs live in package i18n, goconst counts each key twice and asks us
-      # to hoist it -- which would couple the catalogs to each other.
+      # to hoist it -- which would couple the catalogs to each other. dupl sees
+      # the same parallelism as cloned code, for the same reason: two complete
+      # translations of one catalog have identical structure and differ only in
+      # the strings, which is the whole point.
       - path: internal/i18n/messages_.*\.go
         linters:
           - goconst
+          - dupl
+      # Translated prose is not English, so an English spell-checker and a
+      # repeated-word detector both produce noise on it: "nous nous" and
+      # "si si" are correct French and Italian.
+      - path: internal/i18n/messages_(?:de|de_ch|fr|it)\.go
+        linters:
+          - misspell
+          - dupword
 
 formatters:
   enable:

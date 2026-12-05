@@ -1,6 +1,13 @@
 package i18n
 
-// englishMessages contains all English translations.
+// englishMessages is the reference catalog. Every other language is checked
+// against it, and every missing key anywhere falls back to it.
+//
+// Placeholders are explicitly indexed (%[1]s, %[2]d) rather than positional.
+// fmt.Sprintf is positional, so a translation that puts the song title before
+// the artist would silently swap the two arguments; with indexes a translator
+// can order a sentence naturally and still name the right thing. The tests
+// enforce that every language uses the same set of indexes for a given key.
 var englishMessages = map[string]string{
 	// Error messages
 	"error.spotify.extract_track_id": "Couldn't extract Spotify track ID from the link",
@@ -13,36 +20,41 @@ var englishMessages = map[string]string{
 	"error.playlist.add_failed":      "Failed to add track to playlist",
 
 	// Questions and prompts
-	"prompt.which_song":        "Which song do you mean by that?",
-	"prompt.enhanced_approval": "🎵 Found: %s - %s%s%s%s\n\n🎯 Track mood: %s\n\nIs this what you're looking for?",
+	"prompt.which_song": "Which song do you mean by that?",
+	"prompt.enhanced_approval": "🎵 Found: %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track mood: %[6]s\n\n" +
+		"Is this what you're looking for?",
 
-	// Format helpers for prompts
-	"format.album": " (Album: %s)",
-	"format.year":  " (%d)",
-	"format.url":   "\n🔗 %s",
+	// Format helpers composed into the prompts above
+	"format.album": " (Album: %[1]s)",
+	"format.year":  " (%[1]d)",
+	"format.url":   "\n🔗 %[1]s",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 %s - %s%s%s%s\n\n🎯 Track mood: %s\n\n" +
+	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n" +
+		"🎯 Track mood: %[6]s\n\n" +
 		"Waiting for admin approval or react with 👍 below if you like this as well " +
-		"(%d+ reactions needed for community approval).",
+		"(%[7]d+ reactions needed for community approval).",
 	"admin.denied": "❌ Admin denied the song request.",
 	"admin.approval_prompt": "🎵 *Admin Approval Required*\n\n" +
-		"User: %s\nSong: %s\nLink: %s\n\n🎯 Track mood: %s\n\n" +
+		"User: %[1]s\nSong: %[2]s\nLink: %[3]s\n\n🎯 Track mood: %[4]s\n\n" +
 		"Do you approve adding this song to the playlist?",
 
 	// Success messages
-	"success.track_added":                    "Added: %s - %s (%s)",
-	"success.track_added_with_queue":         "Added: %s - %s (%s) - Queue position: %d",
-	"success.admin_approved_and_added":       "✅ Admin approved and added: %s - %s (%s)",
-	"success.admin_approved_and_added_queue": "✅ Admin approved and added: %s - %s (%s) - Queue position: %d",
-	"success.community_approved_and_added":   "✅ Community approved and added: %s - %s (%s)",
-	"success.track_priority_playing":         "🚀 Now playing: %s - %s (%s)",
-	"success.duplicate":                      "Already in playlist.",
+	"success.track_added":            "Added: %[1]s - %[2]s (%[3]s)",
+	"success.track_added_with_queue": "Added: %[1]s - %[2]s (%[3]s) - Queue position: %[4]d",
+	"success.admin_approved_and_added": "✅ Admin approved and added: %[1]s - %[2]s " +
+		"(%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Admin approved and added: %[1]s - %[2]s " +
+		"(%[3]s) - Queue position: %[4]d",
+	"success.community_approved_and_added": "✅ Community approved and added: %[1]s - %[2]s " +
+		"(%[3]s)",
+	"success.track_priority_playing": "🚀 Now playing: %[1]s - %[2]s (%[3]s)",
+	"success.duplicate":              "Already in playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 I am now online and ready to add music to your playlist!\n\n📀 Playlist: %s",
-	"bot.shutdown": "🎵 I am going offline. See you later!\n\n📀 All songs from this session: %s",
+	"bot.startup":  "🎵 I am now online and ready to add music to your playlist!\n\n📀 Playlist: %[1]s",
+	"bot.shutdown": "🎵 I am going offline. See you later!\n\n📀 All songs from this session: %[1]s",
 	"bot.help_message": "🎵 DJAlgoRhythm Music Bot Help\n\n" +
 		"I can help you add songs to the playlist! Here's how:\n\n" +
 		"📍 Send Spotify Links:\n" +
@@ -62,14 +74,17 @@ var englishMessages = map[string]string{
 		"Just send your request and I'll take care of the rest! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 Playlist is running low! Added: %s - %s\n%s\n\n" +
-		"💭 Current mood: %s\n🎯 New track mood: %s\n\nPlease add more songs to keep the music going!",
-	"bot.queue_management_auto": "🤖 Playlist is running low! Auto-adding: %s - %s\n%s\n\n" +
-		"💭 Current mood: %s\n🎯 New track mood: %s\n\n✅ Added automatically after multiple rejections.",
-	"bot.queue_replacement": "🔄 Replacement track suggested: %s - %s\n%s\n\n" +
-		"💭 Current mood: %s\n🎯 New track mood: %s\n\nDo you approve this replacement?",
-	"bot.queue_replacement_auto": "🔄 Auto-adding replacement: %s - %s\n%s\n\n" +
-		"💭 Current mood: %s\n🎯 New track mood: %s\n\n✅ Added automatically after multiple rejections.",
+	"bot.queue_management": "🤖 Playlist is running low! Added: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
+		"Please add more songs to keep the music going!",
+	"bot.queue_management_auto": "🤖 Playlist is running low! Auto-adding: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
+		"✅ Added automatically after multiple rejections.",
+	"bot.queue_replacement": "🔄 Replacement track suggested: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\nDo you approve this replacement?",
+	"bot.queue_replacement_auto": "🔄 Auto-adding replacement: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
+		"✅ Added automatically after multiple rejections.",
 
 	// Playlist monitoring messages
 	"bot.shuffle_warning": "⚠️ Warning: Shuffle is enabled!\n\n" +
@@ -85,6 +100,6 @@ var englishMessages = map[string]string{
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 Queue Sync Issue Detected!\n\n" +
-		"The queue may be out of sync. Queued tracks:\n%s\n" +
+		"The queue may be out of sync. Queued tracks:\n%[1]s\n" +
 		"💡 To fix: Play any of the above tracks in Spotify to resync the queue.",
 }

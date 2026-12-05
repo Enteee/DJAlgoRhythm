@@ -129,7 +129,7 @@ go run ./cmd/djalgorhythm --help
 go run ./cmd/djalgorhythm --config=.env --help
 
 # Test with different languages
-env DJALGORHYTHM_LANGUAGE=ch_be go run ./cmd/djalgorhythm
+env DJALGORHYTHM_LANGUAGE=de-ch go run ./cmd/djalgorhythm
 ```
 
 ## Go Development Best Practices
@@ -277,7 +277,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Queue Manager** (`internal/core/queue_manager.go`) - Maintains continuous playback by managing queue ahead duration
 - **Approval Handler** (`internal/core/approval_handler.go`) - Manages user confirmations via reactions/buttons
 - **Flood Protection** (`internal/flood/`) - Anti-spam protection with sliding window rate limiting
-- **Internationalization** (`internal/i18n/`) - Multi-language support (English, Swiss German)
+- **Internationalization** (`internal/i18n/`) - Multi-language support (English, German, Swiss German)
 
 ### Testing Strategy
 

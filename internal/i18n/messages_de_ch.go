@@ -1,7 +1,11 @@
 package i18n
 
-// berneseGermanMessages contains all Bernese Swiss German (Bärndütsch) translations.
-var berneseGermanMessages = map[string]string{
+// swissGermanMessages holds the Bärndütsch catalog.
+//
+// It falls back to German rather than English, so a key only belongs here when
+// the dialect genuinely says it differently. There is no standard orthography
+// for Bärndütsch; this is one consistent voice, not a correct one.
+var swissGermanMessages = map[string]string{
 	// Error messages
 	"error.spotify.extract_track_id": "Ha d Spotify-Track-ID nid chönne us em Link useläse.",
 	"error.llm.no_provider":          "Ha's nid chönne errate. Chasch mir äch e Spotify-Link vom Lied schicke?",
@@ -14,34 +18,34 @@ var berneseGermanMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song":        "Weles Lied meinsch de gnau?",
-	"prompt.enhanced_approval": "🎵 Gfunde: %s - %s%s%s%s\n\n🎯 Track-Stimmig: %s\n\nIsch das z'richtige?",
+	"prompt.enhanced_approval": "🎵 Gfunde: %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track-Stimmig: %[6]s\n\nIsch das z'richtige?",
 
 	// Format helpers for prompts
-	"format.album": " (Album: %s)",
-	"format.year":  " (%d)",
-	"format.url":   "\n🔗 %s",
+	"format.album": " (Album: %[1]s)",
+	"format.year":  " (%[1]d)",
+	"format.url":   "\n🔗 %[1]s",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 %s - %s%s%s%s\n\n🎯 Track-Stimmig: %s\n\n" +
-		"Wart uf Admin-Freigab oder reagier mit 👍 we das o guet fingsch (%d+ Reaktione für Community-Freigab nötig).",
+	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track-Stimmig: %[6]s\n\n" +
+		"Wart uf Admin-Freigab oder reagier mit 👍 we das o guet fingsch (%[7]d+ Reaktione für Community-Freigab nötig).",
 	"admin.denied": "❌ Admin het z'Lied abglehnt.",
-	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %s\nLied: %s\nLink: %s\n\n🎯 Track-Stimmig: %s\n\n" +
+	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %[1]s\nLied: %[2]s\nLink: %[3]s\n\n🎯 Track-Stimmig: %[4]s\n\n" +
 		"Wottsch das Lied zur Playlist hinzuefüege?",
 
 	// Success messages
-	"success.track_added":              "Hinzuegfüegt: %s - %s (%s)",
-	"success.track_added_with_queue":   "Hinzuegfüegt: %s - %s (%s) - Warteschlange-Position: %d",
-	"success.admin_approved_and_added": "✅ Admin hets guetgeheisse und hinzuegfüegt: %s - %s (%s)",
-	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: %s - %s (%s) - " +
-		"Warteschlange-Position: %d",
-	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: %s - %s (%s)",
-	"success.track_priority_playing":       "🚀 Spielt jetzt: %s - %s (%s)",
+	"success.track_added":              "Hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
+	"success.track_added_with_queue":   "Hinzuegfüegt: %[1]s - %[2]s (%[3]s) - Warteschlange-Position: %[4]d",
+	"success.admin_approved_and_added": "✅ Admin hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s) - " +
+		"Warteschlange-Position: %[4]d",
+	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
+	"success.track_priority_playing":       "🚀 Spielt jetzt: %[1]s - %[2]s (%[3]s)",
 	"success.duplicate":                    "Isch scho i dr Playliste.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 Playlist: %s",
-	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 Aui Lieder vo dere Session: %s",
+	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 Playlist: %[1]s",
+	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 Aui Lieder vo dere Session: %[1]s",
 	"bot.help_message": "🎵 DJAlgoRhythm Musig Bot Hiuf\n\n" +
 		"Ig cha dir häufe Lieder zur Playlist hinzuzfüege! So geit's:\n\n" +
 		"📍 Spotify Links schicke:\n" +
@@ -61,14 +65,14 @@ var berneseGermanMessages = map[string]string{
 		"Schick eifach din Wunsch und ig kümmer mi drum! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: %s - %s\n%s\n\n" +
-		"💭 Aktuelli Stimmig: %s\n🎯 Nöii Track Stimmig: %s\n\nBitte füegt meh Lieder hinzu dass d Musig witer geit!",
-	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: %s - %s\n%s\n\n" +
-		"💭 Aktuelli Stimmig: %s\n🎯 Nöii Track Stimmig: %s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
-	"bot.queue_replacement": "🔄 Ersatz-Track vorgschlage: %s - %s\n%s\n\n" +
-		"💭 Aktuelli Stimmig: %s\n🎯 Nöii Track Stimmig: %s\n\nFindsch das guet?",
-	"bot.queue_replacement_auto": "🔄 Automatisch Ersatz hinzuegfüegt: %s - %s\n%s\n\n" +
-		"💭 Aktuelli Stimmig: %s\n🎯 Nöii Track Stimmig: %s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
+	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nBitte füegt meh Lieder hinzu dass d Musig witer geit!",
+	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
+	"bot.queue_replacement": "🔄 Ersatz-Track vorgschlage: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nFindsch das guet?",
+	"bot.queue_replacement_auto": "🔄 Automatisch Ersatz hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
 
 	// Playlist monitoring messages
 	"bot.shuffle_warning": "⚠️ Warnig: Shuffle isch igschalte!\n\n" +
@@ -84,6 +88,6 @@ var berneseGermanMessages = map[string]string{
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 Queue-Sync Problem detected!\n\n" +
-		"D Queue isch villicht nid synchron. Tracks i dr Queue:\n%s\n" +
+		"D Queue isch villicht nid synchron. Tracks i dr Queue:\n%[1]s\n" +
 		"💡 Zum fixe: Spiel eine vo dene Tracks i Spotify zum d Queue z'synchronisiere.",
 }

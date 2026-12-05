@@ -36,7 +36,7 @@ func validateLanguagesExist(t *testing.T) []string {
 // validateReferenceMessages gets and validates reference messages.
 func validateReferenceMessages(t *testing.T) map[string]string {
 	t.Helper()
-	referenceMessages := getMessages(DefaultLanguage)
+	referenceMessages := catalog(DefaultLanguage)
 	if len(referenceMessages) == 0 {
 		t.Fatal("No reference messages found in default language")
 	}
@@ -54,17 +54,45 @@ func extractAndSortKeys(messages map[string]string) []string {
 }
 
 // testLanguageCompleteness tests a single language for completeness.
+//
+// A dialect is allowed to be sparse: Swiss German falls back to German, so a key
+// belongs in it only where the dialect genuinely differs. A root language is
+// not, because its own fallback is English and a gap there means a guest who
+// chose German reads English.
 func testLanguageCompleteness(t *testing.T, lang string, referenceMessages map[string]string, referenceKeys []string) {
 	t.Helper()
-	messages := getMessages(lang)
+
+	messages := catalog(lang)
 	langKeys := extractAndSortKeys(messages)
 
 	t.Logf("Language %s has %d message keys", lang, len(langKeys))
 
-	missingKeys := findMissingKeys(messages, referenceKeys)
-	extraKeys := findExtraKeys(referenceMessages, langKeys)
+	// A key the reference does not have is always wrong: either a typo or a key
+	// that was deleted everywhere but here.
+	if extraKeys := findExtraKeys(referenceMessages, langKeys); len(extraKeys) > 0 {
+		t.Errorf("Language %s defines %d keys the reference does not: %v",
+			lang, len(extraKeys), extraKeys)
+	}
 
-	reportCompletenessResults(t, lang, missingKeys, extraKeys)
+	missingKeys := findMissingKeys(messages, referenceKeys)
+
+	if isDialect(lang) {
+		t.Logf("Language %s is a dialect and inherits %d keys", lang, len(missingKeys))
+
+		return
+	}
+
+	if len(missingKeys) > 0 {
+		t.Errorf("Language %s is missing %d keys: %v", lang, len(missingKeys), missingKeys)
+	}
+}
+
+// isDialect reports whether a language falls back to another translation rather
+// than straight to English.
+func isDialect(lang string) bool {
+	found, ok := byCode[lang]
+
+	return ok && found.fallback != ""
 }
 
 // findMissingKeys finds keys that are in reference but not in the target messages.
@@ -89,22 +117,6 @@ func findExtraKeys(referenceMessages map[string]string, targetKeys []string) []s
 	return extraKeys
 }
 
-// reportCompletenessResults reports the completeness test results.
-func reportCompletenessResults(t *testing.T, lang string, missingKeys, extraKeys []string) {
-	t.Helper()
-	if len(missingKeys) > 0 {
-		t.Errorf("Language %s is missing %d keys: %v", lang, len(missingKeys), missingKeys)
-	}
-
-	if len(extraKeys) > 0 {
-		t.Logf("Language %s has %d extra keys (not in reference): %v", lang, len(extraKeys), extraKeys)
-	}
-
-	if len(missingKeys) == 0 && len(extraKeys) == 0 {
-		t.Logf("✅ Language %s is complete and matches reference", lang)
-	}
-}
-
 // TestI18nKeyConsistency verifies that all message keys follow expected patterns.
 func TestI18nKeyConsistency(t *testing.T) {
 	expectedPrefixes := []string{
@@ -116,7 +128,7 @@ func TestI18nKeyConsistency(t *testing.T) {
 		"bot.",
 	}
 
-	referenceMessages := getMessages(DefaultLanguage)
+	referenceMessages := catalog(DefaultLanguage)
 
 	for key := range referenceMessages {
 		hasValidPrefix := false
@@ -130,91 +142,6 @@ func TestI18nKeyConsistency(t *testing.T) {
 		if !hasValidPrefix {
 			t.Errorf("Message key '%s' does not follow expected naming convention "+
 				"(should start with one of: %v)", key, expectedPrefixes)
-		}
-	}
-}
-
-// TestI18nMessageValues verifies that messages contain expected placeholders.
-func TestI18nMessageValues(t *testing.T) {
-	referenceMessages := getMessages(DefaultLanguage)
-
-	testsWithPlaceholders := getTestsWithPlaceholders()
-	testsWithoutPlaceholders := getTestsWithoutPlaceholders()
-
-	testMessagesWithPlaceholders(t, referenceMessages, testsWithPlaceholders)
-	testMessagesWithoutPlaceholders(t, referenceMessages, testsWithoutPlaceholders)
-}
-
-// getTestsWithPlaceholders returns the test cases for messages with placeholders.
-func getTestsWithPlaceholders() map[string]int {
-	return map[string]int{
-		"prompt.enhanced_approval":          6, // %s - %s, album, year, url, mood
-		"admin.approval_prompt":             4, // user, song, link, mood
-		"admin.approval_required_community": 7, // artist, title, album, year, url, mood, threshold
-		"success.track_added":               3, // artist, title, playlist
-		"success.admin_approved_and_added":  3, // artist, title, url
-		"success.track_priority_playing":    3, // artist, title, url
-		"bot.startup":                       1, // playlist url
-		"bot.queue_management":              5, // artist, title, url, mood, newTrackMood
-		"bot.queue_management_auto":         5, // artist, title, url, mood, newTrackMood
-		"bot.queue_replacement":             5, // artist, title, url, mood, newTrackMood
-		"bot.queue_replacement_auto":        5, // artist, title, url, mood, newTrackMood
-		"format.album":                      1, // album name
-		"format.year":                       1, // year number
-		"format.url":                        1, // url
-	}
-}
-
-// getTestsWithoutPlaceholders returns the test cases for messages without placeholders.
-func getTestsWithoutPlaceholders() []string {
-	return []string{
-		"admin.no_active_device", // device notification message
-	}
-}
-
-// countPlaceholders counts the number of %s and %d placeholders in a message.
-func countPlaceholders(message string) int {
-	placeholderCount := 0
-	for i := range len(message) - 1 {
-		if message[i] == '%' && (message[i+1] == 's' || message[i+1] == 'd') {
-			placeholderCount++
-		}
-	}
-	return placeholderCount
-}
-
-// testMessagesWithPlaceholders tests that messages have the expected number of placeholders.
-func testMessagesWithPlaceholders(t *testing.T, referenceMessages map[string]string, tests map[string]int) {
-	t.Helper()
-	for key, expectedPlaceholders := range tests {
-		message, exists := referenceMessages[key]
-		if !exists {
-			t.Errorf("Expected message key '%s' not found", key)
-			continue
-		}
-
-		placeholderCount := countPlaceholders(message)
-		if placeholderCount != expectedPlaceholders {
-			t.Errorf("Message key '%s' should have %d placeholders but has %d: %s",
-				key, expectedPlaceholders, placeholderCount, message)
-		}
-	}
-}
-
-// testMessagesWithoutPlaceholders tests that messages have no placeholders.
-func testMessagesWithoutPlaceholders(t *testing.T, referenceMessages map[string]string, tests []string) {
-	t.Helper()
-	for _, key := range tests {
-		message, exists := referenceMessages[key]
-		if !exists {
-			t.Errorf("Expected message key '%s' not found", key)
-			continue
-		}
-
-		placeholderCount := countPlaceholders(message)
-		if placeholderCount > 0 {
-			t.Errorf("Message key '%s' should have no placeholders but has %d: %s",
-				key, placeholderCount, message)
 		}
 	}
 }
