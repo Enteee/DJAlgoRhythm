@@ -527,3 +527,75 @@ func TestPlayNextOnACommittedEntryIsRefusedKindly(t *testing.T) {
 		t.Errorf("playNext on a committed entry = %q, want %q", event.Reason, errQueueEntryGone)
 	}
 }
+
+// TestReactionsAreReportedWithTheReactorsWholeSet covers the hub's half of
+// reaction voting.
+//
+// The dispatcher needs both the emoji that changed and the set it left behind:
+// the first decides whether the change is about a song at all, the second says
+// what the person now means.
+func TestReactionsAreReportedWithTheReactorsWholeSet(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	events := make(chan chat.ReactionEvent, 8)
+	room.frontend.SetReactionHandler(func(_ context.Context, ev chat.ReactionEvent) {
+		events <- ev
+	})
+
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	guest.send(t, &clientAction{Type: actionSend, Text: "play something"})
+
+	posted := guest.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "play something" })
+
+	guest.send(t, &clientAction{Type: actionReact, MessageID: posted.ID, Emoji: "🔥"})
+
+	added := <-events
+	if added.Emoji != "🔥" || len(added.Emojis) != 1 || added.Emojis[0] != "🔥" {
+		t.Fatalf("add reported %+v, want 🔥 both as the change and the set", added)
+	}
+
+	if added.UserID != guest.self.ID {
+		t.Errorf("reaction attributed to %q, want %q", added.UserID, guest.self.ID)
+	}
+
+	// Toggling it off reports the same emoji with an empty set, which is what
+	// tells the dispatcher to clear the vote rather than leave it standing.
+	guest.send(t, &clientAction{Type: actionReact, MessageID: posted.ID, Emoji: "🔥"})
+
+	removed := <-events
+	if removed.Emoji != "🔥" || len(removed.Emojis) != 0 {
+		t.Fatalf("removal reported %+v, want 🔥 with an empty set", removed)
+	}
+}
+
+// TestTheBotsOwnReactionsAreNotReported matters because the bot thumbs-ups
+// every accepted request. Counting that as a vote would be a vote for
+// everything, which is the same as a vote for nothing.
+func TestTheBotsOwnReactionsAreNotReported(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	events := make(chan chat.ReactionEvent, 4)
+	room.frontend.SetReactionHandler(func(_ context.Context, ev chat.ReactionEvent) {
+		events <- ev
+	})
+
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	guest.send(t, &clientAction{Type: actionSend, Text: "play something"})
+
+	posted := guest.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "play something" })
+
+	room.frontend.hub.botReact(posted.ID, "👍")
+
+	// Then a real one, so the test distinguishes "the bot was filtered out"
+	// from "nothing is reported at all".
+	guest.send(t, &clientAction{Type: actionReact, MessageID: posted.ID, Emoji: "🎉"})
+
+	ev := <-events
+	if ev.UserID == room.frontend.hub.bot.ID {
+		t.Fatal("the bot's own reaction was reported as a vote")
+	}
+
+	if ev.Emoji != "🎉" {
+		t.Fatalf("first reported reaction was %q, want the guest's 🎉", ev.Emoji)
+	}
+}

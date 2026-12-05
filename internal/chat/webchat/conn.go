@@ -160,7 +160,7 @@ func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAct
 	case actionSend:
 		return h.postUserMessage(c.userID, action.Text, action.ReplyTo)
 	case actionReact:
-		return h.toggleReaction(action.MessageID, action.Emoji, c.userID)
+		return h.toggleReaction(ctx, action.MessageID, action.Emoji, c.userID)
 	case actionTyping:
 		h.signalTyping(c.userID)
 

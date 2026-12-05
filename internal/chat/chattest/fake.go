@@ -87,6 +87,7 @@ type FakeFrontend struct {
 	nextID          int
 	handler         func(*chat.Message)
 	decisionHandler func(ctx context.Context, trackID string, approved bool)
+	reactionHandler func(ctx context.Context, ev chat.ReactionEvent)
 }
 
 // NewFake returns a FakeFrontend with sensible defaults: no room, approval
@@ -413,4 +414,29 @@ func (f *FakeFrontend) Asked() []AskedQuestion {
 	defer f.mu.Unlock()
 
 	return append([]AskedQuestion(nil), f.asked...)
+}
+
+// SetReactionHandler stores the reaction handler.
+func (f *FakeFrontend) SetReactionHandler(handler func(ctx context.Context, ev chat.ReactionEvent)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.reactionHandler = handler
+}
+
+// Reacted invokes the handler registered by SetReactionHandler, as a
+// participant adding or removing a reaction would. It reports whether a handler
+// was registered.
+func (f *FakeFrontend) Reacted(ctx context.Context, ev chat.ReactionEvent) bool {
+	f.mu.Lock()
+	handler := f.reactionHandler
+	f.mu.Unlock()
+
+	if handler == nil {
+		return false
+	}
+
+	handler(ctx, ev)
+
+	return true
 }

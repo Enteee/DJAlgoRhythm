@@ -1,7 +1,11 @@
 <script>
   // A compact picker: a curated row for the common cases, plus a free-text box
   // so any emoji at all can be used.
-  const QUICK = ['👍', '👎', '🔥', '❤️', '😂', '🎉', '💃', '🤔', '🙌', '😴'];
+  //
+  // Every emoji that votes a song up or down is reachable from here, because an
+  // opinion you have to type out is one most people will not bother to give.
+  // The rest are ordinary conversation and leave the queue alone.
+  const QUICK = ['👍', '🔥', '❤️', '🎉', '💃', '👏', '🙌', '👎', '😴', '💩', '😂', '🤔'];
 
   import { t } from './i18n.svelte.js';
 

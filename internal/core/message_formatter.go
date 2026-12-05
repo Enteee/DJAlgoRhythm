@@ -77,9 +77,15 @@ func (d *Dispatcher) reactAddedWithMessage(
 		if queueMessageKey := queuePositionMessageKey(messageKey); queueMessageKey != "" {
 			successMessage := d.withMention(originalMsg,
 				i18n.T(queueMessageKey, artist, title, track.URL, queuePosition))
-			if _, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage); sendErr != nil {
+
+			replyID, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage)
+			if sendErr != nil {
 				d.logger.Error("Failed to send success message with queue position", zap.Error(sendErr))
 			}
+
+			// The reply names the song, so it is as natural a thing to react
+			// to as the request was.
+			d.rememberTrackMessage(replyID, trackID)
 
 			return
 		}
@@ -88,9 +94,13 @@ func (d *Dispatcher) reactAddedWithMessage(
 	// Use basic message format without queue position
 	successMessage := d.withMention(originalMsg,
 		i18n.T(messageKey, artist, title, track.URL))
-	if _, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage); sendErr != nil {
+
+	replyID, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage)
+	if sendErr != nil {
 		d.logger.Error("Failed to send success message", zap.Error(sendErr))
 	}
+
+	d.rememberTrackMessage(replyID, trackID)
 }
 
 // reactDuplicate reacts to duplicate track attempts.

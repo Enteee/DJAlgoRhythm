@@ -290,3 +290,52 @@ func (q *pendingQueue) entry(entryID string) (PendingEntry, bool) {
 
 	return *found, true
 }
+
+// entryIDForTrack returns the waiting entry holding a track.
+func (q *pendingQueue) entryIDForTrack(trackID string) (string, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	for _, entry := range q.entries {
+		if entry.Track.ID == trackID {
+			return entry.ID, true
+		}
+	}
+
+	return "", false
+}
+
+// setVote assigns one person's vote outright, rather than toggling it.
+//
+// vote() toggles because the panel's arrows mean "undo" when pressed twice. A
+// reaction already says which way it means, and removing the reaction is what
+// undoes it, so the two need different verbs on the same underlying vote.
+func (q *pendingQueue) setVote(entryID, userID string, direction int) error {
+	if direction != VoteUp && direction != VoteDown && direction != VoteNone {
+		return ErrInvalidVote
+	}
+
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	entry := q.findLocked(entryID)
+	if entry == nil {
+		return ErrUnknownQueueEntry
+	}
+
+	previous := entry.Votes[userID]
+	if previous == direction {
+		return nil
+	}
+
+	if direction == VoteNone {
+		delete(entry.Votes, userID)
+	} else {
+		entry.Votes[userID] = direction
+	}
+
+	entry.Score += direction - previous
+	q.sortLocked()
+
+	return nil
+}

@@ -139,4 +139,24 @@ type Frontend interface {
 
 	// SetQueueTrackDecisionHandler sets the handler for queue track approval decisions.
 	SetQueueTrackDecisionHandler(handler func(ctx context.Context, trackID string, approved bool))
+
+	// SetReactionHandler sets the handler called when a participant adds or
+	// removes a reaction. The bot's own reactions are not reported.
+	SetReactionHandler(handler func(ctx context.Context, ev ReactionEvent))
+}
+
+// ReactionEvent describes one participant's reactions on one message changing.
+type ReactionEvent struct {
+	MessageID string
+	UserID    string
+	// Emoji is the single reaction that was just added or removed.
+	Emoji string
+	// Emojis is that participant's whole set on the message afterwards.
+	//
+	// Both are reported because a consumer needs the two separately: the one
+	// that changed decides whether to act at all, and the resulting set decides
+	// what the participant now means. Without the former, reacting with
+	// something unrelated would read as "no opinion" and undo an opinion given
+	// some other way.
+	Emojis []string
 }

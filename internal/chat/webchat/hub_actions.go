@@ -355,7 +355,7 @@ func (h *Hub) setReaction(messageID, emoji, userID string, on bool) {
 }
 
 // toggleReaction flips one user's reaction on a message and broadcasts the result.
-func (h *Hub) toggleReaction(messageID, emoji, userID string) error {
+func (h *Hub) toggleReaction(ctx context.Context, messageID, emoji, userID string) error {
 	emoji = truncate(strings.TrimSpace(emoji), maxEmojiLength)
 	if emoji == "" {
 		return errEmptyMessage
@@ -369,10 +369,20 @@ func (h *Hub) toggleReaction(messageID, emoji, userID string) error {
 		Type:     eventReaction,
 		Reaction: ptr(h.reactionFor(messageID, emoji)),
 	}
+
+	// Read inside the same lock as the change, so the set reported is the one
+	// this click produced rather than whatever a later click left behind.
+	mine := h.reactionsByLocked(messageID, userID)
 	h.mu.Unlock()
 
 	h.broadcast(event)
 	h.notifyReactionWatchers(messageID)
+	h.notifyReaction(ctx, chat.ReactionEvent{
+		MessageID: messageID,
+		UserID:    userID,
+		Emoji:     emoji,
+		Emojis:    mine,
+	})
 
 	return nil
 }
@@ -686,4 +696,46 @@ func queueActionError(err error) error {
 	default:
 		return errQueueActionFailed
 	}
+}
+
+// setReactionHandler registers the callback told about reaction changes.
+func (h *Hub) setReactionHandler(handler func(context.Context, chat.ReactionEvent)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.reactionHandler = handler
+}
+
+// reactionsBy returns every emoji one participant has on a message. Callers
+// must hold h.mu.
+func (h *Hub) reactionsByLocked(messageID, userID string) []string {
+	var emojis []string
+
+	for emoji, users := range h.reactions[messageID] {
+		if users[userID] {
+			emojis = append(emojis, emoji)
+		}
+	}
+
+	return emojis
+}
+
+// notifyReaction tells the dispatcher that someone's reactions changed.
+//
+// Delivered on its own goroutine: the handler reaches the queue and may publish
+// to every connection, and none of that belongs on the path of the click that
+// caused it.
+func (h *Hub) notifyReaction(ctx context.Context, ev chat.ReactionEvent) {
+	h.mu.Lock()
+	handler := h.reactionHandler
+	h.mu.Unlock()
+
+	if handler == nil {
+		return
+	}
+
+	// WithoutCancel, not the connection context itself: that one ends when the
+	// socket does, and a vote the room has already accepted must still reach
+	// the queue if the person closes the tab a moment later.
+	go handler(context.WithoutCancel(ctx), ev)
 }

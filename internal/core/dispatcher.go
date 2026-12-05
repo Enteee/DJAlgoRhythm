@@ -48,6 +48,10 @@ type Dispatcher struct {
 	nowPlaying nowPlayingState
 	requesters *lru.Cache[string, string]
 
+	// trackMessages maps a message to the track it is about, so that reacting
+	// to a request, or to the bot's reply, votes that song in the queue.
+	trackMessages *lru.Cache[string, string]
+
 	// The app-owned ordering of accepted requests, and its publication.
 	// Requests wait here so that voting can reorder them and admins can remove
 	// them: once handed to Spotify a track is immovable.
@@ -106,6 +110,7 @@ func NewDispatcher(
 		logger:                  logger,
 		floodgate:               flood.New(config.App.FloodLimitPerMinute),
 		requesters:              newRequesterCache(),
+		trackMessages:           newTrackMessageCache(),
 		pending:                 newPendingQueue(),
 		warningManager:          NewAdminWarningManager(frontend, logger),
 		messageContexts:         make(map[string]*MessageContext),
@@ -141,6 +146,10 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 
 	// Set up queue decision handler
 	d.frontend.SetQueueTrackDecisionHandler(d.handleQueueTrackDecision)
+
+	// Reacting to a request, or to the reply naming the song, votes it in the
+	// room's queue.
+	d.frontend.SetReactionHandler(d.handleReaction)
 
 	// Send startup message to the group
 	d.sendStartupMessage(ctx)

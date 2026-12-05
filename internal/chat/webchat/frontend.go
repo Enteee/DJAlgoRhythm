@@ -343,3 +343,8 @@ func (f *Frontend) UpdateQueue(view *core.QueueView) {
 
 	f.hub.publishQueue(&wireQueue{Entries: entries})
 }
+
+// SetReactionHandler registers the dispatcher callback for reaction changes.
+func (f *Frontend) SetReactionHandler(handler func(ctx context.Context, ev chat.ReactionEvent)) {
+	f.hub.setReactionHandler(handler)
+}

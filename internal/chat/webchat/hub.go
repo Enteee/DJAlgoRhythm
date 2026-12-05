@@ -154,6 +154,12 @@ type Hub struct {
 	// in tests that only exercise chat.
 	control QueueController
 
+	// reactionHandler is told when a participant's reactions change, so that
+	// reacting to a song request can vote it in the room's queue. The bot's
+	// own reactions are never reported: it thumbs-ups every accepted request,
+	// which would be a vote for everything.
+	reactionHandler func(context.Context, chat.ReactionEvent)
+
 	// votes rate-limits the vote action, which is the only client action cheap
 	// enough to be worth spamming.
 	votes *flood.Floodgate

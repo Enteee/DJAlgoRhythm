@@ -20,6 +20,9 @@ func (d *Dispatcher) addToPlaylist(ctx context.Context, msgCtx *MessageContext, 
 	trackID string) {
 	msgCtx.SelectedID = trackID
 
+	// Reacting to the request itself is an opinion about this song.
+	d.rememberTrackMessage(originalMsg.ID, trackID)
+
 	// Check if this is a priority request from an admin
 	isAdmin := d.isUserAdmin(ctx, originalMsg)
 	isPriority := false
