@@ -191,7 +191,17 @@ func (d *Dispatcher) VoteQueueEntry(ctx context.Context, entryID, userID string,
 // Only pending entries can go: a committed track is already with Spotify and
 // returns ErrUnknownQueueEntry, which is the honest answer since it is no
 // longer in the list being acted on.
+//
+// It takes the push lock, which is what makes that answer true. The filler reads
+// the pending queue and then makes several Spotify calls before posting, so
+// without this a removal landing inside that gap succeeded, reported success,
+// and the track played anyway. Under the lock the two orderings are the only
+// ones possible: the removal wins and the filler never sees the entry, or the
+// push wins and the removal is correctly refused as already queued.
 func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error {
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
 	entry, err := d.pending.remove(entryID)
 	if err != nil {
 		return err

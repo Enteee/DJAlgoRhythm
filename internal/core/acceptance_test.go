@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"djalgorhythm/internal/store"
 )
@@ -190,5 +192,50 @@ func TestAPriorityConfirmationCarriesNoQueuePosition(t *testing.T) {
 
 	if got := queuePositionMessageKey("success.track_added"); got != "success.track_added_with_queue" {
 		t.Errorf("queuePositionMessageKey for a plain add = %q", got)
+	}
+}
+
+// TestARemovalDuringAPushIsRefusedRatherThanIgnored covers the removal that
+// reported success and then played anyway.
+//
+// The filler reads the pending queue and then makes several Spotify calls before
+// posting. A removal landing inside that gap used to take the entry out, tell
+// the administrator it had worked, and watch the track play. The hook fires from
+// inside the Spotify call, which is that gap exactly.
+func TestARemovalDuringAPushIsRefusedRatherThanIgnored(t *testing.T) {
+	spotify := &spotifyStub{remaining: 5 * time.Second}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	entry := dispatcher.pending.add(track("doomed", 3), "ana")
+
+	var (
+		removeErr  error
+		removeDone = make(chan struct{})
+	)
+
+	spotify.onAddToQueue = func() {
+		// An administrator hits remove while the push is in flight.
+		go func() {
+			defer close(removeDone)
+
+			removeErr = dispatcher.RemoveQueueEntry(context.Background(), entry.ID)
+		}()
+
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	dispatcher.ensureNextTrackQueued(context.Background())
+
+	<-removeDone
+
+	if len(spotify.queued) != 1 {
+		t.Fatalf("queued %v, want the push to have gone through once", spotify.queued)
+	}
+
+	// The track is with Spotify and beyond recall, so the only honest answer is
+	// that it is no longer in the list being acted on. Reporting success would
+	// leave the panel showing a row removed and the speakers playing it.
+	if !errors.Is(removeErr, ErrUnknownQueueEntry) {
+		t.Fatalf("removing a track mid-push returned %v, want %v", removeErr, ErrUnknownQueueEntry)
 	}
 }
