@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 const (
@@ -51,30 +52,20 @@ func (d *Dispatcher) promptEnhancedApproval(ctx context.Context, msgCtx *Message
 	// Generate track mood for this candidate
 	d.generateTrackMoodForCandidate(ctx, msgCtx, candidate)
 
-	// Build format components
-	albumPart := ""
-	if candidate.Album != "" {
-		albumPart = d.localizer.T("format.album", candidate.Album)
-	}
+	artist, title := d.trackNames(candidate)
 
-	yearPart := ""
-	if candidate.Year > 0 {
-		yearPart = d.localizer.T("format.year", candidate.Year)
-	}
-
-	urlPart := ""
-	if candidate.URL != "" {
-		urlPart = d.localizer.T("format.url", candidate.URL)
-	}
-
-	prompt := d.localizer.T("prompt.enhanced_approval",
-		candidate.Artist, candidate.Title, albumPart, yearPart, urlPart, msgCtx.TrackMood)
-	promptWithMention := d.formatMessageWithMention(originalMsg, prompt)
+	// Each optional part nests into the prompt as an argument, so the whole
+	// thing stays unrendered until a viewer's language is known.
+	prompt := i18n.T("prompt.enhanced_approval",
+		artist, title,
+		d.trackAlbum(candidate), d.trackYear(candidate), d.trackURL(candidate),
+		d.trackMoodText(msgCtx.TrackMood))
+	promptWithMention := d.withMention(originalMsg, prompt)
 
 	approved, err := d.frontend.AwaitApproval(ctx, originalMsg, promptWithMention, d.config.App.ConfirmTimeoutSecs)
 	if err != nil {
 		d.logger.Error("Failed to get enhanced approval", zap.Error(err))
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.generic"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.generic"))
 		return
 	}
 
@@ -88,7 +79,7 @@ func (d *Dispatcher) promptEnhancedApproval(ctx context.Context, msgCtx *Message
 // handleEnhancedApproval processes approval for enhanced candidates.
 func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message) {
 	if len(msgCtx.Candidates) == 0 {
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.generic"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.generic"))
 		return
 	}
 
@@ -98,7 +89,7 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 	// Try to find the exact track ID from our previous search
 	tracks, err := d.spotify.SearchTrack(ctx, fmt.Sprintf("%s %s", best.Artist, best.Title))
 	if err != nil || len(tracks) == 0 {
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.spotify.not_found"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))
 		return
 	}
 
@@ -160,7 +151,7 @@ func (d *Dispatcher) awaitAdminApproval(ctx context.Context, msgCtx *MessageCont
 
 	track, songInfo, songURL, trackMood, err := d.prepareTrackForApproval(ctx, trackID, msgCtx)
 	if err != nil {
-		d.reactError(ctx, msgCtx, originalMsg, "Failed to get track information")
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.track_info"))
 		return
 	}
 
@@ -304,7 +295,7 @@ func (d *Dispatcher) handleConcurrentApprovalResults(ctx context.Context, msgCtx
 			approved, adminResult, errorResult)
 	case err := <-errorResult:
 		d.logger.Error("Approval process failed", zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.admin.process_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.admin.process_failed"))
 	case <-ctx.Done():
 		d.handleApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID, false, "timeout")
 	}
@@ -326,7 +317,7 @@ func (d *Dispatcher) handleCommunityApprovalResult(ctx context.Context, msgCtx *
 		d.handleApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID, approved, "admin")
 	case err := <-errorResult:
 		d.logger.Error("Admin approval failed", zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.admin.process_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.admin.process_failed"))
 	case <-ctx.Done():
 		d.handleApprovalResult(ctx, msgCtx, originalMsg, trackID, songInfo, approvalMsgID, false, "timeout")
 	}
@@ -341,7 +332,7 @@ func (d *Dispatcher) awaitAdminApprovalOnly(
 		d.config.App.ConfirmAdminTimeoutSecs)
 	if err != nil {
 		d.logger.Error("Admin approval failed", zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.admin.process_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.admin.process_failed"))
 		return
 	}
 
@@ -375,7 +366,7 @@ func (d *Dispatcher) handleApprovalResult(
 			zap.String("approval_source", approvalSource))
 
 		// Notify user of denial
-		denialMessage := d.formatMessageWithMention(originalMsg, d.localizer.T("admin.denied"))
+		denialMessage := d.withMention(originalMsg, i18n.T("admin.denied"))
 		if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, denialMessage); err != nil {
 			d.logger.Error("Failed to notify user about denial", zap.Error(err))
 		}
@@ -410,7 +401,7 @@ func (d *Dispatcher) executePlaylistAddAfterApproval(
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.playlist.add_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.playlist.add_failed"))
 		return
 	}
 
@@ -456,7 +447,9 @@ func (d *Dispatcher) sendQueueTrackApprovalMessage(
 		return
 	}
 
-	message := d.localizer.T(messageKey, track.Artist, track.Title, track.URL, mood, newTrackMood)
+	artist, title := d.trackNames(track)
+	message := i18n.T(messageKey, artist, title, track.URL,
+		d.trackMoodText(mood), d.trackMoodText(newTrackMood))
 
 	if autoApprove {
 		d.sendAutoApprovalMessage(ctx, groupID, trackID, track, message, logContext)
@@ -466,7 +459,9 @@ func (d *Dispatcher) sendQueueTrackApprovalMessage(
 }
 
 // sendAutoApprovalMessage sends an auto-approval message with automatic approval.
-func (d *Dispatcher) sendAutoApprovalMessage(ctx context.Context, groupID, trackID string, track *Track, message, logContext string) {
+func (d *Dispatcher) sendAutoApprovalMessage(ctx context.Context, groupID, trackID string, track *Track,
+	message i18n.Text, logContext string,
+) {
 	// For auto-approval: send plain text message (no interactive buttons)
 	messageID, err := d.frontend.SendText(ctx, groupID, "", message)
 	if err != nil {
@@ -498,7 +493,9 @@ func (d *Dispatcher) sendAutoApprovalMessage(ctx context.Context, groupID, track
 }
 
 // sendManualApprovalMessage sends a manual approval message with interactive buttons.
-func (d *Dispatcher) sendManualApprovalMessage(ctx context.Context, groupID, trackID, message, logContext string) {
+func (d *Dispatcher) sendManualApprovalMessage(ctx context.Context, groupID, trackID string,
+	message i18n.Text, logContext string,
+) {
 	// For manual approval: send interactive message with buttons
 	messageID, err := d.frontend.SendQueueTrackApproval(ctx, groupID, trackID, message)
 	if err != nil {
@@ -611,7 +608,7 @@ func (d *Dispatcher) handleQueueTrackApprovalTimeout(ctx context.Context, messag
 func (d *Dispatcher) removeQueueTrackApprovalButtons(ctx context.Context, chatID, messageID string) {
 	// Retire the prompt's controls without touching its text, so the room keeps
 	// the record of what was asked.
-	if err := d.editMessageToRemoveButtons(ctx, chatID, messageID, ""); err != nil {
+	if err := d.editMessageToRemoveButtons(ctx, chatID, messageID); err != nil {
 		d.logger.Debug("Could not edit message to remove buttons (platform may not support editing)",
 			zap.String("messageID", messageID),
 			zap.Error(err))
@@ -626,6 +623,6 @@ func (d *Dispatcher) removeQueueTrackApprovalButtons(ctx context.Context, chatID
 }
 
 // editMessageToRemoveButtons retires a prompt's interactive controls.
-func (d *Dispatcher) editMessageToRemoveButtons(ctx context.Context, chatID, messageID, newText string) error {
-	return d.frontend.EditMessage(ctx, chatID, messageID, newText)
+func (d *Dispatcher) editMessageToRemoveButtons(ctx context.Context, chatID, messageID string) error {
+	return d.frontend.RemoveMessageControls(ctx, chatID, messageID)
 }

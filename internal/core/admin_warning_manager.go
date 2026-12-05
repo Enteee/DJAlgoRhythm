@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // WarningType represents different types of admin warnings.
@@ -53,7 +54,7 @@ func (m *AdminWarningManager) SendWarningToAdmins(
 	ctx context.Context,
 	warningType WarningType,
 	adminUserIDs []string,
-	message string,
+	message i18n.Text,
 ) error {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()

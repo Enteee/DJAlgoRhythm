@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"fmt"
 	"math/rand"
 	"strings"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // Message Formatting and User Interactions
@@ -47,8 +47,13 @@ func (d *Dispatcher) reactAddedWithMessage(
 	track, err := d.spotify.GetTrack(ctx, trackID)
 	if err != nil {
 		d.logger.Error("Failed to get track info", zap.Error(err))
-		track = &Track{ID: trackID, Title: unknownTrack, Artist: unknownArtist}
+
+		track = &Track{ID: trackID}
 	}
+
+	// A track whose details could not be read still gets announced, with the
+	// unknown parts named in the reader's own language rather than in English.
+	artist, title := d.trackNames(track)
 
 	// React with thumbs up
 	if reactErr := d.frontend.React(ctx, originalMsg.ChatID, originalMsg.ID, thumbsUpReaction); reactErr != nil {
@@ -73,8 +78,8 @@ func (d *Dispatcher) reactAddedWithMessage(
 
 		if queueMessageKey != messageKey {
 			// Use queue position message with 1-based indexing for user display
-			successMessage := d.formatMessageWithMention(originalMsg,
-				d.localizer.T(queueMessageKey, track.Artist, track.Title, track.URL, queuePosition+1))
+			successMessage := d.withMention(originalMsg,
+				i18n.T(queueMessageKey, artist, title, track.URL, queuePosition+1))
 			if _, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage); sendErr != nil {
 				d.logger.Error("Failed to send success message with queue position", zap.Error(sendErr))
 			}
@@ -83,8 +88,8 @@ func (d *Dispatcher) reactAddedWithMessage(
 	}
 
 	// Use basic message format without queue position
-	successMessage := d.formatMessageWithMention(originalMsg,
-		d.localizer.T(messageKey, track.Artist, track.Title, track.URL))
+	successMessage := d.withMention(originalMsg,
+		i18n.T(messageKey, artist, title, track.URL))
 	if _, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage); sendErr != nil {
 		d.logger.Error("Failed to send success message", zap.Error(sendErr))
 	}
@@ -100,7 +105,7 @@ func (d *Dispatcher) reactDuplicate(ctx context.Context, msgCtx *MessageContext,
 	}
 
 	// Reply with duplicate message
-	duplicateMessage := d.formatMessageWithMention(originalMsg, d.localizer.T("success.duplicate"))
+	duplicateMessage := d.withMention(originalMsg, i18n.T("success.duplicate"))
 	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, duplicateMessage); err != nil {
 		d.logger.Error("Failed to reply with duplicate message", zap.Error(err))
 	}
@@ -108,9 +113,9 @@ func (d *Dispatcher) reactDuplicate(ctx context.Context, msgCtx *MessageContext,
 
 // reactError sends error messages.
 func (d *Dispatcher) reactError(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
-	message string) {
+	message i18n.Text) {
 	msgCtx.State = StateReactError
-	errorMessage := d.formatMessageWithMention(originalMsg, message)
+	errorMessage := d.withMention(originalMsg, message)
 	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, errorMessage); err != nil {
 		d.logger.Error("Failed to reply with error message", zap.Error(err))
 	}
@@ -118,13 +123,13 @@ func (d *Dispatcher) reactError(ctx context.Context, msgCtx *MessageContext, ori
 
 // replyError sends error messages.
 func (d *Dispatcher) replyError(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
-	message string) {
+	message i18n.Text) {
 	d.reactError(ctx, msgCtx, originalMsg, message)
 }
 
 // replyHelp sends a help message to the user explaining how to use the bot.
 func (d *Dispatcher) replyHelp(ctx context.Context, originalMsg *chat.Message) {
-	helpMessage := d.localizer.T("bot.help_message")
+	helpMessage := i18n.T("bot.help_message")
 	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, helpMessage); err != nil {
 		d.logger.Error("Failed to send help message", zap.Error(err))
 	}
@@ -158,38 +163,78 @@ func (d *Dispatcher) formatUserMention(msg *chat.Message) string {
 	return mention
 }
 
-// formatMessageWithMention formats a message with user mention.
-func (d *Dispatcher) formatMessageWithMention(msg *chat.Message, messageText string) string {
-	mention := d.formatUserMention(msg)
-	return fmt.Sprintf("%s %s", mention, messageText)
+// withMention prefixes a message with the requester's mention.
+//
+// The join goes through a catalog key rather than a Sprintf, so a language that
+// wants a different separator can have one, and so the message inside stays
+// unrendered until a viewer's language is known.
+func (d *Dispatcher) withMention(msg *chat.Message, message i18n.Text) i18n.Text {
+	return i18n.T("format.mention", d.formatUserMention(msg), message)
+}
+
+// trackNames returns a track's artist and title for display, substituting a
+// translatable placeholder when Spotify gave us nothing.
+//
+// The substitutes are Texts rather than English constants: a German viewer
+// should read "Unbekannter Künstler", not "Unknown".
+func (d *Dispatcher) trackNames(track *Track) (artist, title any) {
+	artist, title = track.Artist, track.Title
+
+	if track.Artist == "" {
+		artist = i18n.T("format.unknown_artist")
+	}
+
+	if track.Title == "" {
+		title = i18n.T("format.unknown_title")
+	}
+
+	return artist, title
 }
 
 // formatCommunityApprovalMessage formats the community approval message with track details (for channel).
-func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood string) string {
-	// Format album and year information
-	var albumInfo, yearInfo string
-	if track.Album != "" {
-		albumInfo = d.localizer.T("format.album", track.Album)
-	}
-	if track.Year > 0 {
-		yearInfo = d.localizer.T("format.year", track.Year)
+func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood string) i18n.Text {
+	artist, title := d.trackNames(track)
+
+	// Each optional part is a Text in its own right, nested into the message as
+	// an argument. A nil Text renders to nothing, which is how "no album" stays
+	// expressible without a sentinel.
+	return i18n.T("admin.approval_required_community",
+		artist, title,
+		d.trackAlbum(track), d.trackYear(track), d.trackURL(track),
+		trackMood, d.config.Chat.CommunityApproval)
+}
+
+// trackAlbum, trackYear and trackURL render the optional parts of a track
+// description, or nothing when the track has none.
+func (d *Dispatcher) trackAlbum(track *Track) i18n.Text {
+	if track.Album == "" {
+		return nil
 	}
 
-	// Format URL part for community message
-	urlPart := ""
-	if track.URL != "" {
-		urlPart = d.localizer.T("format.url", track.URL)
+	return i18n.T("format.album", track.Album)
+}
+
+func (d *Dispatcher) trackYear(track *Track) i18n.Text {
+	if track.Year <= 0 {
+		return nil
 	}
 
-	return d.localizer.T("admin.approval_required_community",
-		track.Artist, track.Title, albumInfo, yearInfo, urlPart, trackMood, d.config.Chat.CommunityApproval)
+	return i18n.T("format.year", track.Year)
+}
+
+func (d *Dispatcher) trackURL(track *Track) i18n.Text {
+	if track.URL == "" {
+		return nil
+	}
+
+	return i18n.T("format.url", track.URL)
 }
 
 // sendStartupMessage sends a startup notification to the group.
 func (d *Dispatcher) sendStartupMessage(ctx context.Context) {
 	if groupID := d.roomID(); groupID != "" {
 		playlistURL := "https://open.spotify.com/playlist/" + d.config.Spotify.PlaylistID
-		startupMessage := d.localizer.T("bot.startup", playlistURL)
+		startupMessage := i18n.T("bot.startup", playlistURL)
 		if _, err := d.frontend.SendText(ctx, groupID, "", startupMessage); err != nil {
 			d.logger.Warn("Failed to send startup message", zap.Error(err))
 		}
@@ -200,7 +245,7 @@ func (d *Dispatcher) sendStartupMessage(ctx context.Context) {
 func (d *Dispatcher) sendShutdownMessage(ctx context.Context) {
 	if groupID := d.roomID(); groupID != "" {
 		playlistURL := "https://open.spotify.com/playlist/" + d.config.Spotify.PlaylistID
-		shutdownMessage := d.localizer.T("bot.shutdown", playlistURL)
+		shutdownMessage := i18n.T("bot.shutdown", playlistURL)
 		if _, err := d.frontend.SendText(ctx, groupID, "", shutdownMessage); err != nil {
 			d.logger.Warn("Failed to send shutdown message", zap.Error(err))
 		}
@@ -252,4 +297,18 @@ func (d *Dispatcher) addApprovalReactions(ctx context.Context, chatID, msgID str
 	if err := d.frontend.React(ctx, chatID, msgID, thumbsUpReaction); err != nil {
 		d.logger.Debug("Failed to add thumbs up reaction", zap.Error(err))
 	}
+}
+
+// trackMoodText renders the LLM's mood phrase for display.
+//
+// The phrase itself is whatever the model produced, which is English and stays
+// that way: generating it per language would mean one model call per viewer per
+// track. What is translated is the stand-in for not knowing, which is the part
+// the app owns.
+func (d *Dispatcher) trackMoodText(mood string) any {
+	if mood == "" || mood == unknownTrackMood {
+		return i18n.T("format.unknown_mood")
+	}
+
+	return mood
 }

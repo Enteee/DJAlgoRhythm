@@ -7,16 +7,17 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // AwaitApproval asks the origin message's sender to confirm a track. The prompt
 // is posted in the room as a reply, but only the sender's answer counts, and it
 // is removed once resolved.
-func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prompt string,
+func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prompt i18n.Text,
 	timeoutSec int) (bool, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionConfirm,
-		prompt:     prompt,
+		prompt:     f.localizer.Render(prompt),
 		targetUser: origin.SenderID,
 		replyTo:    origin.ID,
 	})
@@ -107,10 +108,10 @@ func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string,
 //
 // The prompt is restricted to administrators: the dispatcher treats these as
 // admin decisions, so letting any guest answer would be a gap.
-func (f *Frontend) SendQueueTrackApproval(_ context.Context, _, trackID, message string) (string, error) {
+func (f *Frontend) SendQueueTrackApproval(_ context.Context, _, trackID string, message i18n.Text) (string, error) {
 	question, messageIDs := f.hub.postQuestion(&questionSpec{
 		kind:      questionQueue,
-		prompt:    message,
+		prompt:    f.localizer.Render(message),
 		adminOnly: true,
 	})
 
@@ -208,11 +209,11 @@ func (f *Frontend) takeAdminQuestion(origin *chat.Message) *pendingQuestion {
 // The prompt is private to that user and carries an inline reply box. Their
 // next ordinary message also answers it, so the reply never doubles as a new
 // request. An empty answer means the question timed out.
-func (f *Frontend) AskUser(_ context.Context, _, userID, prompt string,
+func (f *Frontend) AskUser(_ context.Context, _, userID string, prompt i18n.Text,
 	timeoutSec int) (string, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionText,
-		prompt:     prompt,
+		prompt:     f.localizer.Render(prompt),
 		targetUser: userID,
 		recipients: []string{userID},
 	})

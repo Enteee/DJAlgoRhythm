@@ -25,9 +25,17 @@ var englishMessages = map[string]string{
 		"Is this what you're looking for?",
 
 	// Format helpers composed into the prompts above
-	"format.album": " (Album: %[1]s)",
-	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 %[1]s",
+	"format.mention":          "%[1]s %[2]s",
+	"format.unknown_artist":   "Unknown artist",
+	"format.unknown_title":    "Unknown track",
+	"format.unknown_mood":     "unknown style",
+	"format.track_line":       "• %[1]s - %[2]s 🔗 %[3]s\n",
+	"format.unknown_track":    "• Unknown track (ID: %[1]s)\n",
+	"format.more_tracks":      "... and %[1]d more",
+	"format.no_tracks_queued": "No tracks currently queued",
+	"format.album":            " (Album: %[1]s)",
+	"format.year":             " (%[1]d)",
+	"format.url":              "\n🔗 %[1]s",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n" +
@@ -97,6 +105,13 @@ var englishMessages = map[string]string{
 	// Device notifications
 	"admin.no_active_device": "🔇 No active Spotify device found!\n\n" +
 		"💡 Open Spotify and start playing from any playlist to activate a device.",
+
+	// Shown when both shuffle and repeat need fixing at once.
+	"bot.playback_settings_warning": "⚠️ Warning: Shuffle is on and repeat is set to a single track!\n\n" +
+		"🔀🔁 Please turn shuffle off and set repeat to 'off' or 'playlist', otherwise I cannot keep the music moving.",
+
+	// Spotify lookup failures
+	"error.spotify.track_info": "I could not read that track's details.",
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 Queue Sync Issue Detected!\n\n" +

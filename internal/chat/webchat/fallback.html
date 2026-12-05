@@ -173,9 +173,6 @@ function onEvent(e) {
     state.messages.delete(e.messageId);
     const el = document.getElementById('m' + e.messageId);
     if (el) el.remove();
-  } else if (e.type === 'edited') {
-    const m = state.messages.get(e.messageId);
-    if (m) { m.text = e.text; renderOne(m); }
   } else if (e.type === 'presence') {
     showPresence(e.presence);
   } else if (e.type === 'nowPlaying') {

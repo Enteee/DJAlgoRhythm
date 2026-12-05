@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 const (
@@ -445,7 +446,7 @@ func TestOnlyTheRequesterCanConfirmTheirTrack(t *testing.T) {
 
 	approved := make(chan bool, 1)
 	go func() {
-		ok, _ := room.frontend.AwaitApproval(context.Background(), origin, "Is this the one?", 30)
+		ok, _ := room.frontend.AwaitApproval(context.Background(), origin, i18n.Raw("Is this the one?"), 30)
 		approved <- ok
 	}()
 
@@ -529,7 +530,7 @@ func TestCommunityApprovalIgnoresTheRequester(t *testing.T) {
 	requester := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 	other := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 
-	messageID, err := room.frontend.SendText(context.Background(), RoomID, "", "React to approve")
+	messageID, err := room.frontend.SendText(context.Background(), RoomID, "", i18n.Raw("React to approve"))
 	if err != nil {
 		t.Fatalf("SendText returned error: %v", err)
 	}
@@ -571,7 +572,7 @@ func TestPrivateMessagesStayPrivate(t *testing.T) {
 	recipient := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 	other := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 
-	if _, err := room.frontend.SendDirectMessage(context.Background(), recipient.self.ID, "just for you"); err != nil {
+	if _, err := room.frontend.SendDirectMessage(context.Background(), recipient.self.ID, i18n.Raw("just for you")); err != nil {
 		t.Fatalf("SendDirectMessage returned error: %v", err)
 	}
 
@@ -583,7 +584,7 @@ func TestPrivateMessagesStayPrivate(t *testing.T) {
 
 	// Prove the other client does not receive it: a later broadcast must be
 	// the first message it sees.
-	if _, err := room.frontend.SendText(context.Background(), RoomID, "", "everyone sees this"); err != nil {
+	if _, err := room.frontend.SendText(context.Background(), RoomID, "", i18n.Raw("everyone sees this")); err != nil {
 		t.Fatalf("SendText returned error: %v", err)
 	}
 

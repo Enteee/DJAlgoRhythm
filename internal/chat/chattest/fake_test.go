@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // FakeFrontend must satisfy the interface it stands in for.
@@ -28,12 +29,12 @@ func TestFakeRecordsSends(t *testing.T) {
 	fake := NewFake()
 	ctx := context.Background()
 
-	broadcastID, err := fake.SendText(ctx, "room-1", "", "hello room")
+	broadcastID, err := fake.SendText(ctx, "room-1", "", i18n.Raw("hello room"))
 	if err != nil {
 		t.Fatalf("SendText returned error: %v", err)
 	}
 
-	directID, err := fake.SendDirectMessage(ctx, "user-7", "only for you")
+	directID, err := fake.SendDirectMessage(ctx, "user-7", i18n.Raw("only for you"))
 	if err != nil {
 		t.Fatalf("SendDirectMessage returned error: %v", err)
 	}
@@ -63,7 +64,7 @@ func TestFakeSendErrPropagates(t *testing.T) {
 	sentinel := errors.New("transport down")
 	fake.SendErr = sentinel
 
-	if _, err := fake.SendText(context.Background(), "room-1", "", "hello"); !errors.Is(err, sentinel) {
+	if _, err := fake.SendText(context.Background(), "room-1", "", i18n.Raw("hello")); !errors.Is(err, sentinel) {
 		t.Errorf("Expected SendErr to propagate, got %v", err)
 	}
 
@@ -175,7 +176,7 @@ func TestFakeEditSentinelIsRecorded(t *testing.T) {
 
 	// An empty newText means "strip the controls, keep the text"; the fake has
 	// to preserve that distinction so callers can assert on it.
-	if err := fake.EditMessage(context.Background(), "room-1", "7", ""); err != nil {
+	if err := fake.RemoveMessageControls(context.Background(), "room-1", "7"); err != nil {
 		t.Fatalf("EditMessage returned error: %v", err)
 	}
 

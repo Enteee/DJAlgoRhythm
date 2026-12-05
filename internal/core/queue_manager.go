@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // Queue Management and Track Addition
@@ -113,7 +114,7 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 		d.logger.Error("Failed to add priority track to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.playlist.add_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.playlist.add_failed"))
 		return
 	}
 
@@ -140,7 +141,7 @@ func (d *Dispatcher) executePlaylistAddWithReaction(
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
-		d.reactError(ctx, msgCtx, originalMsg, d.localizer.T("error.playlist.add_failed"))
+		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.playlist.add_failed"))
 		return
 	}
 
@@ -298,7 +299,7 @@ func (d *Dispatcher) sendDeviceWarningIfNeeded(ctx context.Context) {
 		return
 	}
 
-	deviceWarningMessage := d.localizer.T("admin.no_active_device")
+	deviceWarningMessage := i18n.T("admin.no_active_device")
 	if err := d.warningManager.SendWarningToAdmins(ctx, WarningTypeDevice,
 		adminUserIDs, deviceWarningMessage); err != nil {
 		d.logger.Warn("Failed to send device warning", zap.Error(err))

@@ -503,32 +503,29 @@ func (h *Hub) deleteMessage(messageID string) {
 	h.broadcast(&serverEvent{Type: eventDeleted, MessageID: messageID})
 }
 
-// editMessage replaces a message's text. An empty newText means "keep the text
-// but drop the controls", which is how the dispatcher retires a stale prompt.
-func (h *Hub) editMessage(messageID, newText string) {
+// removeControls retires a message's interactive controls, leaving its text in
+// place so the room keeps the record of what was asked.
+//
+// This used to be a general editMessage that could also replace the text, but
+// its only caller always passed an empty replacement. Narrowing it removes a
+// problem by construction: a stored message now carries the key it was posted
+// with, and replacing its text would leave that key describing something else.
+func (h *Hub) removeControls(messageID string) {
 	h.mu.Lock()
+
 	var questionID string
 
 	for _, msg := range h.history {
-		if msg.id != messageID {
-			continue
-		}
+		if msg.id == messageID {
+			questionID = msg.questionID
 
-		questionID = msg.questionID
-		if newText != "" {
-			msg.text = truncate(newText, maxTextLength)
+			break
 		}
-
-		break
 	}
 	h.mu.Unlock()
 
 	if questionID != "" {
 		h.resolveQuestion(questionID)
-	}
-
-	if newText != "" {
-		h.broadcast(&serverEvent{Type: eventEdited, MessageID: messageID, Text: newText})
 	}
 }
 

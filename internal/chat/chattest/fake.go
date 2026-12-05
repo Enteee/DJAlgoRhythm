@@ -8,13 +8,20 @@ import (
 	"sync"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // SentMessage records one outbound message.
 type SentMessage struct {
 	ChatID    string
 	ReplyToID string
-	Text      string
+	// Text is the message rendered in the default language, for assertions
+	// that genuinely care about wording.
+	Text string
+	// Message is what the producer actually asked for. Asserting on Keys()
+	// rather than on Text keeps a test from breaking every time a translation
+	// is reworded.
+	Message i18n.Text
 	// Direct is true when the message was sent via SendDirectMessage.
 	Direct bool
 	// QueueTrackID is set when the message was sent via SendQueueTrackApproval.
@@ -140,7 +147,7 @@ func (f *FakeFrontend) nextMessageID() string {
 }
 
 // SendText records an outbound message and returns its ID.
-func (f *FakeFrontend) SendText(_ context.Context, chatID, replyToID, text string) (string, error) {
+func (f *FakeFrontend) SendText(_ context.Context, chatID, replyToID string, text i18n.Text) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -149,13 +156,15 @@ func (f *FakeFrontend) SendText(_ context.Context, chatID, replyToID, text strin
 	}
 
 	id := f.nextMessageID()
-	f.sent = append(f.sent, SentMessage{ChatID: chatID, ReplyToID: replyToID, Text: text})
+	f.sent = append(f.sent, SentMessage{
+		ChatID: chatID, ReplyToID: replyToID, Text: text.String(), Message: text,
+	})
 
 	return id, nil
 }
 
 // SendDirectMessage records an outbound direct message and returns its ID.
-func (f *FakeFrontend) SendDirectMessage(_ context.Context, userID, text string) (string, error) {
+func (f *FakeFrontend) SendDirectMessage(_ context.Context, userID string, text i18n.Text) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -164,17 +173,17 @@ func (f *FakeFrontend) SendDirectMessage(_ context.Context, userID, text string)
 	}
 
 	id := f.nextMessageID()
-	f.sent = append(f.sent, SentMessage{ChatID: userID, Text: text, Direct: true})
+	f.sent = append(f.sent, SentMessage{ChatID: userID, Text: text.String(), Message: text, Direct: true})
 
 	return id, nil
 }
 
-// EditMessage records an edit.
-func (f *FakeFrontend) EditMessage(_ context.Context, chatID, messageID, newText string) error {
+// RemoveMessageControls records that a prompt's controls were retired.
+func (f *FakeFrontend) RemoveMessageControls(_ context.Context, chatID, messageID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.edits = append(f.edits, EditedMessage{ChatID: chatID, MessageID: messageID, Text: newText})
+	f.edits = append(f.edits, EditedMessage{ChatID: chatID, MessageID: messageID})
 
 	return nil
 }
@@ -255,7 +264,7 @@ func (f *FakeFrontend) IsAdminApprovalEnabled() bool {
 }
 
 // AwaitApproval returns the scripted sender answer.
-func (f *FakeFrontend) AwaitApproval(_ context.Context, _ *chat.Message, _ string, _ int) (bool, error) {
+func (f *FakeFrontend) AwaitApproval(_ context.Context, _ *chat.Message, _ i18n.Text, _ int) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -294,7 +303,9 @@ func (f *FakeFrontend) AwaitCommunityApproval(_ context.Context, _ string, requi
 }
 
 // SendQueueTrackApproval records a queue approval prompt and returns its ID.
-func (f *FakeFrontend) SendQueueTrackApproval(_ context.Context, chatID, trackID, message string) (string, error) {
+func (f *FakeFrontend) SendQueueTrackApproval(_ context.Context, chatID, trackID string,
+	message i18n.Text,
+) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -303,7 +314,9 @@ func (f *FakeFrontend) SendQueueTrackApproval(_ context.Context, chatID, trackID
 	}
 
 	id := f.nextMessageID()
-	f.sent = append(f.sent, SentMessage{ChatID: chatID, Text: message, QueueTrackID: trackID})
+	f.sent = append(f.sent, SentMessage{
+		ChatID: chatID, Text: message.String(), Message: message, QueueTrackID: trackID,
+	})
 
 	return id, nil
 }
@@ -377,14 +390,19 @@ type AskedQuestion struct {
 	ChatID string
 	UserID string
 	Prompt string
+	// Question is what was actually asked, for assertions on keys rather than
+	// on wording.
+	Question i18n.Text
 }
 
 // AskUser records the question and returns the scripted answer.
-func (f *FakeFrontend) AskUser(_ context.Context, chatID, userID, prompt string, _ int) (string, error) {
+func (f *FakeFrontend) AskUser(_ context.Context, chatID, userID string, prompt i18n.Text, _ int) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.asked = append(f.asked, AskedQuestion{ChatID: chatID, UserID: userID, Prompt: prompt})
+	f.asked = append(f.asked, AskedQuestion{
+		ChatID: chatID, UserID: userID, Prompt: prompt.String(), Question: prompt,
+	})
 
 	return f.AskReply, nil
 }

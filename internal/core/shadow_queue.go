@@ -3,10 +3,11 @@ package core
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/i18n"
 )
 
 // Queue sync detection constants.
@@ -432,37 +433,39 @@ func (d *Dispatcher) sendQueueSyncWarning(ctx context.Context) {
 }
 
 // generateQueueSyncWarningMessage creates a warning message with current queue tracks.
-func (d *Dispatcher) generateQueueSyncWarningMessage(ctx context.Context) string {
+func (d *Dispatcher) generateQueueSyncWarningMessage(ctx context.Context) i18n.Text {
 	d.shadowQueueMutex.RLock()
 	shadowQueue := make([]ShadowQueueItem, len(d.shadowQueue))
 	copy(shadowQueue, d.shadowQueue)
 	d.shadowQueueMutex.RUnlock()
 
 	if len(shadowQueue) == 0 {
-		return d.localizer.T("admin.queue_sync_warning", "No tracks currently queued")
+		return i18n.T("admin.queue_sync_warning", i18n.T("format.no_tracks_queued"))
 	}
 
-	// Build track list with Spotify links
-	var trackList strings.Builder
+	// The list is itself a Text, nested into the warning as an argument, so
+	// each line follows the reader's language rather than being baked in here.
+	var lines []i18n.Text
+
 	for i, item := range shadowQueue {
-		if i >= MaxTracksInWarningMessage { // Limit to first 5 tracks to avoid very long messages
-			remaining := len(shadowQueue) - i
-			fmt.Fprintf(&trackList, "... and %d more tracks", remaining)
+		if i >= MaxTracksInWarningMessage { // Keep the message readable.
+			lines = append(lines, i18n.T("format.more_tracks", len(shadowQueue)-i))
+
 			break
 		}
 
-		// Get track details
 		track, err := d.spotify.GetTrack(ctx, item.TrackID)
 		if err != nil {
-			fmt.Fprintf(&trackList, "• Unknown Track (ID: %s)\n", item.TrackID)
+			lines = append(lines, i18n.T("format.unknown_track", item.TrackID))
+
 			continue
 		}
 
-		// Format track with Spotify link
-		fmt.Fprintf(&trackList, "• %s - %s 🔗 %s\n", track.Artist, track.Title, track.URL)
+		artist, title := d.trackNames(track)
+		lines = append(lines, i18n.T("format.track_line", artist, title, track.URL))
 	}
 
-	return d.localizer.T("admin.queue_sync_warning", trackList.String())
+	return i18n.T("admin.queue_sync_warning", i18n.Concat(lines...))
 }
 
 // runShadowQueueMaintenance performs periodic maintenance on the shadow queue.

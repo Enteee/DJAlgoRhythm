@@ -116,9 +116,6 @@ class Room {
       case 'deleted':
         this.messages = this.messages.filter((m) => m.id !== event.messageId);
         break;
-      case 'edited':
-        this.#patch(event.messageId, (m) => ({ ...m, text: event.text }));
-        break;
       case 'presence':
         this.presence = event.presence ?? [];
         break;

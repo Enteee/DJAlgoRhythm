@@ -38,7 +38,6 @@ type Dispatcher struct {
 	llm          LLMProvider
 	dedup        DedupStore
 	logger       *zap.Logger
-	localizer    *i18n.Localizer
 	musicLinkMgr MusicLinkResolver // Music link resolver for multi-provider support.
 
 	// Per-user rate limiting. Lives here rather than in a frontend so that
@@ -101,7 +100,6 @@ func NewDispatcher(
 		dedup:                   dedup,
 		musicLinkMgr:            musicLinkMgr,
 		logger:                  logger,
-		localizer:               i18n.NewLocalizer(config.App.Language),
 		floodgate:               flood.New(config.App.FloodLimitPerMinute),
 		requesters:              newRequesterCache(),
 		pending:                 newPendingQueue(),
@@ -276,7 +274,7 @@ func (d *Dispatcher) handleSpotifyLink(ctx context.Context, msgCtx *MessageConte
 	}
 
 	if trackID == "" {
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.spotify.extract_track_id"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.extract_track_id"))
 		return
 	}
 

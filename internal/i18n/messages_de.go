@@ -24,9 +24,17 @@ var germanMessages = map[string]string{
 		"Ist das der Richtige?",
 
 	// Format helpers composed into the prompts above
-	"format.album": " (Album: %[1]s)",
-	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 %[1]s",
+	"format.mention":          "%[1]s %[2]s",
+	"format.unknown_artist":   "Unbekannter Künstler",
+	"format.unknown_title":    "Unbekannter Titel",
+	"format.unknown_mood":     "unbekannter Stil",
+	"format.track_line":       "• %[2]s von %[1]s 🔗 %[3]s\n",
+	"format.unknown_track":    "• Unbekannter Titel (ID: %[1]s)\n",
+	"format.more_tracks":      "... und %[1]d weitere",
+	"format.no_tracks_queued": "Momentan ist nichts in der Warteschlange",
+	"format.album":            " (Album: %[1]s)",
+	"format.year":             " (%[1]d)",
+	"format.url":              "\n🔗 %[1]s",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Admin-Freigabe nötig\n\n🎵 %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -96,6 +104,14 @@ var germanMessages = map[string]string{
 	// Device notifications
 	"admin.no_active_device": "🔇 Kein aktives Spotify-Gerät gefunden!\n\n" +
 		"💡 Öffne Spotify und starte irgendeine Playlist, damit ein Gerät aktiv wird.",
+
+	// Shown when both shuffle and repeat need fixing at once.
+	"bot.playback_settings_warning": "⚠️ Achtung: Shuffle ist an und Repeat steht auf einem einzelnen Song!\n\n" +
+		"🔀🔁 Bitte schalte Shuffle aus und stelle Repeat auf 'aus' oder auf die Playlist, " +
+		"sonst kann ich die Musik nicht am Laufen halten.",
+
+	// Spotify lookup failures
+	"error.spotify.track_info": "Ich konnte die Details zu diesem Song nicht lesen.",
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 Die Warteschlange scheint nicht synchron zu sein!\n\n" +

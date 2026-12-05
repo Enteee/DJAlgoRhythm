@@ -154,19 +154,18 @@ func (f *Frontend) RoomID() string {
 
 // SendText posts a bot message to the room. The chat ID is accepted for
 // interface compatibility; this frontend serves exactly one room.
-func (f *Frontend) SendText(_ context.Context, _, replyToID, text string) (string, error) {
-	return f.hub.postBot(replyToID, text), nil
+func (f *Frontend) SendText(_ context.Context, _, replyToID string, text i18n.Text) (string, error) {
+	return f.hub.postBot(replyToID, f.localizer.Render(text)), nil
 }
 
 // SendDirectMessage posts a message only the given user can see.
-func (f *Frontend) SendDirectMessage(_ context.Context, userID, text string) (string, error) {
-	return f.hub.postPrivate(userID, text), nil
+func (f *Frontend) SendDirectMessage(_ context.Context, userID string, text i18n.Text) (string, error) {
+	return f.hub.postPrivate(userID, f.localizer.Render(text)), nil
 }
 
-// EditMessage replaces a message's text. An empty newText retires the prompt's
-// controls while leaving the text in place.
-func (f *Frontend) EditMessage(_ context.Context, _, messageID, newText string) error {
-	f.hub.editMessage(messageID, newText)
+// RemoveMessageControls retires a prompt's controls, leaving its text alone.
+func (f *Frontend) RemoveMessageControls(_ context.Context, _, messageID string) error {
+	f.hub.removeControls(messageID)
 
 	return nil
 }

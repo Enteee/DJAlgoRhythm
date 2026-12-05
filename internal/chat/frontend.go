@@ -3,6 +3,8 @@ package chat
 
 import (
 	"context"
+
+	"djalgorhythm/internal/i18n"
 )
 
 // Message represents a normalized chat message from any frontend.
@@ -70,15 +72,18 @@ type Frontend interface {
 	// room is configured, and callers skip broadcasting rather than erroring.
 	RoomID() string
 
-	// SendText sends a text message to the specified chat, optionally as a reply.
-	SendText(ctx context.Context, chatID, replyToID, text string) (string, error)
+	// SendText sends a message to the specified chat, optionally as a reply.
+	//
+	// The text arrives unrendered: the frontend decides what language each
+	// person who sees it reads it in, which the producer cannot know.
+	SendText(ctx context.Context, chatID, replyToID string, text i18n.Text) (string, error)
 
 	// SendDirectMessage sends a message visible only to the given user and returns its ID.
-	SendDirectMessage(ctx context.Context, userID, text string) (string, error)
+	SendDirectMessage(ctx context.Context, userID string, text i18n.Text) (string, error)
 
-	// EditMessage replaces the text of an existing message. An empty newText means
-	// "leave the text alone but remove any interactive controls".
-	EditMessage(ctx context.Context, chatID, messageID, newText string) error
+	// RemoveMessageControls retires a message's interactive controls while leaving
+	// its text in place, so the room keeps the record of what was asked.
+	RemoveMessageControls(ctx context.Context, chatID, messageID string) error
 
 	// DeleteMessage deletes a message by its ID.
 	DeleteMessage(ctx context.Context, chatID, msgID string) error
@@ -103,7 +108,7 @@ type Frontend interface {
 
 	// AwaitApproval asks the origin message's sender to confirm a track.
 	// Only that sender's answer counts. Returns false on timeout.
-	AwaitApproval(ctx context.Context, origin *Message, prompt string, timeoutSec int) (approved bool, err error)
+	AwaitApproval(ctx context.Context, origin *Message, prompt i18n.Text, timeoutSec int) (approved bool, err error)
 
 	// AwaitAdminApproval asks the room's admins to approve a track; the first
 	// answer wins. Returns false on timeout.
@@ -126,11 +131,11 @@ type Frontend interface {
 	// While a question is outstanding, that user's next message is consumed as
 	// the answer rather than being delivered as a new message, so the reply is
 	// not also processed as a fresh request.
-	AskUser(ctx context.Context, chatID, userID, prompt string, timeoutSec int) (answer string, err error)
+	AskUser(ctx context.Context, chatID, userID string, prompt i18n.Text, timeoutSec int) (answer string, err error)
 
 	// SendQueueTrackApproval sends a queue track prompt carrying approve/deny
 	// controls and returns the message ID used to track the response.
-	SendQueueTrackApproval(ctx context.Context, chatID, trackID, message string) (string, error)
+	SendQueueTrackApproval(ctx context.Context, chatID, trackID string, message i18n.Text) (string, error)
 
 	// SetQueueTrackDecisionHandler sets the handler for queue track approval decisions.
 	SetQueueTrackDecisionHandler(handler func(ctx context.Context, trackID string, approved bool))

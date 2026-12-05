@@ -8,6 +8,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/i18n"
 )
 
 // Message Processing and LLM Integration
@@ -29,7 +30,7 @@ func (d *Dispatcher) askWhichSong(ctx context.Context, msgCtx *MessageContext, o
 		d.logger.Debug("Failed to react with thumbs down", zap.Error(err))
 	}
 
-	prompt := d.formatMessageWithMention(originalMsg, d.localizer.T("prompt.which_song"))
+	prompt := d.withMention(originalMsg, i18n.T("prompt.which_song"))
 
 	if msgCtx.RetryCount >= maxClarifications {
 		// Out of retries: leave the prompt up so the requester can simply send
@@ -76,7 +77,7 @@ func (d *Dispatcher) llmDisambiguate(ctx context.Context, msgCtx *MessageContext
 	msgCtx.State = StateLLMDisambiguate
 
 	if d.llm == nil {
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.llm.no_provider"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.llm.no_provider"))
 		return
 	}
 
@@ -105,7 +106,7 @@ func (d *Dispatcher) llmDisambiguate(ctx context.Context, msgCtx *MessageContext
 	initialSpotifyTracks, err := d.spotify.SearchTrack(ctx, normalizedQuery)
 	if err != nil {
 		d.logger.Error("Initial Spotify search failed", zap.Error(err))
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.spotify.search_failed"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.search_failed"))
 		return
 	}
 
@@ -120,7 +121,7 @@ func (d *Dispatcher) llmDisambiguate(ctx context.Context, msgCtx *MessageContext
 		rankedTracks = d.llm.RankTracks(ctx, normalizedQuery, initialSpotifyTracks)
 	} else {
 		d.logger.Debug("Stage 2: No initial Spotify results, cannot process without tracks")
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.spotify.no_matches"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.no_matches"))
 		return
 	}
 
@@ -147,7 +148,7 @@ func (d *Dispatcher) enhancedLLMDisambiguate(ctx context.Context, msgCtx *Messag
 	allSpotifyTracks := d.performTargetedSpotifySearch(ctx, rankedTracks)
 	if len(allSpotifyTracks) == 0 {
 		d.logger.Error("No Spotify tracks found for any ranked candidates")
-		d.replyError(ctx, msgCtx, originalMsg, d.localizer.T("error.spotify.no_matches"))
+		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.no_matches"))
 		return
 	}
 

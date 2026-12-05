@@ -40,8 +40,6 @@ const (
 	eventResolved = "resolved"
 	// eventDeleted tells clients to drop a message.
 	eventDeleted = "deleted"
-	// eventEdited carries replacement text for an existing message.
-	eventEdited = "edited"
 	// eventError reports a rejected client action.
 	eventError = "error"
 	// eventNowPlaying carries the currently playing track, or nothing playing.
@@ -195,8 +193,6 @@ type serverEvent struct {
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`
-	// Text carries replacement text for edited events.
-	Text string `json:"text,omitempty"`
 	// QuestionID is the subject of resolved events.
 	QuestionID string `json:"questionId,omitempty"`
 	// Reason explains an error event.

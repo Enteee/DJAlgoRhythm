@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"djalgorhythm/internal/i18n"
 )
 
 func TestAskUserAnsweredThroughThePrompt(t *testing.T) {
@@ -15,7 +17,7 @@ func TestAskUserAnsweredThroughThePrompt(t *testing.T) {
 	answers := make(chan string, 1)
 	go func() {
 		answer, _ := room.frontend.AskUser(context.Background(), RoomID, target.self.ID,
-			"Which song do you mean?", 30)
+			i18n.Raw("Which song do you mean?"), 30)
 		answers <- answer
 	}()
 
@@ -62,7 +64,7 @@ func TestAskUserConsumesTheNextMessage(t *testing.T) {
 	answers := make(chan string, 1)
 	go func() {
 		answer, _ := room.frontend.AskUser(context.Background(), RoomID, target.self.ID,
-			"Which song do you mean?", 30)
+			i18n.Raw("Which song do you mean?"), 30)
 		answers <- answer
 	}()
 
@@ -92,7 +94,7 @@ func TestAskUserTimesOutEmpty(t *testing.T) {
 	room := newTestRoom(t, nil)
 	target := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 
-	answer, err := room.frontend.AskUser(context.Background(), RoomID, target.self.ID, "Which song?", 0)
+	answer, err := room.frontend.AskUser(context.Background(), RoomID, target.self.ID, i18n.Raw("Which song?"), 0)
 	if err != nil {
 		t.Fatalf("AskUser returned error: %v", err)
 	}

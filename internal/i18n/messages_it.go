@@ -20,9 +20,17 @@ var italianMessages = map[string]string{
 		"È questo che cercavi?",
 
 	// Format helpers composed into the prompts above
-	"format.album": " (Album: %[1]s)",
-	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 %[1]s",
+	"format.mention":          "%[1]s %[2]s",
+	"format.unknown_artist":   "Artista sconosciuto",
+	"format.unknown_title":    "Brano sconosciuto",
+	"format.unknown_mood":     "stile sconosciuto",
+	"format.track_line":       "• %[2]s di %[1]s 🔗 %[3]s\n",
+	"format.unknown_track":    "• Brano sconosciuto (ID: %[1]s)\n",
+	"format.more_tracks":      "... e altri %[1]d",
+	"format.no_tracks_queued": "Per ora non c'è niente in coda",
+	"format.album":            " (Album: %[1]s)",
+	"format.year":             " (%[1]d)",
+	"format.url":              "\n🔗 %[1]s",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Serve l'approvazione di un admin\n\n🎵 %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -92,6 +100,15 @@ var italianMessages = map[string]string{
 	// Device notifications
 	"admin.no_active_device": "🔇 Nessun dispositivo Spotify attivo!\n\n" +
 		"💡 Apri Spotify e avvia una qualsiasi playlist per attivare un dispositivo.",
+
+	// Shown when both shuffle and repeat need fixing at once.
+	"bot.playback_settings_warning": "⚠️ Attenzione: la riproduzione casuale è attiva " +
+		"e la ripetizione è impostata sul singolo brano!\n\n" +
+		"🔀🔁 Disattiva il casuale e metti la ripetizione su «disattivata» o sulla playlist, " +
+		"altrimenti non riesco a far andare avanti la musica.",
+
+	// Spotify lookup failures
+	"error.spotify.track_info": "Non sono riuscito a leggere i dettagli di questo brano.",
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 La coda sembra non essere più sincronizzata!\n\n" +

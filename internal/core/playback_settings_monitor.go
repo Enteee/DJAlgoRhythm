@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/i18n"
 )
 
 // Playback Settings Monitoring
@@ -131,27 +133,22 @@ func (d *Dispatcher) attemptPlaybackSettingsCorrection(ctx context.Context, comp
 }
 
 // generatePlaybackSettingsWarningMessage creates a warning message based on settings issues.
-func (d *Dispatcher) generatePlaybackSettingsWarningMessage(compliance *PlaybackCompliance) string {
-	var parts []string
-
-	// Add appropriate warning based on specific issues
-	if !compliance.IsCorrectShuffle {
-		parts = append(parts, d.localizer.T("bot.shuffle_warning"))
+//
+// bot.playback_settings_warning used to be returned here for the both-wrong
+// case and for the unreachable fallback, but the key existed in no catalog, so
+// administrators were sent the literal string "bot.playback_settings_warning".
+// It is a real message now, and the unreachable branch says what it is.
+func (d *Dispatcher) generatePlaybackSettingsWarningMessage(compliance *PlaybackCompliance) i18n.Text {
+	switch {
+	case !compliance.IsCorrectShuffle && !compliance.IsCorrectRepeat:
+		return i18n.T("bot.playback_settings_warning")
+	case !compliance.IsCorrectShuffle:
+		return i18n.T("bot.shuffle_warning")
+	case !compliance.IsCorrectRepeat:
+		return i18n.T("bot.repeat_warning")
+	default:
+		// The caller only asks when something is wrong, so this is unreachable;
+		// naming both settings is the least wrong thing to say if it ever is.
+		return i18n.T("bot.playback_settings_warning")
 	}
-
-	if !compliance.IsCorrectRepeat {
-		parts = append(parts, d.localizer.T("bot.repeat_warning"))
-	}
-
-	// If we have multiple issues, combine them; otherwise use the single issue message
-	if len(parts) > 1 {
-		// Multiple issues - use comprehensive warning
-		return d.localizer.T("bot.playback_settings_warning")
-	} else if len(parts) == 1 {
-		// Single issue
-		return parts[0]
-	}
-
-	// Fallback (shouldn't happen as this function should only be called when there are issues)
-	return d.localizer.T("bot.playback_settings_warning")
 }

@@ -25,9 +25,17 @@ var frenchMessages = map[string]string{
 		"C'est bien celui-là ?",
 
 	// Format helpers composed into the prompts above
-	"format.album": " (Album : %[1]s)",
-	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 %[1]s",
+	"format.mention":          "%[1]s %[2]s",
+	"format.unknown_artist":   "Artiste inconnu",
+	"format.unknown_title":    "Morceau inconnu",
+	"format.unknown_mood":     "style inconnu",
+	"format.track_line":       "• %[2]s de %[1]s 🔗 %[3]s\n",
+	"format.unknown_track":    "• Morceau inconnu (ID : %[1]s)\n",
+	"format.more_tracks":      "... et %[1]d de plus",
+	"format.no_tracks_queued": "Rien en file pour le moment",
+	"format.album":            " (Album : %[1]s)",
+	"format.year":             " (%[1]d)",
+	"format.url":              "\n🔗 %[1]s",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Validation d'un admin requise\n\n🎵 %[2]s de %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -97,6 +105,15 @@ var frenchMessages = map[string]string{
 	// Device notifications
 	"admin.no_active_device": "🔇 Aucun appareil Spotify actif !\n\n" +
 		"💡 Ouvre Spotify et lance n'importe quelle playlist pour activer un appareil.",
+
+	// Shown when both shuffle and repeat need fixing at once.
+	"bot.playback_settings_warning": "⚠️ Attention : la lecture aléatoire est activée " +
+		"et la répétition est réglée sur un seul morceau !\n\n" +
+		"🔀🔁 Désactive l'aléatoire et mets la répétition sur « désactivée » ou sur la playlist, " +
+		"sinon je ne peux pas faire avancer la musique.",
+
+	// Spotify lookup failures
+	"error.spotify.track_info": "Je n'ai pas réussi à lire les détails de ce morceau.",
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 La file d'attente ne semble plus synchronisée !\n\n" +
