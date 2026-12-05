@@ -159,3 +159,72 @@ func TestARampIsBoundedInApiCalls(t *testing.T) {
 		t.Fatalf("ramp ended at %d, want 0", last)
 	}
 }
+
+// TestSkippingWithAnEmptyRoomQueueStillPlaysThePlaylist is the bug this fixes.
+//
+// "Put our next track in place first" used to read only the pending queue, so
+// an empty room queue counted as nothing to play even with a playlist full of
+// unplayed songs. The skip then handed the floor to Spotify — and at the end of
+// the playing context that is not autoplay, it is silence.
+func TestSkippingWithAnEmptyRoomQueueStillPlaysThePlaylist(t *testing.T) {
+	spotify := &spotifyStub{
+		volume:   70,
+		playlist: playlistOf("p1", "p2"),
+	}
+	dispatcher := newFadeTestDispatcher(t, spotify)
+
+	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
+		t.Fatalf("SkipCurrentTrack: %v", err)
+	}
+
+	if len(spotify.queued) != 1 || spotify.queued[0] != "p1" {
+		t.Fatalf("queued %v before skipping, want the next playlist track", spotify.queued)
+	}
+
+	if spotify.skips != 1 {
+		t.Fatalf("skips = %d, want 1", spotify.skips)
+	}
+
+	// And it is used up, or the walk would offer it again a moment later.
+	if !dispatcher.committed.has("p1") {
+		t.Error("the track queued by the skip was not recorded as used")
+	}
+}
+
+// TestSkippingIntoSilenceIsRefused. With nothing left anywhere, a skip does not
+// move the music on — it ends the playing context. Saying so beats killing the
+// party quietly, and it is recoverable: add a song and skip again.
+func TestSkippingIntoSilenceIsRefused(t *testing.T) {
+	spotify := &spotifyStub{volume: 70}
+	dispatcher := newFadeTestDispatcher(t, spotify)
+
+	err := dispatcher.SkipCurrentTrack(context.Background())
+	if !errors.Is(err, ErrNothingToPlayNext) {
+		t.Fatalf("skip with nothing to follow = %v, want %v", err, ErrNothingToPlayNext)
+	}
+
+	if spotify.skips != 0 {
+		t.Fatalf("skips = %d, want the current track left playing", spotify.skips)
+	}
+
+	// And nothing was faded, so the room is not left quieter than it was.
+	if len(spotify.volumeSteps) != 0 {
+		t.Fatalf("volume was changed %d times for a refused skip", len(spotify.volumeSteps))
+	}
+}
+
+// TestSkippingPrefersARequestOverThePlaylist keeps the room's choice ahead of
+// the autodj's, which is the whole reason the queue exists.
+func TestSkippingPrefersARequestOverThePlaylist(t *testing.T) {
+	spotify := &spotifyStub{volume: 70, playlist: playlistOf("p1")}
+	dispatcher := newFadeTestDispatcher(t, spotify)
+	dispatcher.pending.add(track("requested", 3), "ana")
+
+	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
+		t.Fatalf("SkipCurrentTrack: %v", err)
+	}
+
+	if len(spotify.queued) != 1 || spotify.queued[0] != "requested" {
+		t.Fatalf("queued %v, want the request ahead of the playlist", spotify.queued)
+	}
+}

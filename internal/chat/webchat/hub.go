@@ -45,6 +45,9 @@ var (
 	// Spotify between the list being drawn and the button being pressed.
 	errQueueEntryGone = errors.New("webchat: that track is already queued and can no longer be changed")
 	errNoPlayback     = errors.New("webchat: no active Spotify device to control")
+	// errNothingToPlayNext reports a skip refused because nothing would follow
+	// it, which would stop the music rather than move it on.
+	errNothingToPlayNext = errors.New("webchat: nothing queued to play after this one")
 	// errUnknownLanguage reports a language code this build does not carry.
 	errUnknownLanguage = errors.New("webchat: unsupported language")
 	// errQueueActionFailed is the catch-all: the detail is logged, not shown,

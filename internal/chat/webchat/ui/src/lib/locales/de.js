@@ -108,6 +108,8 @@ export default {
   'error.votingTooFast': 'Langsam – zu viele Stimmen.',
   'error.queueEntryGone': 'Der Song ist schon an Spotify übergeben und nicht mehr änderbar.',
   'error.noPlayback': 'Kein aktives Spotify-Gerät zum Steuern.',
+  'error.nothingToPlayNext':
+    'Danach ist nichts in der Warteschlange — Überspringen würde die Musik stoppen. Füg zuerst einen Song hinzu.',
   'error.unsupportedLanguage': 'Diese Sprache gibt es nicht.',
   'error.queueActionFailed': 'Die Queue liess sich nicht ändern. Versuch es nochmal.',
   'error.copyFailed': 'Kopieren hat nicht funktioniert; markier den Link und kopier ihn selbst.',

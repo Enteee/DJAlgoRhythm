@@ -107,6 +107,8 @@ export default {
   'error.votingTooFast': 'Langsam – z viu Stimme.',
   'error.queueEntryGone': 'Das Lied isch scho a Spotify übergä und nid me änderbar.',
   'error.noPlayback': 'Kei aktivs Spotify-Grät zum Stüüre.',
+  'error.nothingToPlayNext':
+    'Dernah isch nüt i de Warteschlange — Überspringe würd d Musig stoppe. Füeg zerscht en Song dezue.',
   'error.queueActionFailed': 'D Queue het sech nid ändere la. Probier s nomau.',
   'error.copyFailed': 'Kopiere het nid funktioniert; markier dr Link und kopier ne säuber.',
 };

@@ -26,6 +26,10 @@ var (
 	ErrUnknownQueueEntry = errors.New("unknown queue entry")
 	// ErrInvalidVote reports a vote value outside up/down/none.
 	ErrInvalidVote = errors.New("invalid vote")
+	// ErrNothingToPlayNext reports that a skip was refused because nothing
+	// would follow it. Skipping then does not hand over to Spotify's autoplay,
+	// it ends the playing context, and the room goes quiet.
+	ErrNothingToPlayNext = errors.New("nothing to play next")
 )
 
 // PendingEntry is one accepted request waiting to be handed to Spotify.

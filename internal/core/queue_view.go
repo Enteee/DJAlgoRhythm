@@ -236,7 +236,13 @@ func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
 	// Put our next track in place first. Skipping with nothing of ours queued
 	// hands the floor to Spotify's own autoplay, which would throw away
 	// whatever the room voted to the front.
-	d.ensureNextTrackQueued(ctx)
+	//
+	// And with nothing to hand over at all, a skip is worse than refusing: at
+	// the end of the playing context it stops the music rather than moving it
+	// on. Better to say so than to kill the party silently.
+	if !d.ensureNextTrackQueued(ctx) {
+		return ErrNothingToPlayNext
+	}
 
 	if err := d.skipWithFade(ctx); err != nil {
 		return err
@@ -368,13 +374,15 @@ func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, t
 	return track
 }
 
-// ensureNextTrackQueued pushes the top pending track to Spotify when nothing of
-// ours is queued, so that what plays next is the room's choice rather than
-// Spotify's autoplay.
+// ensureNextTrackQueued hands Spotify something to play after the current
+// track, and reports whether anything of ours will.
 //
-// It is best-effort: with nothing requested, or if the push fails, Spotify
-// carries on with the playing context, which is a worse pick but never silence.
-func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
+// It asks the same question the management loop asks — requests first, then the
+// playlist walk — rather than reading only the pending queue. Reading only
+// pending meant an empty room queue counted as "nothing to play" even with a
+// playlist full of unplayed songs, so a skip handed the floor to Spotify, and
+// at the end of the playing context that is not autoplay but silence.
+func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 	// The same lock the management loop pushes under. Without it both can read
 	// an empty shadow queue and both post, and Spotify's append-only queue then
 	// plays the track twice with no way to take either back.
@@ -384,19 +392,33 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
 	if d.GetShadowQueueSize() > 0 {
 		// Already ours, and Spotify's queue is append-only, so adding more
 		// would only push the room's choice further away.
-		return
+		return true
 	}
 
-	tracks := d.pendingTracks()
-	if len(tracks) == 0 {
-		return
+	candidates, source, err := d.nextCandidates(ctx)
+	if err != nil {
+		d.logger.Warn("Could not work out what to play after a skip", zap.Error(err))
+
+		return false
 	}
 
-	if err := d.queueToSpotifyLocked(ctx, &tracks[0], sourceRequest); err != nil {
+	if len(candidates) == 0 {
+		return false
+	}
+
+	if err := d.queueToSpotifyLocked(ctx, &candidates[0], source); err != nil {
 		d.logger.Warn("Could not queue the next track before skipping",
-			zap.String("trackID", tracks[0].ID),
+			zap.String("trackID", candidates[0].ID),
 			zap.Error(err))
+
+		return false
 	}
+
+	// Recorded as used up, exactly as the loop's own push does. Without this
+	// the walk would offer the same song again later.
+	d.committed.commit(candidates[0].ID, commitReasonQueued, source == sourceWalk)
+
+	return true
 }
 
 // releaseRequest lets a track be asked for again, because the request for it

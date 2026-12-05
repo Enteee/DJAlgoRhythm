@@ -20,6 +20,7 @@ const (
 	codeVotingTooFast      = "votingTooFast"
 	codeQueueEntryGone     = "queueEntryGone"
 	codeNoPlayback         = "noPlayback"
+	codeNothingToPlayNext  = "nothingToPlayNext"
 	codeUnsupportedLang    = "unsupportedLanguage"
 	codeQueueActionFailed  = "queueActionFailed"
 	codeSomethingWentWrong = "generic"
@@ -38,6 +39,7 @@ var errorCodes = map[error]string{
 	errVotingTooFast:     codeVotingTooFast,
 	errQueueEntryGone:    codeQueueEntryGone,
 	errNoPlayback:        codeNoPlayback,
+	errNothingToPlayNext: codeNothingToPlayNext,
 	errUnknownLanguage:   codeUnsupportedLang,
 	errQueueActionFailed: codeQueueActionFailed,
 }

@@ -109,6 +109,8 @@ export default {
   'error.votingTooFast': 'Doucement — trop de votes.',
   'error.queueEntryGone': 'Ce morceau est déjà transmis à Spotify et ne peut plus être modifié.',
   'error.noPlayback': 'Aucun appareil Spotify actif à contrôler.',
+  'error.nothingToPlayNext':
+    "Rien n'est en file après ce morceau : passer couperait la musique. Ajoute d'abord un morceau.",
   'error.unsupportedLanguage': "Cette langue n'est pas disponible.",
   'error.queueActionFailed': "La file n'a pas pu être modifiée. Réessaie.",
   'error.copyFailed': 'La copie a échoué ; sélectionne le lien et copie-le à la main.',
