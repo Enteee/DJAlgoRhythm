@@ -168,8 +168,7 @@ func getTestsWithPlaceholders() map[string]int {
 // getTestsWithoutPlaceholders returns the test cases for messages without placeholders.
 func getTestsWithoutPlaceholders() []string {
 	return []string{
-		"admin.no_active_device",         // device notification message
-		"admin.insufficient_permissions", // bot permissions notification message
+		"admin.no_active_device", // device notification message
 	}
 }
 

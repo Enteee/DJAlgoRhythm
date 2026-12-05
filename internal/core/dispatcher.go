@@ -150,9 +150,6 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	// Start playback settings monitoring
 	go d.runPlaybackSettingsMonitoring(ctx)
 
-	// Start admin permissions monitoring
-	go d.runAdminPermissionsMonitoring(ctx)
-
 	// Start shadow queue maintenance
 	go d.runShadowQueueMaintenance(ctx)
 
@@ -450,6 +447,5 @@ func (d *Dispatcher) isHelpRequest(ctx context.Context, text string) bool {
 
 const (
 	playbackSettingsCheckInterval = 30 * time.Second // Check playback settings every 30 seconds
-	adminPermissionsCheckInterval = 60 * time.Second // Check admin permissions every 60 seconds
 	maxPlaylistTracksToQueue      = 10               // Maximum playlist tracks to queue at once
 )

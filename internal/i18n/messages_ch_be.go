@@ -78,19 +78,9 @@ var berneseGermanMessages = map[string]string{
 		"🔁 Bitte ändere d Repeat-Modus uf 'us' oder 'Playlist' fürs Auto-DJing. " +
 		"Track-Repeat verhinderet Playlist-Fortschritt.",
 
-	// Queue track approval messages
-
 	// Device notifications
 	"admin.no_active_device": "🔇 Kei aktivi Spotify-Grät gfunde!\n\n" +
 		"💡 Mach Spotify uf und fang a spile vo irgendere Playlist zum es Grät z'aktiviere.",
-
-	// Bot permissions notifications
-	"admin.insufficient_permissions": "🔐 Bot-Admin-Berechtigunge nötig!\n\n" +
-		"Dr Bot brucht Administrator-Berechtigunge i dr Gruppe zum richtig z'funktioniere.\n\n" +
-		"Bitte:\n" +
-		"• Mach dr Bot zum Administrator i dr Gruppe\n" +
-		"• Gwüssi Bot-Features funktioniered nur mit Admin-Status\n\n" +
-		"💡 Admin-Berechtigunge ermögliched em Bot Events z'empfange und Gruppe-Interaktione z'verwalte.",
 
 	// Queue sync notifications
 	"admin.queue_sync_warning": "🚨 Queue-Sync Problem detected!\n\n" +
