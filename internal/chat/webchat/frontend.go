@@ -291,3 +291,57 @@ func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 
 	f.hub.broadcast(f.hub.setNowPlaying(wire))
 }
+
+// SetQueueController hands the frontend the playback control behind the queue
+// panel's buttons. main.go calls it once the dispatcher exists.
+func (f *Frontend) SetQueueController(control QueueController) {
+	f.hub.setQueueControl(control)
+}
+
+// UpdateQueue publishes the upcoming queue to everyone in the room.
+//
+// Like UpdateNowPlaying this is a concrete method rather than part of
+// chat.Frontend: Telegram has no panel to render a queue in.
+func (f *Frontend) UpdateQueue(view *core.QueueView) {
+	if view == nil {
+		return
+	}
+
+	entries := make([]wireQueueEntry, 0, len(view.Committed)+len(view.Pending))
+
+	for i := range view.Committed {
+		committed := &view.Committed[i]
+		entries = append(entries, wireQueueEntry{
+			Title:       committed.Track.Title,
+			Artist:      committed.Track.Artist,
+			ArtPath:     f.art.announce(committed.Track.ID, committed.Track.ArtworkURL),
+			RequestedBy: committed.RequestedBy,
+			Committed:   true,
+			PlaysInMs:   committed.PlaysIn.Milliseconds(),
+			DurationMs:  committed.Track.Duration.Milliseconds(),
+		})
+	}
+
+	// Estimates for the pending tail accumulate from where the committed head
+	// ends, which is what makes the two zones read as one queue.
+	playsIn := view.PendingStartsIn
+
+	for i := range view.Pending {
+		pending := &view.Pending[i]
+		entries = append(entries, wireQueueEntry{
+			ID:          pending.ID,
+			Title:       pending.Track.Title,
+			Artist:      pending.Track.Artist,
+			ArtPath:     f.art.announce(pending.Track.ID, pending.Track.ArtworkURL),
+			RequestedBy: pending.RequestedBy,
+			Score:       pending.Score,
+			Votes:       pending.Votes,
+			PlaysInMs:   playsIn.Milliseconds(),
+			DurationMs:  pending.Track.Duration.Milliseconds(),
+		})
+
+		playsIn += pending.Track.Duration
+	}
+
+	f.hub.broadcast(f.hub.setQueue(&wireQueue{Entries: entries}))
+}

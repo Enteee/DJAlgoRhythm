@@ -35,6 +35,10 @@ type InputMessage struct {
 // recognize it.
 var ErrNothingPlaying = errors.New("no track currently playing")
 
+// ErrNoActiveDevice reports that no Spotify device is available to control, so
+// playback commands such as skip cannot be delivered.
+var ErrNoActiveDevice = errors.New("no active Spotify device")
+
 // Track represents a music track with its metadata and identifiers.
 type Track struct {
 	ID       string
@@ -131,6 +135,11 @@ type SpotifyClient interface {
 	AddToQueue(ctx context.Context, trackID string) error
 	GetPlaylistTracksWithDetails(ctx context.Context, playlistID string) ([]Track, error)
 	GetQueueTrackIDs(ctx context.Context) ([]string, error)
+	// GetQueueTracks returns the playback queue in full, including artwork.
+	GetQueueTracks(ctx context.Context) ([]Track, error)
+	// SkipCurrentTrack advances playback. It returns ErrNoActiveDevice when
+	// there is nothing to control.
+	SkipCurrentTrack(ctx context.Context) error
 	GetCurrentTrackID(ctx context.Context) (string, error)
 	// GetCurrentTrack returns the playing track in full, including artwork.
 	// It returns ErrNothingPlaying when playback is stopped or paused.

@@ -49,6 +49,12 @@ type Dispatcher struct {
 	nowPlaying nowPlayingState
 	requesters *lru.Cache[string, string]
 
+	// The app-owned ordering of accepted requests, and its publication.
+	// Requests wait here so that voting can reorder them and admins can remove
+	// them: once handed to Spotify a track is immovable.
+	pending *pendingQueue
+	queue   queueState
+
 	messageContexts map[string]*MessageContext
 	contextMutex    sync.RWMutex
 
@@ -98,6 +104,7 @@ func NewDispatcher(
 		localizer:               i18n.NewLocalizer(config.App.Language),
 		floodgate:               flood.New(config.App.FloodLimitPerMinute),
 		requesters:              newRequesterCache(),
+		pending:                 newPendingQueue(),
 		warningManager:          NewAdminWarningManager(frontend, logger),
 		messageContexts:         make(map[string]*MessageContext),
 		pendingApprovalMessages: make(map[string]*queueApprovalContext),
@@ -149,8 +156,9 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	// Start shadow queue maintenance
 	go d.runShadowQueueMaintenance(ctx)
 
-	// Start now-playing publication (no-op unless a frontend registered interest)
-	go d.runNowPlayingMonitoring(ctx)
+	// Start now-playing and queue publication (no-op unless a frontend
+	// registered interest)
+	go d.runPlaybackMonitoring(ctx)
 
 	// Begin listening for messages
 	return d.frontend.Listen(ctx, d.handleMessage)

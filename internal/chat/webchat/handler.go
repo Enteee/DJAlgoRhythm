@@ -101,6 +101,13 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 		sess.Role = role
 	}
 
+	if role.IsAdmin() {
+		// Promote any socket this identity already has open, so the controls
+		// appear in a tab that joined as a guest instead of only after a
+		// reconnect.
+		f.hub.promote(sess.UserID, role)
+	}
+
 	if err := f.sessions.write(w, sess); err != nil {
 		f.logger.Error("Failed to issue a session cookie", zap.Error(err))
 		http.Error(w, "could not start a session", http.StatusInternalServerError)

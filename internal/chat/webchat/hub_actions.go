@@ -1,11 +1,14 @@
 package webchat
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/core"
 )
 
 // register attaches a connection to the room and returns the hello event that
@@ -39,6 +42,7 @@ func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
 		// reconnect.
 		NowPlaying:      h.nowPlaying,
 		NowPlayingKnown: true,
+		Queue:           h.queue,
 	}
 }
 
@@ -542,6 +546,10 @@ func (h *Hub) closeAll() {
 	for _, c := range conns {
 		c.close()
 	}
+
+	// Guarded, because shutdown reaches this both through Listen returning and
+	// through the HTTP server's shutdown hook.
+	h.votesStop.Do(h.votes.Stop)
 }
 
 // answerPendingQuestion routes text to an outstanding free-text question aimed
@@ -572,4 +580,82 @@ func (h *Hub) answerPendingQuestion(userID, text string) bool {
 	h.broadcast(&serverEvent{Type: eventResolved, QuestionID: pending.id})
 
 	return true
+}
+
+// roleOf returns the role recorded for userID, defaulting to member.
+//
+// The role is always read live rather than cached on the connection, so that
+// someone who opens the admin link in an existing session gains the admin
+// controls on the socket they already have.
+func (h *Hub) roleOf(userID string) chat.Role {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if user, ok := h.users[userID]; ok {
+		return user.role
+	}
+
+	return chat.RoleMember
+}
+
+// voteQueueEntry records one participant's vote on a pending entry.
+//
+// Anyone may vote. The dispatcher publishes the reordered queue, so there is
+// nothing to broadcast here.
+func (h *Hub) voteQueueEntry(ctx context.Context, userID, entryID string, direction int) error {
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	if !h.votes.CheckMessage(h.roomID, userID) {
+		return errVotingTooFast
+	}
+
+	return queueActionError(control.VoteQueueEntry(ctx, entryID, userID, direction))
+}
+
+// removeQueueEntry drops a pending entry on an administrator's behalf.
+func (h *Hub) removeQueueEntry(ctx context.Context, userID, entryID string) error {
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	if !h.roleOf(userID).IsAdmin() {
+		return errAdminOnly
+	}
+
+	return queueActionError(control.RemoveQueueEntry(ctx, entryID))
+}
+
+// skipTrack skips the playing track on an administrator's behalf.
+func (h *Hub) skipTrack(ctx context.Context, userID string) error {
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	if !h.roleOf(userID).IsAdmin() {
+		return errAdminOnly
+	}
+
+	return queueActionError(control.SkipCurrentTrack(ctx))
+}
+
+// queueActionError turns the dispatcher's errors into something worth showing
+// a participant, and keeps Spotify's own wrapped messages out of the room.
+func queueActionError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, core.ErrUnknownQueueEntry):
+		return errQueueEntryGone
+	case errors.Is(err, core.ErrNoActiveDevice):
+		return errNoPlayback
+	case errors.Is(err, core.ErrInvalidVote):
+		return err
+	default:
+		return errQueueActionFailed
+	}
 }

@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	// artCacheSize is how many covers are held in memory. Only the playing
-	// track is ever requested, so a handful covers rewinds and skips.
-	artCacheSize = 32
+	// artCacheSize is how many covers are held in memory. The playing track and
+	// everything in the queue panel are requested, so this comfortably covers a
+	// full queue plus recent history.
+	artCacheSize = 128
 	// artFetchTimeout bounds one upstream image fetch.
 	artFetchTimeout = 10 * time.Second
 	// artMaxBytes caps a cover download. Spotify's 300px covers are tens of

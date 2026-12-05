@@ -33,6 +33,14 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 #typing { min-height:1.1em; padding:0 .75rem; color:var(--dim); font-size:.82em; }
 #jump { position:fixed; right:1rem; bottom:4.5rem; z-index:4; background:#222835; color:var(--fg); border:1px solid var(--line); border-radius:999px; padding:.35rem .6rem; cursor:pointer; box-shadow:0 .25rem .75rem rgb(0 0 0 / 45%); }
 #invites { padding:.5rem .9rem; border-top:1px solid var(--line); font-size:.8em; color:var(--dim); overflow-wrap:anywhere; }
+#queue { padding:.5rem .9rem; border-top:1px solid var(--line); font-size:.82em; max-height:14rem; overflow-y:auto; }
+#queue h2 { font-size:.95em; margin:0 0 .35rem; display:flex; gap:.5rem; align-items:center; }
+#queue ol { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.25rem; }
+#queue li { display:flex; gap:.4rem; align-items:center; }
+#queue .q-about { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#queue .q-by, #queue .q-lock { color:var(--dim); font-size:.9em; }
+#queue button { background:#222835; color:var(--fg); border:1px solid var(--line); border-radius:.3rem; padding:.05rem .35rem; cursor:pointer; font-size:.9em; }
+#queue button.mine { border-color:var(--accent); color:var(--accent); }
 #banner { background:#3a2c12; color:#f0d9a8; padding:.4rem .9rem; font-size:.82em; }
 </style>
 </head>
@@ -44,6 +52,7 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 <button id="jump" hidden title="Jump to the latest messages">↓</button>
 <div id="typing"></div>
 <form id="composer"><input id="box" placeholder="Request a song, or just chat…" autocomplete="off"><button class="send">Send</button></form>
+<div id="queue" hidden></div>
 <div id="invites"></div>
 <script>
 const log = document.getElementById('log');
@@ -147,6 +156,7 @@ function onEvent(e) {
     if (e.invites) showInvites(e.invites);
     // nowPlayingKnown distinguishes "nothing playing" from "not about playback".
     if (e.nowPlayingKnown) showNowPlaying(e.nowPlaying);
+    if (e.queue) showQueue(e.queue);
   } else if (e.type === 'message') {
     upsert(e.message);
   } else if (e.type === 'reaction') {
@@ -170,6 +180,8 @@ function onEvent(e) {
     showPresence(e.presence);
   } else if (e.type === 'nowPlaying') {
     showNowPlaying(e.nowPlaying);
+  } else if (e.type === 'queue') {
+    showQueue(e.queue);
   } else if (e.type === 'typing') {
     if (state.self && e.typing.id === state.self.id) return;
     const t = document.getElementById('typing');
@@ -189,6 +201,45 @@ function showNowPlaying(track) {
   let html = '♪ <b>' + esc(track.title) + '</b> — ' + esc(track.artist);
   if (track.requestedBy) html += ' · ' + esc(track.requestedBy);
   el.innerHTML = html;
+}
+
+function isAdmin() {
+  return !!state.self && (state.self.role === 'admin' || state.self.role === 'owner');
+}
+
+// Committed entries carry no ID and get no controls: Spotify's queue is
+// append-only, so they can only be skipped.
+function showQueue(q) {
+  const el = document.getElementById('queue');
+  const entries = (q && q.entries) || [];
+  el.hidden = entries.length === 0;
+  if (el.hidden) { el.innerHTML = ''; return; }
+
+  let html = '<h2>Up next' + (isAdmin() ? ' <button id="q-skip">Skip current</button>' : '') + '</h2><ol>';
+  for (const entry of entries) {
+    const mine = state.self && entry.votes ? (entry.votes[state.self.id] || 0) : 0;
+    html += '<li><span class="q-about">' + esc(entry.title) + ' — ' + esc(entry.artist) +
+      (entry.requestedBy ? ' <span class="q-by">· ' + esc(entry.requestedBy) + '</span>' : '') + '</span>';
+    if (entry.committed) {
+      html += '<span class="q-lock">queued</span>';
+    } else {
+      html += '<button class="q-up' + (mine === 1 ? ' mine' : '') + '" data-id="' + esc(entry.id) + '">▲</button>' +
+        '<span>' + (entry.score || 0) + '</span>' +
+        '<button class="q-down' + (mine === -1 ? ' mine' : '') + '" data-id="' + esc(entry.id) + '">▼</button>';
+      if (isAdmin()) html += '<button class="q-drop" data-id="' + esc(entry.id) + '">✕</button>';
+    }
+    html += '</li>';
+  }
+  el.innerHTML = html + '</ol>';
+
+  el.querySelectorAll('.q-up').forEach(b =>
+    b.onclick = () => send({ type: 'voteQueue', entryId: b.dataset.id, vote: 1 }));
+  el.querySelectorAll('.q-down').forEach(b =>
+    b.onclick = () => send({ type: 'voteQueue', entryId: b.dataset.id, vote: -1 }));
+  el.querySelectorAll('.q-drop').forEach(b =>
+    b.onclick = () => send({ type: 'removeQueue', entryId: b.dataset.id }));
+  const skip = document.getElementById('q-skip');
+  if (skip) skip.onclick = () => send({ type: 'skipTrack' });
 }
 
 function showPresence(users) {

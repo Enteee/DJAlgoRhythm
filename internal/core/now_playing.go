@@ -91,13 +91,14 @@ func (d *Dispatcher) requesterFor(trackID string) string {
 	return name
 }
 
-// runNowPlayingMonitoring polls the playing track and publishes changes.
+// runPlaybackMonitoring polls playback and publishes the playing track and the
+// queue.
 //
-// It exits immediately when no observer is registered, so the Telegram frontend
-// pays nothing for a feature it cannot display.
-func (d *Dispatcher) runNowPlayingMonitoring(ctx context.Context) {
-	if d.nowPlayingObserver() == nil {
-		d.logger.Debug("No now-playing observer registered, skipping its poll")
+// It exits immediately when neither has an observer, so the Telegram frontend
+// pays nothing for features it cannot display.
+func (d *Dispatcher) runPlaybackMonitoring(ctx context.Context) {
+	if d.nowPlayingObserver() == nil && d.queueObserver() == nil {
+		d.logger.Debug("No playback observer registered, skipping its poll")
 
 		return
 	}
@@ -110,16 +111,26 @@ func (d *Dispatcher) runNowPlayingMonitoring(ctx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	d.publishNowPlaying(ctx)
+	d.publishPlayback(ctx)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			d.publishNowPlaying(ctx)
+			d.publishPlayback(ctx)
 		}
 	}
+}
+
+// publishPlayback publishes both playback displays from one tick.
+//
+// The queue is republished unconditionally rather than on change, because every
+// estimated time in it counts down. The reads behind it are shared with
+// now-playing and cached for committedCacheTTL, so a tick costs one extra call.
+func (d *Dispatcher) publishPlayback(ctx context.Context) {
+	d.publishNowPlaying(ctx)
+	d.publishQueue(ctx)
 }
 
 // publishNowPlaying reads current playback and notifies the observer when it

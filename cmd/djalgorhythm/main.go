@@ -388,10 +388,18 @@ func initializeServices(ctx context.Context) (*services, error) {
 	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
-	// Only the web chat can display now-playing, so the poll stays idle for
-	// frontends that did not ask for it.
+	// Only the web chat can display playback, so the poll behind it stays idle
+	// for frontends that did not ask for it.
 	if selected.nowPlayingTo != nil {
 		dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
+	}
+
+	if selected.queueTo != nil {
+		dispatcher.SetQueueObserver(selected.queueTo)
+	}
+
+	if selected.controlWith != nil {
+		selected.controlWith(dispatcher)
 	}
 
 	return &services{
@@ -419,12 +427,17 @@ func createChatFrontend() (*chatFrontend, error) {
 }
 
 // chatFrontend is the selected frontend together with anything only that
-// implementation can offer: HTTP routes to mount, and a sink for now-playing
-// updates. Both are nil for frontends that do not want them.
+// implementation can offer: HTTP routes to mount, sinks for playback updates,
+// and a hook for playback control. All are nil for frontends that do not want
+// them.
 type chatFrontend struct {
 	frontend     chat.Frontend
 	mounts       []httpserver.Mount
 	nowPlayingTo func(*core.NowPlaying)
+	queueTo      func(*core.QueueView)
+	// controlWith hands the frontend the dispatcher once it exists, which is how
+	// the queue panel's vote, remove and skip buttons reach playback.
+	controlWith func(webchat.QueueController)
 }
 
 func createTelegramFrontend() chat.Frontend {
@@ -484,6 +497,8 @@ func createWebchatFrontend() (*chatFrontend, error) {
 		frontend:     frontend,
 		mounts:       mounts,
 		nowPlayingTo: frontend.UpdateNowPlaying,
+		queueTo:      frontend.UpdateQueue,
+		controlWith:  frontend.SetQueueController,
 	}, nil
 }
 

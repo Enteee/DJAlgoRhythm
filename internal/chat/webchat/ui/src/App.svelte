@@ -4,6 +4,7 @@
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
+  import QueuePanel from './lib/QueuePanel.svelte';
   import { room } from './lib/room.svelte.js';
   import { fade } from 'svelte/transition';
 
@@ -11,6 +12,7 @@
   const BOTTOM_SLOP_PX = 48;
 
   let invitesOpen = $state(false);
+  let queueOpen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
   /** @type {HTMLElement | undefined} */
@@ -71,6 +73,32 @@
     seenCount = room.messages.length;
   }
 
+  function closePanels() {
+    queueOpen = false;
+    invitesOpen = false;
+  }
+
+  // Both panels sit beside the chat on a wide screen, so both can be open. On a
+  // phone they are drawers over the same space, so opening one closes the other
+  // rather than stacking them.
+  const narrow = typeof window !== 'undefined' ? window.matchMedia('(max-width: 48rem)') : null;
+
+  function toggleQueue() {
+    queueOpen = !queueOpen;
+
+    if (queueOpen && narrow?.matches) {
+      invitesOpen = false;
+    }
+  }
+
+  function toggleInvites() {
+    invitesOpen = !invitesOpen;
+
+    if (invitesOpen && narrow?.matches) {
+      queueOpen = false;
+    }
+  }
+
   function startRename() {
     draftName = room.self?.name ?? '';
     renaming = true;
@@ -82,12 +110,13 @@
     renaming = false;
   }
 
-  // Escape closes the invites from anywhere, which matters most for the
-  // narrow-screen drawer where the scrim is the only other way out.
+  // Escape closes the panels from anywhere, which matters most for the
+  // narrow-screen drawers where the scrim is the only other way out.
   $effect(() => {
     function onKey(event) {
       if (event.key === 'Escape') {
         invitesOpen = false;
+        queueOpen = false;
       }
     }
 
@@ -151,9 +180,20 @@
   <button
     type="button"
     class="chip"
+    class:active={queueOpen}
+    aria-expanded={queueOpen}
+    onclick={toggleQueue}
+  >
+    Queue
+    {#if room.queue.length > 0}<span class="count">{room.queue.length}</span>{/if}
+  </button>
+
+  <button
+    type="button"
+    class="chip"
     class:active={invitesOpen}
     aria-expanded={invitesOpen}
-    onclick={() => (invitesOpen = !invitesOpen)}
+    onclick={toggleInvites}
   >
     Invite
   </button>
@@ -163,9 +203,16 @@
   <p class="notice" role="status">{room.notice}</p>
 {/if}
 
-<!-- Row on wide screens so the chat and the invites are both usable at once;
-     stacked on narrow screens, where the invites become a bottom drawer. -->
+<!-- Row on wide screens so the chat and the panels are usable at once: the queue
+     on the left, the invites on the right. On narrow screens both become bottom
+     drawers, because a 21rem column leaves no room for the conversation. -->
 <div class="body">
+  {#if queueOpen}
+    <aside class="side queue">
+      <QueuePanel onclose={() => (queueOpen = false)} />
+    </aside>
+  {/if}
+
   <div class="chat">
     <!-- The artwork is scoped to the message log, so the typing line and the
          composer keep the app's own chrome rather than sitting on the cover. -->
@@ -217,19 +264,22 @@
   </div>
 
   {#if invitesOpen}
-    <!-- Only rendered as a dimming layer in the drawer layout; see the media query. -->
+    <aside class="side invites">
+      <InvitePanel onclose={() => (invitesOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if queueOpen || invitesOpen}
+    <!-- Only rendered as a dimming layer in the drawer layout; see the media
+         query. Shared by both panels, so tapping away closes whichever is open. -->
     <div
       class="scrim"
       role="button"
       tabindex="-1"
-      aria-label="Close invites"
-      onclick={() => (invitesOpen = false)}
-      onkeydown={(event) => event.key === 'Escape' && (invitesOpen = false)}
+      aria-label="Close panel"
+      onclick={closePanels}
+      onkeydown={(event) => event.key === 'Escape' && closePanels()}
     ></div>
-
-    <aside class="invites">
-      <InvitePanel onclose={() => (invitesOpen = false)} />
-    </aside>
   {/if}
 </div>
 
@@ -390,14 +440,30 @@
 
   /* Wide screens: a real column beside the chat, which keeps both visible
      instead of floating over the conversation. */
-  .invites {
+  .side {
     flex: 0 0 21rem;
     width: 21rem;
     display: flex;
     flex-direction: column;
     min-height: 0;
     background: var(--panel);
+  }
+
+  .side.queue {
+    border-right: 1px solid var(--line);
+  }
+
+  .side.invites {
     border-left: 1px solid var(--line);
+  }
+
+  .count {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0 0.3rem;
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
   }
 
   .scrim {
@@ -435,8 +501,8 @@
     color: var(--dim);
   }
 
-  /* Narrow screens: the invites become a bottom drawer over the chat, because
-     a 21rem column leaves no room for the conversation. */
+  /* Narrow screens: the panels become bottom drawers over the chat, because a
+     21rem column leaves no room for the conversation. */
   @media (max-width: 48rem) {
     .scrim {
       display: block;
@@ -447,7 +513,7 @@
       z-index: 10;
     }
 
-    .invites {
+    .side {
       position: fixed;
       left: 0;
       right: 0;
@@ -456,11 +522,16 @@
       flex: none;
       z-index: 11;
       max-height: 85dvh;
-      border-left: 0;
       border-top: 1px solid var(--line);
       border-radius: var(--radius) var(--radius) 0 0;
       padding-bottom: env(safe-area-inset-bottom);
       box-shadow: 0 -0.5rem 2rem rgb(0 0 0 / 45%);
+    }
+
+    .side.queue,
+    .side.invites {
+      border-left: 0;
+      border-right: 0;
     }
   }
 </style>

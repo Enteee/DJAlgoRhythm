@@ -130,8 +130,13 @@ func (d *Dispatcher) executePlaylistAddWithReaction(
 	// track eventually starts.
 	d.rememberRequester(trackID, originalMsg.SenderName)
 
+	// Show it in the room's queue, where it can be voted on or removed right up
+	// until the filler hands it to Spotify.
+	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+
 	// Add track to playlist and wake up queue manager.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
+		d.withdrawRequest(ctx, entry)
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
@@ -371,6 +376,12 @@ func (d *Dispatcher) tryFillFromPlaylistTracks(ctx context.Context, targetDurati
 				zap.String("trackID", track.ID),
 				zap.String("artist", track.Artist),
 				zap.String("title", track.Title))
+
+			// Already with Spotify, so it does not belong in the pending list
+			// either. Without this an entry could sit there until its track had
+			// played and then be queued a second time.
+			d.promotePending(ctx, track.ID)
+
 			continue
 		}
 
@@ -405,6 +416,15 @@ func (d *Dispatcher) tryFillFromPlaylistTracks(ctx context.Context, targetDurati
 
 // getNextPlaylistTracks retrieves the next tracks from the playlist based on current position.
 func (d *Dispatcher) getNextPlaylistTracks(ctx context.Context) ([]Track, error) {
+	// Outstanding requests come first, in the order the room voted them into.
+	// This is the one place that decides what plays next, so reading the pending
+	// queue here is what makes voting actually affect playback.
+	if requested := d.pendingTracks(); len(requested) > 0 {
+		return requested, nil
+	}
+
+	// Nothing requested: fall back to walking the playlist, which is exactly
+	// the behavior of a room where nobody has asked for anything.
 	// Get logical playlist position to ensure correct progression after priority songs
 	logicalPosition, err := d.getLogicalPlaylistPosition(ctx)
 	if err != nil {
@@ -505,9 +525,15 @@ func (d *Dispatcher) addApprovedQueueTrack(ctx context.Context, trackID string) 
 		return err
 	}
 
+	// Show it in the room's queue with no requester, which is how the UI tells
+	// the bot's own picks apart from what people asked for. Nobody asked for it,
+	// so it is the first thing a downvote should sink.
+	entry := d.enqueueRequest(ctx, track, "")
+
 	// Add the approved track to playlist and wake up queue manager.
 	// The queue manager will pick it up and add it to the queue via tryFillFromPlaylistTracks.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
+		d.withdrawRequest(ctx, entry)
 		d.logger.Error("Failed to add approved queue track to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))

@@ -184,6 +184,11 @@ func (d *Dispatcher) AddToQueueWithShadowTracking(ctx context.Context, track *Tr
 	// Add to shadow queue with the known track duration
 	d.addToShadowQueue(track.ID, source, track.Duration)
 
+	// This is the moment a requested track stops being reorderable: Spotify's
+	// queue is append-only, so it now leaves the pending list for the
+	// committed head of the room's queue.
+	d.promotePending(ctx, track.ID)
+
 	return nil
 }
 

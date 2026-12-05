@@ -165,8 +165,8 @@ Two invite links are printed at startup and shown in the UI:
 
 | Link | Grants |
 | ------ | -------- |
-| **Guest** | Join the room, chat, request songs, react |
-| **Admin** | Everything a guest can do, plus **priority requests** (`prio: <song>` plays next) and approving other people's tracks |
+| **Guest** | Join the room, chat, request songs, react, vote the queue up and down |
+| **Admin** | Everything a guest can do, plus **priority requests** (`prio: <song>` plays next), removing queued tracks, skipping the current one, and approving other people's tracks |
 
 The UI shows a QR code for each link, so guests join by scanning. What you get in the room:
 normal messages everyone sees, replies with quoted context, emoji reactions (👍/👎 plus any
@@ -180,6 +180,22 @@ the current run: anything already in the playlist at startup, anything the bot q
 and everything after a restart shows just the title and artist. Covers are proxied through the
 app rather than loaded from Spotify's CDN, so they still appear for guests whose phones have no
 internet access. Use `--now-playing-interval-secs` to trade freshness against API calls.
+
+**Up next** opens a queue panel on the left of the chat, beside the invite panel on the right —
+both can be open at once on a laptop; on a phone each is a bottom drawer. Every row shows the
+track, who asked for it and roughly when it plays. **Anyone can vote a track up or down**, which
+genuinely reorders what plays next rather than only ranking a list: ties keep first-come order, so
+a room where nobody votes behaves like a plain queue. A downvote only sinks a track — dropping one
+stays an explicit admin action, next to **Skip current**.
+
+> [!NOTE]
+> The top of the list is marked *locked* and carries no controls. Spotify's queue is append-only:
+> once DJAlgoRhythm has handed a track over it cannot be reordered or removed, only skipped. With
+> the defaults that is about one track. Lowering `--queue-ahead-duration-secs` shrinks the locked
+> head and so hands the room more control, at the cost of a thinner buffer against a hiccup in
+> playback. The order and the votes live in memory: a restart loses them, though the tracks
+> themselves survive in the playlist. Votes are per browser session, so clearing cookies earns a
+> fresh vote.
 
 **Set `--public-url` if the auto-detected address is wrong.** Left empty, DJAlgoRhythm uses the
 server's bind address, falling back to the primary LAN address when bound to `0.0.0.0`. Behind

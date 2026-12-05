@@ -1,0 +1,324 @@
+package core
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"go.uber.org/zap"
+)
+
+// committedCacheTTL is how long the committed head is reused between
+// publications.
+//
+// Voting changes only the pending tail, so republishing on every vote would
+// otherwise call Spotify twice per vote. The cost of the cache is that an ETA
+// can be this far out of date, which is well inside the rounding the UI shows.
+const committedCacheTTL = 3 * time.Second
+
+// CommittedEntry is a track already handed to Spotify's queue.
+//
+// It is shown so people can see the whole of what is coming, but it carries no
+// controls: Spotify's queue is append-only, so a committed track cannot be
+// reordered or removed. It can only be skipped once it starts playing.
+type CommittedEntry struct {
+	Track Track
+	// RequestedBy is the display name of whoever asked, empty when unknown.
+	RequestedBy string
+	// PlaysIn is the estimated wait until this track starts.
+	PlaysIn time.Duration
+}
+
+// QueueView is what the room shows: an immovable committed head followed by the
+// pending tail that voting and removal act on.
+type QueueView struct {
+	Committed []CommittedEntry
+	Pending   []PendingEntry
+	// PendingStartsIn is the estimated wait before the first pending entry
+	// plays, which is everything committed plus the current track's remainder.
+	PendingStartsIn time.Duration
+}
+
+// queueState holds the queue observer and the cached committed head.
+type queueState struct {
+	mu sync.RWMutex
+	// observer is nil when no frontend wants queue updates, which is the case
+	// for Telegram.
+	observer func(*QueueView)
+
+	committed []CommittedEntry
+	startsIn  time.Duration
+	fetchedAt time.Time
+}
+
+// SetQueueObserver registers a callback invoked whenever the queue changes.
+// Passing nil disables publication.
+//
+// Like SetNowPlayingObserver, this is deliberately not part of chat.Frontend:
+// only the web chat can render a queue, and a mandatory interface method would
+// put dead code in the Telegram frontend and the test fake.
+func (d *Dispatcher) SetQueueObserver(observer func(*QueueView)) {
+	d.queue.mu.Lock()
+	defer d.queue.mu.Unlock()
+
+	d.queue.observer = observer
+}
+
+// queueObserver returns the registered observer, if any.
+func (d *Dispatcher) queueObserver() func(*QueueView) {
+	d.queue.mu.RLock()
+	defer d.queue.mu.RUnlock()
+
+	return d.queue.observer
+}
+
+// publishQueue sends the current queue to the observer. Unlike now-playing this
+// always publishes rather than diffing, because every caller has just made a
+// change the room is waiting to see.
+func (d *Dispatcher) publishQueue(ctx context.Context) {
+	observer := d.queueObserver()
+	if observer == nil {
+		return
+	}
+
+	observer(d.QueueSnapshot(ctx))
+}
+
+// QueueSnapshot builds the current queue view.
+func (d *Dispatcher) QueueSnapshot(ctx context.Context) *QueueView {
+	committed, startsIn := d.committedHead(ctx)
+
+	return &QueueView{
+		Committed:       committed,
+		Pending:         d.pending.snapshot(),
+		PendingStartsIn: startsIn,
+	}
+}
+
+// committedHead returns what Spotify already holds, plus the wait until the
+// pending tail starts. Results are cached for committedCacheTTL.
+//
+// The head comes from Spotify's queue rather than the shadow queue because the
+// queue endpoint returns full track objects in one call, where the shadow queue
+// holds only IDs and would need a lookup per entry.
+func (d *Dispatcher) committedHead(ctx context.Context) ([]CommittedEntry, time.Duration) {
+	if entries, startsIn, ok := d.cachedCommittedHead(); ok {
+		return entries, startsIn
+	}
+
+	// A paused or stopped player reports no remaining time, which simply makes
+	// the estimates start from zero.
+	elapsed, err := d.spotify.GetCurrentTrackRemainingTime(ctx)
+	if err != nil {
+		d.logger.Debug("Could not read the current track's remaining time", zap.Error(err))
+
+		elapsed = 0
+	}
+
+	tracks, err := d.spotify.GetQueueTracks(ctx)
+	if err != nil {
+		// Publish what is known rather than nothing: the pending tail is the
+		// part people act on, and it does not depend on this call.
+		d.logger.Debug("Could not read the Spotify queue", zap.Error(err))
+
+		return nil, elapsed
+	}
+
+	entries := make([]CommittedEntry, 0, len(tracks))
+
+	for i := range tracks {
+		entries = append(entries, CommittedEntry{
+			Track:       tracks[i],
+			RequestedBy: d.requesterFor(tracks[i].ID),
+			PlaysIn:     elapsed,
+		})
+
+		elapsed += tracks[i].Duration
+	}
+
+	d.storeCommittedHead(entries, elapsed)
+
+	return entries, elapsed
+}
+
+// cachedCommittedHead returns the cached head while it is still fresh.
+func (d *Dispatcher) cachedCommittedHead() ([]CommittedEntry, time.Duration, bool) {
+	d.queue.mu.RLock()
+	defer d.queue.mu.RUnlock()
+
+	if d.queue.fetchedAt.IsZero() || time.Since(d.queue.fetchedAt) > committedCacheTTL {
+		return nil, 0, false
+	}
+
+	return d.queue.committed, d.queue.startsIn, true
+}
+
+// storeCommittedHead caches a freshly read head.
+func (d *Dispatcher) storeCommittedHead(entries []CommittedEntry, startsIn time.Duration) {
+	d.queue.mu.Lock()
+	defer d.queue.mu.Unlock()
+
+	d.queue.committed = entries
+	d.queue.startsIn = startsIn
+	d.queue.fetchedAt = time.Now()
+}
+
+// invalidateCommittedHead drops the cache so the next publication re-reads it.
+// Called when something has just changed what Spotify holds.
+func (d *Dispatcher) invalidateCommittedHead() {
+	d.queue.mu.Lock()
+	defer d.queue.mu.Unlock()
+
+	d.queue.fetchedAt = time.Time{}
+}
+
+// VoteQueueEntry records a vote on a pending entry and republishes the queue.
+// Any participant may vote; the reordering it causes is the point of the
+// pending queue existing.
+func (d *Dispatcher) VoteQueueEntry(ctx context.Context, entryID, userID string, direction int) error {
+	if err := d.pending.vote(entryID, userID, direction); err != nil {
+		return err
+	}
+
+	d.publishQueue(ctx)
+
+	return nil
+}
+
+// RemoveQueueEntry drops a pending entry and republishes the queue. Callers are
+// responsible for checking that the actor is an administrator.
+//
+// Only pending entries can go: a committed track is already with Spotify and
+// returns ErrUnknownQueueEntry, which is the honest answer since it is no
+// longer in the list being acted on.
+func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error {
+	entry, err := d.pending.remove(entryID)
+	if err != nil {
+		return err
+	}
+
+	d.logger.Info("Removed a queued track",
+		zap.String("trackID", entry.Track.ID),
+		zap.String("title", entry.Track.Title))
+
+	d.publishQueue(ctx)
+
+	return nil
+}
+
+// SkipCurrentTrack advances playback. Callers are responsible for checking that
+// the actor is an administrator.
+func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
+	if err := d.spotify.SkipCurrentTrack(ctx); err != nil {
+		return err
+	}
+
+	// Reconcile immediately rather than waiting for the maintenance tick, so
+	// the room's now-playing and queue follow the skip at once.
+	d.reconcileAfterSkip(ctx)
+
+	return nil
+}
+
+// reconcileAfterSkip brings the shadow queue and the published state back in
+// line with what Spotify is now playing.
+func (d *Dispatcher) reconcileAfterSkip(ctx context.Context) {
+	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
+	if err != nil {
+		// Spotify can take a moment to report the new track; the regular
+		// maintenance tick will catch up.
+		d.logger.Debug("Could not read the track after skipping", zap.Error(err))
+	} else {
+		d.checkCurrentTrackChanged(currentTrackID)
+	}
+
+	d.invalidateCommittedHead()
+	d.publishNowPlaying(ctx)
+	d.publishQueue(ctx)
+}
+
+// pendingTracks returns the requested tracks in the order the room voted them
+// into, for the queue filler to work through.
+//
+// Entries are not removed here. They leave the pending queue in promotePending,
+// at the point Spotify accepts them, so whatever the filler does not need yet
+// stays visible and votable.
+func (d *Dispatcher) pendingTracks() []Track {
+	return d.pending.tracks()
+}
+
+// promotePending moves a track out of the pending queue because it has just
+// been handed to Spotify. It is a no-op for tracks that were never pending,
+// which is the case for playlist and autodj filler.
+func (d *Dispatcher) promotePending(ctx context.Context, trackID string) {
+	entry := d.pending.promote(trackID)
+	if entry == nil {
+		return
+	}
+
+	d.logger.Debug("Queued a requested track",
+		zap.String("trackID", trackID),
+		zap.String("requestedBy", entry.RequestedBy),
+		zap.Int("score", entry.Score))
+
+	d.invalidateCommittedHead()
+	d.publishQueue(ctx)
+}
+
+// enqueueRequest records an accepted request in the pending queue so that the
+// room can see it, vote on it and reorder it.
+//
+// The caller still appends the track to the playlist, which is what keeps
+// deduplication, play history and playlist position working. The returned entry
+// lets a caller whose playlist write then fails withdraw it again; it is nil
+// when the track could not be resolved.
+func (d *Dispatcher) enqueueRequest(ctx context.Context, track *Track, requestedBy string) *PendingEntry {
+	if track == nil {
+		return nil
+	}
+
+	entry := d.pending.add(track, requestedBy)
+	d.publishQueue(ctx)
+
+	return entry
+}
+
+// withdrawRequest removes an entry that never reached the playlist.
+func (d *Dispatcher) withdrawRequest(ctx context.Context, entry *PendingEntry) {
+	if entry == nil {
+		return
+	}
+
+	if _, err := d.pending.remove(entry.ID); err != nil {
+		return
+	}
+
+	d.publishQueue(ctx)
+}
+
+// resolveTrack returns the full track for an ID, preferring the candidates the
+// disambiguation step already fetched over a fresh API call.
+//
+// It returns nil when the details cannot be had, which costs a queue row rather
+// than the request itself: the track is still added to the playlist and still
+// plays.
+func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, trackID string) *Track {
+	if msgCtx != nil {
+		for i := range msgCtx.Candidates {
+			if msgCtx.Candidates[i].ID == trackID {
+				return &msgCtx.Candidates[i]
+			}
+		}
+	}
+
+	track, err := d.spotify.GetTrack(ctx, trackID)
+	if err != nil {
+		d.logger.Warn("Could not read track details for the queue",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+
+		return nil
+	}
+
+	return track
+}

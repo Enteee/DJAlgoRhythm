@@ -46,6 +46,8 @@ const (
 	eventError = "error"
 	// eventNowPlaying carries the currently playing track, or nothing playing.
 	eventNowPlaying = "nowPlaying"
+	// eventQueue carries the whole upcoming queue.
+	eventQueue = "queue"
 )
 
 // Client-to-server envelope types.
@@ -60,6 +62,12 @@ const (
 	actionSetName = "setName"
 	// actionAnswer answers a pending question.
 	actionAnswer = "answer"
+	// actionVoteQueue votes a pending queue entry up or down.
+	actionVoteQueue = "voteQueue"
+	// actionRemoveQueue drops a pending queue entry. Administrators only.
+	actionRemoveQueue = "removeQueue"
+	// actionSkipTrack skips the playing track. Administrators only.
+	actionSkipTrack = "skipTrack"
 )
 
 // wireUser is a participant as seen by clients.
@@ -123,6 +131,36 @@ type wireNowPlaying struct {
 	ArtPath string `json:"artPath,omitempty"`
 }
 
+// wireQueueEntry is one upcoming track as seen by clients.
+type wireQueueEntry struct {
+	// ID identifies the entry for voting and removal. It is empty for committed
+	// entries, which cannot be acted on.
+	ID     string `json:"id,omitempty"`
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	// ArtPath is the same-origin cover path, as for now-playing.
+	ArtPath string `json:"artPath,omitempty"`
+	// RequestedBy is empty when the bot queued the track to keep music going.
+	RequestedBy string `json:"requestedBy,omitempty"`
+	// Committed marks a track already handed to Spotify. Spotify's queue is
+	// append-only, so these can only be skipped, never reordered or removed.
+	Committed bool `json:"committed,omitempty"`
+	Score     int  `json:"score,omitempty"`
+	// Votes maps a voter to their direction, so every recipient gets the same
+	// payload and each client works out its own vote. This mirrors how
+	// reactions are sent.
+	Votes map[string]int `json:"votes,omitempty"`
+	// PlaysInMs is the estimated wait until the track starts.
+	PlaysInMs int64 `json:"playsInMs"`
+	// DurationMs is the track length.
+	DurationMs int64 `json:"durationMs,omitempty"`
+}
+
+// wireQueue is the whole upcoming queue as seen by clients.
+type wireQueue struct {
+	Entries []wireQueueEntry `json:"entries"`
+}
+
 // inviteLinks holds the join URLs shown in the UI. Guests only ever receive
 // Guest; Admin is populated for administrators.
 type inviteLinks struct {
@@ -150,6 +188,10 @@ type serverEvent struct {
 	// now-playing".
 	NowPlaying      *wireNowPlaying `json:"nowPlaying,omitempty"`
 	NowPlayingKnown bool            `json:"nowPlayingKnown,omitempty"`
+	// Queue is sent as a snapshot in hello and re-broadcast whole on change,
+	// for the same reason: a client that dropped an event must not be left with
+	// a stale list.
+	Queue *wireQueue `json:"queue,omitempty"`
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`
@@ -173,4 +215,8 @@ type clientAction struct {
 	QuestionID string `json:"questionId,omitempty"`
 	Approved   bool   `json:"approved,omitempty"`
 	Answer     string `json:"answer,omitempty"`
+	// EntryID is the queue entry a vote or removal applies to.
+	EntryID string `json:"entryId,omitempty"`
+	// Vote is 1, -1 or 0. Re-sending the same direction clears it.
+	Vote int `json:"vote,omitempty"`
 }

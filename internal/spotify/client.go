@@ -536,6 +536,25 @@ func (c *Client) AddToQueue(ctx context.Context, trackID string) error {
 
 // GetQueueTrackIDs returns all track IDs currently in the Spotify queue.
 func (c *Client) GetQueueTrackIDs(ctx context.Context) ([]string, error) {
+	tracks, err := c.GetQueueTracks(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	trackIDs := make([]string, 0, len(tracks))
+	for i := range tracks {
+		trackIDs = append(trackIDs, tracks[i].ID)
+	}
+
+	return trackIDs, nil
+}
+
+// GetQueueTracks returns the Spotify playback queue in full.
+//
+// The queue endpoint already returns complete track objects, so titles, artists
+// and artwork come free in the same single request that used to be reduced to
+// bare IDs.
+func (c *Client) GetQueueTracks(ctx context.Context) ([]core.Track, error) {
 	if c.client == nil {
 		return nil, errors.New("client not authenticated")
 	}
@@ -545,15 +564,45 @@ func (c *Client) GetQueueTrackIDs(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("failed to get user queue: %w", err)
 	}
 
-	// Extract track IDs from queue
-	trackIDs := make([]string, 0, len(queue.Items))
+	tracks := make([]core.Track, 0, len(queue.Items))
 	for i := range queue.Items {
-		if queue.Items[i].ID != "" {
-			trackIDs = append(trackIDs, string(queue.Items[i].ID))
+		if queue.Items[i].ID == "" {
+			continue
 		}
+
+		tracks = append(tracks, c.convertSpotifyTrack(&queue.Items[i]))
 	}
 
-	return trackIDs, nil
+	return tracks, nil
+}
+
+// SkipCurrentTrack advances playback to the next track.
+//
+// Spotify's queue is append-only, so skipping is the only control the app has
+// over a track that has already been handed to it.
+func (c *Client) SkipCurrentTrack(ctx context.Context) error {
+	if c.client == nil {
+		return errors.New("client not authenticated")
+	}
+
+	// Spotify answers 404/403 with no active device, which is worth reporting
+	// as its own condition rather than a generic failure.
+	active, err := c.HasActiveDevice(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to check for an active device: %w", err)
+	}
+
+	if !active {
+		return core.ErrNoActiveDevice
+	}
+
+	if err := c.client.Next(ctx); err != nil {
+		return fmt.Errorf("failed to skip the current track: %w", err)
+	}
+
+	c.logger.Info("Skipped the current track")
+
+	return nil
 }
 
 // GetCurrentTrackID gets the currently playing track ID. It returns

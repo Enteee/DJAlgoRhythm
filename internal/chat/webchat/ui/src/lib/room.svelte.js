@@ -31,6 +31,18 @@ class Room {
    * @type {{title: string, artist: string, album?: string, requestedBy?: string, artPath?: string} | null}
    */
   nowPlaying = $state(null);
+  /**
+   * The upcoming queue, committed entries first. Arrives as a snapshot in
+   * hello and whole on every change, like presence and now-playing.
+   *
+   * @type {Array<object>}
+   */
+  queue = $state([]);
+  /**
+   * How many messages this client has sent. The chat log watches it to jump
+   * back to the bottom on send, which is why it has to be reactive state.
+   */
+  sentCount = $state(0);
   connected = $state(false);
   notice = $state('');
   /**
@@ -116,6 +128,9 @@ class Room {
       case 'nowPlaying':
         this.nowPlaying = event.nowPlaying ?? null;
         break;
+      case 'queue':
+        this.queue = event.queue?.entries ?? [];
+        break;
       case 'error':
         this.flash(event.reason);
         break;
@@ -142,6 +157,9 @@ class Room {
     // about playback", since a null track is itself meaningful.
     if (event.nowPlayingKnown) {
       this.nowPlaying = event.nowPlaying ?? null;
+    }
+    if (event.queue) {
+      this.queue = event.queue.entries ?? [];
     }
   }
 
@@ -267,6 +285,33 @@ class Room {
 
   cancelReply() {
     this.replyingTo = '';
+  }
+
+  /** Returns the viewer's vote on a queue entry: 1, -1 or 0. */
+  myVote(entry) {
+    if (!this.self || !entry?.votes) return 0;
+    return entry.votes[this.self.id] ?? 0;
+  }
+
+  /**
+   * Votes on a pending entry. Sending the same direction again clears it, so
+   * the buttons toggle.
+   *
+   *  {string} entryId
+   *  {number} vote 1 or -1
+   */
+  voteQueue(entryId, vote) {
+    this.#send({ type: 'voteQueue', entryId, vote });
+  }
+
+  /** Drops a pending entry. Administrators only; the server enforces it. */
+  removeQueue(entryId) {
+    this.#send({ type: 'removeQueue', entryId });
+  }
+
+  /** Skips the playing track. Administrators only. */
+  skipTrack() {
+    this.#send({ type: 'skipTrack' });
   }
 }
 

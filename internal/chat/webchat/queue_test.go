@@ -1,0 +1,391 @@
+package webchat
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/core"
+)
+
+// voteCall records one accepted vote.
+type voteCall struct {
+	entryID string
+	userID  string
+	vote    int
+}
+
+// recordingControl is a QueueController that records what reached it, so the
+// tests can assert that an unauthorized action never got that far.
+type recordingControl struct {
+	mu sync.Mutex
+
+	votes   []voteCall
+	removed []string
+	skips   int
+
+	voteErr   error
+	removeErr error
+	skipErr   error
+}
+
+func (c *recordingControl) VoteQueueEntry(_ context.Context, entryID, userID string, direction int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.voteErr != nil {
+		return c.voteErr
+	}
+
+	c.votes = append(c.votes, voteCall{entryID: entryID, userID: userID, vote: direction})
+
+	return nil
+}
+
+func (c *recordingControl) RemoveQueueEntry(_ context.Context, entryID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.removeErr != nil {
+		return c.removeErr
+	}
+
+	c.removed = append(c.removed, entryID)
+
+	return nil
+}
+
+func (c *recordingControl) SkipCurrentTrack(_ context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.skipErr != nil {
+		return c.skipErr
+	}
+
+	c.skips++
+
+	return nil
+}
+
+// snapshot returns what the controller has seen so far.
+func (c *recordingControl) snapshot() (votes []voteCall, removed []string, skips int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return append([]voteCall(nil), c.votes...), append([]string(nil), c.removed...), c.skips
+}
+
+// sampleQueue is a view with one committed track and two pending entries.
+func sampleQueue() *core.QueueView {
+	return &core.QueueView{
+		Committed: []core.CommittedEntry{{
+			Track: core.Track{
+				ID:       "committed-1",
+				Title:    "Committed",
+				Artist:   "Someone",
+				Duration: 3 * time.Minute,
+			},
+			RequestedBy: "Alice",
+			PlaysIn:     30 * time.Second,
+		}},
+		Pending: []core.PendingEntry{
+			{
+				ID:          "q1",
+				Track:       core.Track{ID: "t1", Title: "First", Artist: "A", Duration: 2 * time.Minute},
+				RequestedBy: "Bob",
+				Score:       1,
+				Votes:       map[string]int{"u_someone": core.VoteUp},
+			},
+			{
+				ID:    "q2",
+				Track: core.Track{ID: "t2", Title: "Second", Artist: "B", Duration: 4 * time.Minute},
+				Score: 0,
+			},
+		},
+		PendingStartsIn: 3*time.Minute + 30*time.Second,
+	}
+}
+
+// withControl wires a recording controller into a room.
+func withControl(room *testRoom) *recordingControl {
+	control := &recordingControl{}
+	room.frontend.SetQueueController(control)
+
+	return control
+}
+
+func TestQueueIsBroadcastWithTheCommittedBoundary(t *testing.T) {
+	room := newTestRoom(t, nil)
+	listener := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	room.frontend.UpdateQueue(sampleQueue())
+
+	event := listener.await(t, func(e *serverEvent) bool { return e.Type == eventQueue })
+	if event.Queue == nil || len(event.Queue.Entries) != 3 {
+		t.Fatalf("queue event = %+v, want three entries", event.Queue)
+	}
+
+	committed := event.Queue.Entries[0]
+	if !committed.Committed {
+		t.Error("The Spotify-held track is not marked committed; the UI would offer controls that cannot work")
+	}
+
+	if committed.ID != "" {
+		t.Errorf("Committed entry carries ID %q; it must not be actionable", committed.ID)
+	}
+
+	for _, entry := range event.Queue.Entries[1:] {
+		if entry.Committed || entry.ID == "" {
+			t.Errorf("Pending entry %+v must be actionable and not committed", entry)
+		}
+	}
+
+	// Estimates run across both zones, so the list reads as one queue.
+	if got := event.Queue.Entries[1].PlaysInMs; got != (3*time.Minute + 30*time.Second).Milliseconds() {
+		t.Errorf("First pending entry PlaysInMs = %d", got)
+	}
+
+	if got := event.Queue.Entries[2].PlaysInMs; got != (5*time.Minute + 30*time.Second).Milliseconds() {
+		t.Errorf("Second pending entry PlaysInMs = %d", got)
+	}
+}
+
+func TestQueueIsInHelloForJoiners(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	// Published before anyone connects, so only the hello snapshot can carry
+	// it. Without that a joiner sees an empty queue until the next change, and
+	// a client whose buffer dropped an event never recovers.
+	room.frontend.UpdateQueue(sampleQueue())
+
+	joiner := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	if joiner.hello.Queue == nil || len(joiner.hello.Queue.Entries) != 3 {
+		t.Fatalf("hello queue = %+v, want three entries", joiner.hello.Queue)
+	}
+}
+
+func TestQueueCarriesVotesSoEveryClientGetsTheSamePayload(t *testing.T) {
+	room := newTestRoom(t, nil)
+	listener := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	room.frontend.UpdateQueue(sampleQueue())
+
+	event := listener.await(t, func(e *serverEvent) bool { return e.Type == eventQueue })
+
+	entry := event.Queue.Entries[1]
+	if entry.Score != 1 {
+		t.Errorf("Pending score = %d, want 1", entry.Score)
+	}
+
+	// The voter list travels instead of a per-recipient "my vote" flag, which
+	// is how the payload stays identical for everyone.
+	if entry.Votes["u_someone"] != core.VoteUp {
+		t.Errorf("Votes = %v, want u_someone voted up", entry.Votes)
+	}
+}
+
+func TestQueueArtworkIsProxied(t *testing.T) {
+	room := newTestRoom(t, nil)
+	listener := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	view := sampleQueue()
+	view.Pending[0].Track.ArtworkURL = "https://i.scdn.co/image/abc123"
+	room.frontend.UpdateQueue(view)
+
+	event := listener.await(t, func(e *serverEvent) bool { return e.Type == eventQueue })
+
+	// Same reasoning as now-playing: guests cannot reach Spotify's CDN.
+	if got := event.Queue.Entries[1].ArtPath; got != artPrefix+"t1" {
+		t.Errorf("Queue artwork path = %q, want %q", got, artPrefix+"t1")
+	}
+}
+
+func TestAnyoneMayVote(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	guest.send(t, &clientAction{Type: actionVoteQueue, EntryID: "q1", Vote: core.VoteUp})
+
+	waitFor(t, func() bool {
+		votes, _, _ := control.snapshot()
+
+		return len(votes) == 1
+	}, "the vote to reach playback")
+
+	votes, _, _ := control.snapshot()
+	if votes[0].entryID != "q1" || votes[0].vote != core.VoteUp {
+		t.Errorf("Recorded vote = %+v, want q1 up", votes[0])
+	}
+
+	// Votes are attributed to the connection's user, never to a client-supplied
+	// ID, so nobody can vote on someone else's behalf.
+	if votes[0].userID != guest.self.ID {
+		t.Errorf("Vote attributed to %q, want %q", votes[0].userID, guest.self.ID)
+	}
+}
+
+func TestGuestsCannotRemoveOrSkip(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	for _, action := range []*clientAction{
+		{Type: actionRemoveQueue, EntryID: "q1"},
+		{Type: actionSkipTrack},
+	} {
+		guest.send(t, action)
+
+		event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+		if event.Reason != errAdminOnly.Error() {
+			t.Errorf("%s as a guest was refused with %q, want %q", action.Type, event.Reason, errAdminOnly)
+		}
+	}
+
+	// Refused before reaching playback, not merely hidden in the UI.
+	_, removed, skips := control.snapshot()
+	if len(removed) != 0 || skips != 0 {
+		t.Errorf("A guest's actions reached playback: removed=%v skips=%d", removed, skips)
+	}
+}
+
+func TestAdminsMayRemoveAndSkip(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+
+	admin.send(t, &clientAction{Type: actionRemoveQueue, EntryID: "q2"})
+	waitFor(t, func() bool {
+		_, removed, _ := control.snapshot()
+
+		return len(removed) == 1
+	}, "the removal to reach playback")
+
+	admin.send(t, &clientAction{Type: actionSkipTrack})
+	waitFor(t, func() bool {
+		_, _, skips := control.snapshot()
+
+		return skips == 1
+	}, "the skip to reach playback")
+
+	_, removed, _ := control.snapshot()
+	if removed[0] != "q2" {
+		t.Errorf("Removed %q, want q2", removed[0])
+	}
+}
+
+func TestQueueActionsExplainAVanishedEntry(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.voteErr = core.ErrUnknownQueueEntry
+
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	guest.send(t, &clientAction{Type: actionVoteQueue, EntryID: "q-gone", Vote: core.VoteUp})
+
+	event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errQueueEntryGone.Error() {
+		t.Errorf("Vote on a vanished entry reported %q, want %q", event.Reason, errQueueEntryGone)
+	}
+}
+
+func TestSkipWithoutAPlayerIsExplained(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.skipErr = core.ErrNoActiveDevice
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionSkipTrack})
+
+	event := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errNoPlayback.Error() {
+		t.Errorf("Skip with no device reported %q, want %q", event.Reason, errNoPlayback)
+	}
+}
+
+func TestQueueActionsHideSpotifyWording(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.skipErr = errors.New("failed to skip: 502 Bad Gateway from api.spotify.com")
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionSkipTrack})
+
+	event := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errQueueActionFailed.Error() {
+		t.Errorf("An upstream failure reported %q, want %q", event.Reason, errQueueActionFailed)
+	}
+}
+
+func TestQueueActionsWithoutAControllerAreRefused(t *testing.T) {
+	// Telegram-only builds and tests never call SetQueueController, so the
+	// actions have to fail rather than panic.
+	room := newTestRoom(t, nil)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	guest.send(t, &clientAction{Type: actionVoteQueue, EntryID: "q1", Vote: core.VoteUp})
+
+	event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errNoQueueControl.Error() {
+		t.Errorf("Vote without a controller reported %q, want %q", event.Reason, errNoQueueControl)
+	}
+}
+
+func TestVotingIsRateLimited(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	// A vote is one click and trivially scriptable, so the server has to cap it
+	// rather than trusting the UI.
+	for range votesPerMinute + 1 {
+		guest.send(t, &clientAction{Type: actionVoteQueue, EntryID: "q1", Vote: core.VoteUp})
+	}
+
+	event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errVotingTooFast.Error() {
+		t.Errorf("Vote flood reported %q, want %q", event.Reason, errVotingTooFast)
+	}
+
+	votes, _, _ := control.snapshot()
+	if len(votes) > votesPerMinute {
+		t.Errorf("%d votes reached playback, want at most %d", len(votes), votesPerMinute)
+	}
+}
+
+func TestAdminUpgradeTakesEffectOnAnOpenSocket(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+
+	cookie := room.join(t, room.frontend.invites.guestToken)
+	guest := room.connect(t, cookie)
+
+	guest.send(t, &clientAction{Type: actionSkipTrack})
+	guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+
+	// Opening the admin link in the same browser upgrades the user. The role is
+	// looked up per action rather than cached on the connection, so the socket
+	// that is already open gains the controls. The existing cookie has to go
+	// with the request, or the server rightly mints a second identity.
+	room.get(t, joinPath+"?t="+room.frontend.invites.adminToken, cookie)
+
+	// The open tab is told, so its controls appear without a reload.
+	upgraded := guest.await(t, func(e *serverEvent) bool {
+		return e.Type == eventHello && e.Self != nil && e.Self.Role == string(chat.RoleAdmin)
+	})
+
+	if upgraded.Invites == nil || upgraded.Invites.Admin == "" {
+		t.Error("The upgrade withheld the admin invite link, which only administrators may see")
+	}
+
+	guest.send(t, &clientAction{Type: actionSkipTrack})
+	waitFor(t, func() bool {
+		_, _, skips := control.snapshot()
+
+		return skips == 1
+	}, "the upgraded user's skip to reach playback")
+}

@@ -401,8 +401,12 @@ func (d *Dispatcher) executePlaylistAddAfterApproval(
 		return
 	}
 
+	// Show it in the room's queue now that it has been approved.
+	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+
 	// Add track to playlist and wake up queue manager.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
+		d.withdrawRequest(ctx, entry)
 		d.logger.Error("Failed to add to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))

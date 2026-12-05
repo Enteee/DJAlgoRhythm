@@ -1,6 +1,7 @@
 package webchat
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/flood"
 	"djalgorhythm/pkg/text"
 )
 
@@ -22,6 +24,10 @@ const (
 	maxTextLength = 2000
 	// maxEmojiLength bounds a reaction, generously enough for ZWJ sequences.
 	maxEmojiLength = 32
+	// votesPerMinute bounds how often one participant may vote on the queue.
+	// Generous for someone working through the list, but a vote is a single
+	// click and trivially scriptable, so it needs a ceiling.
+	votesPerMinute = 40
 )
 
 // Errors returned by hub actions that a client is not allowed to perform.
@@ -31,6 +37,16 @@ var (
 	errAdminOnly       = errors.New("webchat: administrators only")
 	errEmptyMessage    = errors.New("webchat: message is empty")
 	errNameRequired    = errors.New("webchat: choose a display name first")
+	errNoQueueControl  = errors.New("webchat: queue control is unavailable")
+	errVotingTooFast   = errors.New("webchat: slow down, too many votes")
+	// errQueueEntryGone replaces the dispatcher's error for an entry that is no
+	// longer pending, which is usually not a mistake: the track was handed to
+	// Spotify between the list being drawn and the button being pressed.
+	errQueueEntryGone = errors.New("webchat: that track is already queued and can no longer be changed")
+	errNoPlayback     = errors.New("webchat: no active Spotify device to control")
+	// errQueueActionFailed is the catch-all: the detail is logged, not shown,
+	// because the rest is Spotify's wording about our API call.
+	errQueueActionFailed = errors.New("webchat: could not change the queue, try again")
 )
 
 // hubUser is a participant's mutable room state.
@@ -75,6 +91,18 @@ type pendingQuestion struct {
 	resolved   bool
 }
 
+// QueueController is the playback control the web chat needs. It is satisfied
+// by *core.Dispatcher.
+//
+// It is an interface rather than a concrete dependency because the dispatcher
+// already owns the frontend: taking the type here would make that a cycle, and
+// it keeps the hub testable without a Spotify client.
+type QueueController interface {
+	VoteQueueEntry(ctx context.Context, entryID, userID string, direction int) error
+	RemoveQueueEntry(ctx context.Context, entryID string) error
+	SkipCurrentTrack(ctx context.Context) error
+}
+
 // Hub owns all room state: connected clients, message history, reactions and
 // pending questions. Every exported-to-package method is safe for concurrent
 // use; events are delivered to connections without holding the lock.
@@ -97,12 +125,22 @@ type Hub struct {
 	// here so that joining clients get it in hello, not just whoever happened
 	// to be connected when it changed.
 	nowPlaying *wireNowPlaying
+	// queue is the latest queue snapshot, kept here for the same reason.
+	queue      *wireQueue
 	nextConnID int64
 	users      map[string]*hubUser
 	questions  map[string]*pendingQuestion
 	watchers   map[string][]chan struct{}
 
 	handler func(*chat.Message)
+	// control is nil until main.go hands the hub the dispatcher, and stays nil
+	// in tests that only exercise chat.
+	control QueueController
+
+	// votes rate-limits the vote action, which is the only client action cheap
+	// enough to be worth spamming.
+	votes     *flood.Floodgate
+	votesStop sync.Once
 }
 
 // NewHub creates an empty room.
@@ -118,6 +156,7 @@ func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User)
 		users:        make(map[string]*hubUser),
 		questions:    make(map[string]*pendingQuestion),
 		watchers:     make(map[string][]chan struct{}),
+		votes:        flood.New(votesPerMinute),
 	}
 }
 
@@ -370,6 +409,57 @@ func (h *Hub) hasChosenName(userID string) bool {
 	user, ok := h.users[userID]
 
 	return ok && user.named
+}
+
+// promote raises a participant to an administrator and tells their open
+// connections. It is a no-op for someone who has never connected; register
+// picks the role up when they do.
+func (h *Hub) promote(userID string, role chat.Role) {
+	h.mu.Lock()
+
+	user, ok := h.users[userID]
+	// Only ever upwards: a role already at or above this one is left alone, so
+	// re-scanning a guest QR code cannot demote an administrator.
+	if !ok || user.role.IsAdmin() {
+		h.mu.Unlock()
+
+		return
+	}
+
+	user.role = role
+	self := toWireUser(user)
+	// Now an administrator, so the admin invite is no longer withheld.
+	invites := h.invites
+	h.mu.Unlock()
+
+	h.deliver(&serverEvent{Type: eventHello, Self: self, Invites: &invites}, userID)
+	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+}
+
+// setQueueControl hands the hub the playback control its queue actions need.
+func (h *Hub) setQueueControl(control QueueController) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.control = control
+}
+
+// queueControl returns the registered controller, or nil.
+func (h *Hub) queueControl() QueueController {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return h.control
+}
+
+// setQueue records the latest queue snapshot and returns the event to
+// broadcast.
+func (h *Hub) setQueue(queue *wireQueue) *serverEvent {
+	h.mu.Lock()
+	h.queue = queue
+	h.mu.Unlock()
+
+	return &serverEvent{Type: eventQueue, Queue: queue}
 }
 
 // setNowPlaying records the latest playback snapshot and returns the event to

@@ -1,0 +1,242 @@
+package core
+
+import (
+	"errors"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+)
+
+// Vote values accepted by VoteQueueEntry. Anything else is rejected.
+const (
+	// VoteUp pushes an entry towards the front.
+	VoteUp = 1
+	// VoteDown sinks an entry. It never removes it: only an administrator can
+	// do that.
+	VoteDown = -1
+	// VoteNone clears a previous vote.
+	VoteNone = 0
+)
+
+// Errors returned by queue actions.
+var (
+	// ErrUnknownQueueEntry reports an entry that is not pending, which is also
+	// what a client sees when it tries to act on an already-committed track.
+	ErrUnknownQueueEntry = errors.New("unknown queue entry")
+	// ErrInvalidVote reports a vote value outside up/down/none.
+	ErrInvalidVote = errors.New("invalid vote")
+)
+
+// PendingEntry is one accepted request waiting to be handed to Spotify.
+//
+// Entries here are still fully under the app's control: they can be reordered
+// by voting or removed outright. Once the queue filler pushes one to Spotify it
+// leaves this list and becomes immovable, because Spotify's queue is
+// append-only.
+type PendingEntry struct {
+	// ID is stable for the entry's lifetime and is what clients act on. It is
+	// not the track ID, because the same track may be requested twice.
+	ID    string
+	Track Track
+	// RequestedBy is the display name of whoever asked, empty when the bot
+	// queued it to keep the music going.
+	RequestedBy string
+	// Score is the net vote tally.
+	Score int
+	// Votes records each voter's direction so a vote can be changed or undone,
+	// and so one person cannot vote twice.
+	Votes map[string]int
+	// sequence preserves insertion order, which breaks score ties so an
+	// unvoted room behaves like a plain first-in-first-out queue.
+	sequence int64
+	QueuedAt time.Time
+}
+
+// VoteOf returns a user's vote on this entry.
+func (e *PendingEntry) VoteOf(userID string) int {
+	if e.Votes == nil {
+		return VoteNone
+	}
+
+	return e.Votes[userID]
+}
+
+// pendingQueue is the app-owned ordering of accepted requests.
+//
+// It exists because voting has to be able to reorder playback, and nothing in
+// Spotify's API can reorder its queue. Holding requests here until the last
+// moment is what keeps them mutable.
+type pendingQueue struct {
+	mu       sync.Mutex
+	entries  []*PendingEntry
+	sequence int64
+	nextID   int64
+}
+
+// newPendingQueue returns an empty queue.
+func newPendingQueue() *pendingQueue {
+	return &pendingQueue{}
+}
+
+// add appends a request.
+//
+// Priority requests never come through here: they are handed to Spotify at once
+// so that they play next, which also puts them beyond voting.
+func (q *pendingQueue) add(track *Track, requestedBy string) *PendingEntry {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	q.nextID++
+	q.sequence++
+
+	entry := &PendingEntry{
+		ID:          "q" + strconv.FormatInt(q.nextID, 10),
+		Track:       *track,
+		RequestedBy: requestedBy,
+		Votes:       make(map[string]int),
+		sequence:    q.sequence,
+		QueuedAt:    time.Now(),
+	}
+
+	q.entries = append(q.entries, entry)
+	q.sortLocked()
+
+	return entry
+}
+
+// vote records or clears one user's vote. Re-sending the same direction clears
+// it, so the control toggles.
+func (q *pendingQueue) vote(entryID, userID string, direction int) error {
+	if direction != VoteUp && direction != VoteDown && direction != VoteNone {
+		return ErrInvalidVote
+	}
+
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	entry := q.findLocked(entryID)
+	if entry == nil {
+		return ErrUnknownQueueEntry
+	}
+
+	previous := entry.Votes[userID]
+	if previous == direction {
+		direction = VoteNone
+	}
+
+	if direction == VoteNone {
+		delete(entry.Votes, userID)
+	} else {
+		entry.Votes[userID] = direction
+	}
+
+	entry.Score += direction - previous
+	q.sortLocked()
+
+	return nil
+}
+
+// remove drops an entry by ID, reporting whether it was present.
+func (q *pendingQueue) remove(entryID string) (*PendingEntry, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	for i, entry := range q.entries {
+		if entry.ID != entryID {
+			continue
+		}
+
+		q.entries = append(q.entries[:i], q.entries[i+1:]...)
+
+		return entry, nil
+	}
+
+	return nil, ErrUnknownQueueEntry
+}
+
+// promote removes the first entry holding trackID. This is how an entry leaves
+// the list at the moment it is handed to Spotify and becomes immovable.
+//
+// Removal is keyed on the track rather than the entry ID because the caller is
+// the queue filler, which works in tracks: it reads the order from tracks() and
+// stops as soon as the duration target is met. Removing only what was actually
+// queued is what keeps the untouched tail pending and still votable.
+func (q *pendingQueue) promote(trackID string) *PendingEntry {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	for i, entry := range q.entries {
+		if entry.Track.ID != trackID {
+			continue
+		}
+
+		q.entries = append(q.entries[:i], q.entries[i+1:]...)
+
+		return entry
+	}
+
+	return nil
+}
+
+// tracks returns the pending tracks in play order, without removing them.
+func (q *pendingQueue) tracks() []Track {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	out := make([]Track, 0, len(q.entries))
+
+	for _, entry := range q.entries {
+		out = append(out, entry.Track)
+	}
+
+	return out
+}
+
+// snapshot returns a copy of the current order, safe to hand to a frontend.
+func (q *pendingQueue) snapshot() []PendingEntry {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	out := make([]PendingEntry, 0, len(q.entries))
+
+	for _, entry := range q.entries {
+		copied := *entry
+		copied.Votes = make(map[string]int, len(entry.Votes))
+
+		for userID, direction := range entry.Votes {
+			copied.Votes[userID] = direction
+		}
+
+		out = append(out, copied)
+	}
+
+	return out
+}
+
+// findLocked returns an entry by ID. Callers must hold q.mu.
+func (q *pendingQueue) findLocked(entryID string) *PendingEntry {
+	for _, entry := range q.entries {
+		if entry.ID == entryID {
+			return entry
+		}
+	}
+
+	return nil
+}
+
+// sortLocked orders by net score, then insertion order. Callers must hold q.mu.
+//
+// The sort is stable on sequence, so equal scores keep first-in-first-out and a
+// room where nobody votes behaves exactly like a plain queue.
+func (q *pendingQueue) sortLocked() {
+	sort.SliceStable(q.entries, func(i, j int) bool {
+		left, right := q.entries[i], q.entries[j]
+
+		if left.Score != right.Score {
+			return left.Score > right.Score
+		}
+
+		return left.sequence < right.sequence
+	})
+}

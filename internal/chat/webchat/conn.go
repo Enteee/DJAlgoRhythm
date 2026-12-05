@@ -139,7 +139,7 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 			return
 		}
 
-		if err := h.handleAction(c, &action); err != nil {
+		if err := h.handleAction(ctx, c, &action); err != nil {
 			h.logger.Debug("Rejected client action",
 				zap.String("userID", c.userID),
 				zap.String("action", action.Type),
@@ -151,7 +151,11 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 }
 
 // handleAction applies one client action to the room.
-func (h *Hub) handleAction(c *connection, action *clientAction) error {
+//
+// The context is the connection's, which bounds the queue actions: they reach
+// Spotify, so a client that disappears mid-request must not leave the call
+// running.
+func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAction) error {
 	switch action.Type {
 	case actionSend:
 		return h.postUserMessage(c.userID, action.Text, action.ReplyTo)
@@ -165,6 +169,12 @@ func (h *Hub) handleAction(c *connection, action *clientAction) error {
 		return h.setName(c.userID, action.Name)
 	case actionAnswer:
 		return h.answerQuestion(c.userID, action.QuestionID, action.Answer, action.Approved)
+	case actionVoteQueue:
+		return h.voteQueueEntry(ctx, c.userID, action.EntryID, action.Vote)
+	case actionRemoveQueue:
+		return h.removeQueueEntry(ctx, c.userID, action.EntryID)
+	case actionSkipTrack:
+		return h.skipTrack(ctx, c.userID)
 	default:
 		return errUnknownAction
 	}
