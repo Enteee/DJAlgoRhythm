@@ -188,6 +188,10 @@ genuinely reorders what plays next rather than only ranking a list: ties keep fi
 a room where nobody votes behaves like a plain queue. A downvote only sinks a track — dropping one
 stays an explicit admin action, next to **Skip current**.
 
+The list shows only what DJAlgoRhythm itself lined up. Spotify always has something of its own
+queued — autoplay, and the rest of whatever context is playing — and those picks are deliberately
+left out: nobody asked for them, and the next request displaces them anyway.
+
 > [!NOTE]
 > The top of the list is marked *locked* and carries no controls. Spotify's queue is append-only:
 > once DJAlgoRhythm has handed a track over it cannot be reordered or removed, only skipped. With

@@ -17,8 +17,6 @@ var errStubNotProgrammed = errors.New("spotify stub: call not programmed")
 // errStubNotProgrammed, so a test that reaches an unexpected call fails with a
 // clear reason instead of a nil-pointer panic.
 type spotifyStub struct {
-	queue           []Track
-	queueErr        error
 	remaining       time.Duration
 	remainingErr    error
 	currentTrackID  string
@@ -29,22 +27,16 @@ type spotifyStub struct {
 	// skips counts SkipCurrentTrack calls, so a test can assert that an
 	// unauthorized caller never reached playback.
 	skips int
-	// queueReads counts GetQueueTracks calls, which is how the committed-head
-	// cache is observed.
-	queueReads int
-}
-
-func (s *spotifyStub) GetQueueTracks(_ context.Context) ([]Track, error) {
-	s.queueReads++
-
-	if s.queueErr != nil {
-		return nil, s.queueErr
-	}
-
-	return s.queue, nil
+	// queued records what was pushed to Spotify's queue, in order.
+	queued []string
+	// remainingReads counts GetCurrentTrackRemainingTime calls, which is how
+	// the committed-head cache is observed.
+	remainingReads int
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
+	s.remainingReads++
+
 	return s.remaining, s.remainingErr
 }
 
@@ -78,8 +70,10 @@ func (s *spotifyStub) AddToPlaylistAtPosition(_ context.Context, _, _ string, _ 
 	return errStubNotProgrammed
 }
 
-func (s *spotifyStub) AddToQueue(_ context.Context, _ string) error {
-	return errStubNotProgrammed
+func (s *spotifyStub) AddToQueue(_ context.Context, trackID string) error {
+	s.queued = append(s.queued, trackID)
+
+	return nil
 }
 
 func (s *spotifyStub) GetPlaylistTracksWithDetails(_ context.Context, _ string) ([]Track, error) {

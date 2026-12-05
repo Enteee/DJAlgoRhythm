@@ -26,12 +26,21 @@ const (
 )
 
 // ShadowQueueItem represents a track in our shadow queue for reliable queue management.
+//
+// It is also the record of what the room's queue may show as already handed to
+// Spotify, which is why it carries the display fields: Spotify's own queue
+// endpoint cannot answer that question (see committedHead), and a lookup per
+// entry would be an API call per row.
 type ShadowQueueItem struct {
 	TrackID  string        // Spotify track ID
 	Position int           // Position in logical queue (0 = next)
 	Duration time.Duration // Track duration
 	Source   string        // sourcePlaylist, sourceQueueFill, sourcePriority
 	AddedAt  time.Time     // When we added this item
+
+	Title      string
+	Artist     string
+	ArtworkURL string
 }
 
 // PriorityTrackInfo stores information about a priority track for resume logic.

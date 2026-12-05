@@ -44,7 +44,7 @@ func (d *Dispatcher) GetShadowQueueSize() int {
 }
 
 // addToShadowQueue adds a track to the shadow queue with the specified source.
-func (d *Dispatcher) addToShadowQueue(trackID, source string, duration time.Duration) {
+func (d *Dispatcher) addToShadowQueue(track *Track, source string) {
 	d.shadowQueueMutex.Lock()
 	defer d.shadowQueueMutex.Unlock()
 
@@ -52,11 +52,14 @@ func (d *Dispatcher) addToShadowQueue(trackID, source string, duration time.Dura
 	nextPosition := len(d.shadowQueue)
 
 	item := ShadowQueueItem{
-		TrackID:  trackID,
-		Position: nextPosition,
-		Duration: duration,
-		Source:   source,
-		AddedAt:  time.Now(),
+		TrackID:    track.ID,
+		Position:   nextPosition,
+		Duration:   track.Duration,
+		Source:     source,
+		AddedAt:    time.Now(),
+		Title:      track.Title,
+		Artist:     track.Artist,
+		ArtworkURL: track.ArtworkURL,
 	}
 
 	d.shadowQueue = append(d.shadowQueue, item)
@@ -65,10 +68,10 @@ func (d *Dispatcher) addToShadowQueue(trackID, source string, duration time.Dura
 	d.lastShadowQueueModified = time.Now()
 
 	d.logger.Debug("Added track to shadow queue",
-		zap.String("trackID", trackID),
+		zap.String("trackID", track.ID),
 		zap.String("source", source),
 		zap.Int("position", nextPosition),
-		zap.Duration("duration", duration))
+		zap.Duration("duration", track.Duration))
 }
 
 // checkCurrentTrackChanged checks if the current track has changed and updates shadow queue progression.
@@ -182,7 +185,7 @@ func (d *Dispatcher) AddToQueueWithShadowTracking(ctx context.Context, track *Tr
 	}
 
 	// Add to shadow queue with the known track duration
-	d.addToShadowQueue(track.ID, source, track.Duration)
+	d.addToShadowQueue(track, source)
 
 	// This is the moment a requested track stops being reorderable: Spotify's
 	// queue is append-only, so it now leaves the pending list for the
@@ -661,4 +664,16 @@ func (d *Dispatcher) synchronizeWithSpotifyQueue(ctx context.Context) {
 		// Reset consecutive removals counter if no items were removed
 		d.consecutiveSyncRemovals = 0
 	}
+}
+
+// shadowQueueSnapshot returns a copy of what we have handed to Spotify and that
+// has not played yet.
+func (d *Dispatcher) shadowQueueSnapshot() []ShadowQueueItem {
+	d.shadowQueueMutex.RLock()
+	defer d.shadowQueueMutex.RUnlock()
+
+	out := make([]ShadowQueueItem, len(d.shadowQueue))
+	copy(out, d.shadowQueue)
+
+	return out
 }

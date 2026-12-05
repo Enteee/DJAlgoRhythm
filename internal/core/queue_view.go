@@ -95,12 +95,15 @@ func (d *Dispatcher) QueueSnapshot(ctx context.Context) *QueueView {
 	}
 }
 
-// committedHead returns what Spotify already holds, plus the wait until the
-// pending tail starts. Results are cached for committedCacheTTL.
+// committedHead returns what we have already handed to Spotify, plus the wait
+// until the pending tail starts. Results are cached for committedCacheTTL.
 //
-// The head comes from Spotify's queue rather than the shadow queue because the
-// queue endpoint returns full track objects in one call, where the shadow queue
-// holds only IDs and would need a lookup per entry.
+// The head comes from the shadow queue, deliberately NOT from Spotify's queue
+// endpoint. That endpoint reports everything Spotify thinks is coming, which
+// mixes what we queued with its own autoplay and the rest of the playing
+// context -- tracks nobody asked for, and which a request would displace
+// anyway. Showing those would fill the panel with rows the room cannot act on
+// and that are not really next.
 func (d *Dispatcher) committedHead(ctx context.Context) ([]CommittedEntry, time.Duration) {
 	if entries, startsIn, ok := d.cachedCommittedHead(); ok {
 		return entries, startsIn
@@ -115,25 +118,23 @@ func (d *Dispatcher) committedHead(ctx context.Context) ([]CommittedEntry, time.
 		elapsed = 0
 	}
 
-	tracks, err := d.spotify.GetQueueTracks(ctx)
-	if err != nil {
-		// Publish what is known rather than nothing: the pending tail is the
-		// part people act on, and it does not depend on this call.
-		d.logger.Debug("Could not read the Spotify queue", zap.Error(err))
+	queued := d.shadowQueueSnapshot()
+	entries := make([]CommittedEntry, 0, len(queued))
 
-		return nil, elapsed
-	}
-
-	entries := make([]CommittedEntry, 0, len(tracks))
-
-	for i := range tracks {
+	for i := range queued {
 		entries = append(entries, CommittedEntry{
-			Track:       tracks[i],
-			RequestedBy: d.requesterFor(tracks[i].ID),
+			Track: Track{
+				ID:         queued[i].TrackID,
+				Title:      queued[i].Title,
+				Artist:     queued[i].Artist,
+				ArtworkURL: queued[i].ArtworkURL,
+				Duration:   queued[i].Duration,
+			},
+			RequestedBy: d.requesterFor(queued[i].TrackID),
 			PlaysIn:     elapsed,
 		})
 
-		elapsed += tracks[i].Duration
+		elapsed += queued[i].Duration
 	}
 
 	d.storeCommittedHead(entries, elapsed)
@@ -209,6 +210,11 @@ func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error
 // SkipCurrentTrack advances playback. Callers are responsible for checking that
 // the actor is an administrator.
 func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
+	// Put our next track in place first. Skipping with nothing of ours queued
+	// hands the floor to Spotify's own autoplay, which would throw away
+	// whatever the room voted to the front.
+	d.ensureNextTrackQueued(ctx)
+
 	if err := d.spotify.SkipCurrentTrack(ctx); err != nil {
 		return err
 	}
@@ -321,4 +327,29 @@ func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, t
 	}
 
 	return track
+}
+
+// ensureNextTrackQueued pushes the top pending track to Spotify when nothing of
+// ours is queued, so that what plays next is the room's choice rather than
+// Spotify's autoplay.
+//
+// It is best-effort: with nothing requested, or if the push fails, Spotify
+// carries on with the playing context, which is a worse pick but never silence.
+func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
+	if d.GetShadowQueueSize() > 0 {
+		// Already ours, and Spotify's queue is append-only, so adding more
+		// would only push the room's choice further away.
+		return
+	}
+
+	tracks := d.pendingTracks()
+	if len(tracks) == 0 {
+		return
+	}
+
+	if err := d.AddToQueueWithShadowTracking(ctx, &tracks[0], sourcePlaylist); err != nil {
+		d.logger.Warn("Could not queue the next track before skipping",
+			zap.String("trackID", tracks[0].ID),
+			zap.Error(err))
+	}
 }

@@ -30,12 +30,12 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 	const remaining = 30 * time.Second
 
-	spotify := &spotifyStub{
-		queue:     []Track{*track("committed-1", 3), *track("committed-2", 4)},
-		remaining: remaining,
-	}
-	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{remaining: remaining})
 
+	// Committed means "we handed it to Spotify", which is what the shadow queue
+	// records.
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("committed-2", 4), sourcePlaylist)
 	dispatcher.rememberRequester("committed-1", "ana")
 	dispatcher.pending.add(track("pending-1", 2), "ben")
 
@@ -69,30 +69,27 @@ func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 	}
 }
 
-func TestQueueSnapshotStillReportsPendingWhenSpotifyFails(t *testing.T) {
-	spotify := &spotifyStub{
-		queueErr:  errors.New("spotify is down"),
-		remaining: time.Minute,
-	}
+func TestQueueSnapshotSurvivesAStoppedPlayer(t *testing.T) {
+	spotify := &spotifyStub{remainingErr: errors.New("nothing is playing")}
 	dispatcher := newQueueTestDispatcher(t, spotify)
 	dispatcher.pending.add(track("pending-1", 2), "ben")
 
 	view := dispatcher.QueueSnapshot(context.Background())
 
-	// The pending tail is the part people act on, and it does not depend on
-	// Spotify answering.
+	// A paused player costs the estimates, not the list.
 	if len(view.Pending) != 1 {
 		t.Fatalf("pending entries = %d, want 1", len(view.Pending))
 	}
 
-	if len(view.Committed) != 0 {
-		t.Fatalf("committed entries = %d, want 0", len(view.Committed))
+	if view.PendingStartsIn != 0 {
+		t.Fatalf("PendingStartsIn = %v, want 0 for a stopped player", view.PendingStartsIn)
 	}
 }
 
 func TestQueueSnapshotCachesTheCommittedHead(t *testing.T) {
-	spotify := &spotifyStub{queue: []Track{*track("committed-1", 3)}}
+	spotify := &spotifyStub{}
 	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
 
 	for range 5 {
 		dispatcher.QueueSnapshot(context.Background())
@@ -100,15 +97,15 @@ func TestQueueSnapshotCachesTheCommittedHead(t *testing.T) {
 
 	// Voting republishes the whole queue, so without this cache every vote
 	// would cost a Spotify round trip.
-	if spotify.queueReads != 1 {
-		t.Fatalf("Spotify queue reads = %d, want 1", spotify.queueReads)
+	if spotify.remainingReads != 1 {
+		t.Fatalf("Spotify reads = %d, want 1", spotify.remainingReads)
 	}
 
 	dispatcher.invalidateCommittedHead()
 	dispatcher.QueueSnapshot(context.Background())
 
-	if spotify.queueReads != 2 {
-		t.Fatalf("Spotify queue reads after invalidation = %d, want 2", spotify.queueReads)
+	if spotify.remainingReads != 2 {
+		t.Fatalf("Spotify reads after invalidation = %d, want 2", spotify.remainingReads)
 	}
 }
 
@@ -137,7 +134,8 @@ func TestVoteQueueEntryPublishesTheNewOrder(t *testing.T) {
 }
 
 func TestVoteQueueEntryRejectsCommittedAndUnknownEntries(t *testing.T) {
-	dispatcher := newQueueTestDispatcher(t, &spotifyStub{queue: []Track{*track("committed-1", 3)}})
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
 
 	// A committed track is no longer in the list being acted on, so it looks
 	// exactly like an unknown entry. This is the rule most likely to regress.
@@ -239,8 +237,8 @@ func TestQueueObserverIsOptional(t *testing.T) {
 	// behind a view nobody will see.
 	dispatcher.publishQueue(context.Background())
 
-	if spotify.queueReads != 0 {
-		t.Fatalf("Spotify queue reads without an observer = %d, want 0", spotify.queueReads)
+	if spotify.remainingReads != 0 {
+		t.Fatalf("Spotify reads without an observer = %d, want 0", spotify.remainingReads)
 	}
 }
 
@@ -271,5 +269,68 @@ func TestQueueFillerFallsBackToThePlaylistWhenNothingIsRequested(t *testing.T) {
 	_, err := dispatcher.getNextPlaylistTracks(context.Background())
 	if !errors.Is(err, errStubNotProgrammed) {
 		t.Fatalf("getNextPlaylistTracks fell through to %v, want the playlist lookup", err)
+	}
+}
+
+func TestCommittedHeadShowsOnlyWhatWeQueued(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{remaining: time.Minute})
+	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist)
+	dispatcher.pending.add(track("requested", 3), "ana")
+
+	view := dispatcher.QueueSnapshot(context.Background())
+
+	// Spotify always has something lined up of its own: autoplay, and the rest
+	// of the playing context. Those are not in the room's queue -- nobody asked
+	// for them, and a request displaces them -- so the committed zone comes
+	// from the shadow queue, never from Spotify's queue endpoint. Reading that
+	// endpoint here once filled the panel with rows nobody could act on.
+	if len(view.Committed) != 1 || view.Committed[0].Track.ID != "ours" {
+		t.Fatalf("committed = %+v, want only the track we queued", view.Committed)
+	}
+
+	if view.Committed[0].Track.Title == "" || view.Committed[0].Track.Artist == "" {
+		t.Error("The committed entry has no title or artist; the shadow queue must carry them")
+	}
+}
+
+func TestSkipQueuesTheRoomsChoiceBeforeAdvancing(t *testing.T) {
+	spotify := &spotifyStub{activeDevice: true}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.pending.add(track("voted-up", 3), "ana")
+
+	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
+		t.Fatalf("SkipCurrentTrack: %v", err)
+	}
+
+	// Order matters: skipping first would hand the floor to Spotify's autoplay
+	// and throw away what the room voted to the front.
+	if len(spotify.queued) != 1 || spotify.queued[0] != "voted-up" {
+		t.Fatalf("queued %v before skipping, want [voted-up]", spotify.queued)
+	}
+
+	if spotify.skips != 1 {
+		t.Fatalf("skips = %d, want 1", spotify.skips)
+	}
+
+	// It left the pending list, because it is now with Spotify.
+	if got := dispatcher.pendingTracks(); len(got) != 0 {
+		t.Fatalf("pending after the skip = %v, want empty", got)
+	}
+}
+
+func TestSkipDoesNotStackTracksOnTheQueue(t *testing.T) {
+	spotify := &spotifyStub{activeDevice: true}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.addToShadowQueue(track("already-queued", 3), sourcePlaylist)
+	dispatcher.pending.add(track("requested", 3), "ana")
+
+	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
+		t.Fatalf("SkipCurrentTrack: %v", err)
+	}
+
+	// Spotify's queue is append-only, so pushing another track when ours is
+	// already next would only push the room's choice further away.
+	if len(spotify.queued) != 0 {
+		t.Fatalf("queued %v, want nothing added when our track is already next", spotify.queued)
 	}
 }
