@@ -37,6 +37,8 @@ const (
 	FilePermission = 0600
 	// RecommendationSeedTracks is the number of recent tracks to use as seeds for recommendations.
 	RecommendationSeedTracks = 5
+	// maxRecentlyPlayed is the most Spotify will report from its play history.
+	maxRecentlyPlayed = 50
 	// SpotifyIDLength is the expected length of a Spotify track/artist/album ID.
 	SpotifyIDLength = 22
 	// MaxTrackSearchResults limits track search results for user queries and disambiguation.
@@ -108,6 +110,11 @@ func NewClient(config *core.SpotifyConfig, logger *zap.Logger, llm core.LLMProvi
 			spotifyauth.ScopeUserModifyPlaybackState,
 			spotifyauth.ScopeUserReadCurrentlyPlaying,
 			spotifyauth.ScopeUserReadPlaybackState,
+			// So that a restart can learn what the room has already heard.
+			// A token issued before this scope was added will not carry it, and
+			// the call fails until the owner authorizes again; the seeding
+			// treats that as "no history" rather than as fatal.
+			spotifyauth.ScopeUserReadRecentlyPlayed,
 		),
 		spotifyauth.WithClientID(config.ClientID),
 		spotifyauth.WithClientSecret(config.ClientSecret),
@@ -444,75 +451,64 @@ func (c *Client) GetTrack(ctx context.Context, trackID string) (*core.Track, err
 	return &coreTrack, nil
 }
 
-// AddToPlaylist adds a track to the specified playlist.
+// AddToPlaylist appends a track to the specified playlist.
+//
+// Everything is appended. There used to be an AddToPlaylistAtPosition beside
+// this, used once to put a priority track at position 0 "to avoid replaying
+// later" — but position 0 was itself what caused the replay, and the committed
+// set now keeps a track out of the walk properly. It was also unsound: the
+// library does not expose the API's position field, so it added the track and
+// then reordered whatever a *second* playlist read reported as the last row,
+// which is the wrong track if anything else appended in between.
 func (c *Client) AddToPlaylist(ctx context.Context, playlistID, trackID string) error {
-	return c.AddToPlaylistAtPosition(ctx, playlistID, trackID, -1) // -1 means append to end
-}
-
-// AddToPlaylistAtPosition adds a track to the specified playlist at the given position.
-func (c *Client) AddToPlaylistAtPosition(ctx context.Context, playlistID, trackID string, position int) error {
 	if c.client == nil {
 		return errors.New("client not authenticated")
 	}
 
-	spotifyTrackID := spotify.ID(trackID)
-	spotifyPlaylistID := spotify.ID(playlistID)
-
-	if position < 0 {
-		// Add to end of playlist (existing behavior)
-		_, err := c.client.AddTracksToPlaylist(ctx, spotifyPlaylistID, spotifyTrackID)
-		if err != nil {
-			return fmt.Errorf("failed to add track to playlist: %w", err)
-		}
-
-		c.logger.Info("Track added to playlist",
-			zap.String("trackID", trackID),
-			zap.String("playlistID", playlistID),
-			zap.String("position", "end"))
-		return nil
-	}
-
-	// For specific positions, we need to add then reorder
-	// Step 1: Add track to end of playlist
-	_, err := c.client.AddTracksToPlaylist(ctx, spotifyPlaylistID, spotifyTrackID)
-	if err != nil {
+	if _, err := c.client.AddTracksToPlaylist(ctx, spotify.ID(playlistID), spotify.ID(trackID)); err != nil {
 		return fmt.Errorf("failed to add track to playlist: %w", err)
 	}
 
-	// Step 2: Get current playlist length to know where the track was added
-	items, err := c.client.GetPlaylistItems(ctx, spotifyPlaylistID, spotify.Limit(1))
-	if err != nil {
-		// Track was added but we can't reorder - this is still a success
-		c.logger.Warn("Track added but failed to get playlist info for reordering",
-			zap.String("trackID", trackID),
-			zap.Error(err))
-		return nil
-	}
-
-	// Step 3: Reorder the last track (newly added) to the specified position
-	trackPosition := items.Total - 1 // Last position (0-indexed)
-	reorderOpts := spotify.PlaylistReorderOptions{
-		RangeStart:   trackPosition,
-		RangeLength:  1,
-		InsertBefore: position,
-	}
-
-	_, err = c.client.ReorderPlaylistTracks(ctx, spotifyPlaylistID, reorderOpts)
-	if err != nil {
-		// Track was added but reorder failed - this is still a success
-		c.logger.Warn("Track added but failed to reorder to priority position",
-			zap.String("trackID", trackID),
-			zap.Int("targetPosition", position),
-			zap.Error(err))
-		return nil
-	}
-
-	c.logger.Info("Track added to playlist with priority positioning",
+	c.logger.Info("Track added to playlist",
 		zap.String("trackID", trackID),
-		zap.String("playlistID", playlistID),
-		zap.Int("position", position))
+		zap.String("playlistID", playlistID))
 
 	return nil
+}
+
+// GetRecentlyPlayedTrackIDs returns what has played recently, most recent
+// first, at most limit of them.
+//
+// Spotify keeps about the last fifty, which is why limit is capped there. It is
+// the only record of "what has the room already heard" that survives a restart
+// of this process, since nothing here is persisted.
+func (c *Client) GetRecentlyPlayedTrackIDs(ctx context.Context, limit int) ([]string, error) {
+	if c.client == nil {
+		return nil, errors.New("client not authenticated")
+	}
+
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	if limit > maxRecentlyPlayed {
+		limit = maxRecentlyPlayed
+	}
+
+	items, err := c.client.PlayerRecentlyPlayedOpt(ctx, &spotify.RecentlyPlayedOptions{Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get recently played tracks: %w", err)
+	}
+
+	trackIDs := make([]string, 0, len(items))
+
+	for i := range items {
+		if id := string(items[i].Track.ID); id != "" {
+			trackIDs = append(trackIDs, id)
+		}
+	}
+
+	return trackIDs, nil
 }
 
 // AddToQueue adds a track to the user's Spotify playback queue.
@@ -1514,93 +1510,6 @@ func (c *Client) SetRepeat(ctx context.Context, state string) error {
 		zap.String("state", state))
 
 	return nil
-}
-
-// GetNextPlaylistTracks gets the next N tracks from the playlist after the current position.
-func (c *Client) GetNextPlaylistTracks(ctx context.Context, count int) ([]core.Track, error) {
-	if c.client == nil {
-		return nil, errors.New("client not authenticated")
-	}
-
-	if c.targetPlaylist == "" {
-		return nil, errors.New("no target playlist set")
-	}
-
-	// Get all playlist tracks with full details
-	playlistTracks, err := c.GetPlaylistTracksWithDetails(ctx, c.targetPlaylist)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get playlist tracks: %w", err)
-	}
-
-	// Determine starting position based on current track
-	startPos := c.determineStartPositionFromTracks(ctx, playlistTracks)
-
-	// Get tracks to return
-	return c.selectTracksFromPosition(playlistTracks, startPos, count), nil
-}
-
-// GetNextPlaylistTracksFromPosition gets the next N tracks starting from a specific position.
-func (c *Client) GetNextPlaylistTracksFromPosition(ctx context.Context, startPosition,
-	count int) ([]core.Track, error) {
-	if c.client == nil {
-		return nil, errors.New("client not authenticated")
-	}
-
-	if c.targetPlaylist == "" {
-		return nil, errors.New("no target playlist set")
-	}
-
-	// Get all playlist tracks with full details
-	playlistTracks, err := c.GetPlaylistTracksWithDetails(ctx, c.targetPlaylist)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get playlist tracks: %w", err)
-	}
-
-	// Use provided start position + 1 for next tracks
-	startPos := startPosition + 1
-
-	c.logger.Debug("Getting playlist tracks from specific position",
-		zap.Int("requestedStartPosition", startPosition),
-		zap.Int("actualStartPosition", startPos),
-		zap.Int("count", count),
-		zap.Int("totalPlaylistTracks", len(playlistTracks)))
-
-	// Get tracks to return
-	return c.selectTracksFromPosition(playlistTracks, startPos, count), nil
-}
-
-// determineStartPositionFromTracks finds the position to start fetching tracks from using track objects.
-func (c *Client) determineStartPositionFromTracks(ctx context.Context, playlistTracks []core.Track) int {
-	currentTrackID, err := c.GetCurrentTrackID(ctx)
-	if err != nil {
-		c.logger.Debug("No current track playing, starting from beginning of playlist")
-		return 0
-	}
-
-	// Find current track position
-	for i, track := range playlistTracks {
-		if track.ID == currentTrackID {
-			return i + 1 // Start from next track
-		}
-	}
-
-	// Current track not found in playlist, start from beginning
-	c.logger.Debug("Current track not found in playlist, starting from beginning")
-	return 0
-}
-
-// selectTracksFromPosition selects tracks from a starting position with given count.
-func (c *Client) selectTracksFromPosition(playlistTracks []core.Track, startPos, count int) []core.Track {
-	if startPos >= len(playlistTracks) || count <= 0 {
-		return []core.Track{}
-	}
-
-	endPos := startPos + count
-	if endPos > len(playlistTracks) {
-		endPos = len(playlistTracks)
-	}
-
-	return playlistTracks[startPos:endPos]
 }
 
 // GetCurrentTrackRemainingTime gets the remaining duration of the currently playing track.

@@ -48,8 +48,8 @@ func TestATrackFollowingItselfStillDrains(t *testing.T) {
 	// Two copies of one track queued behind "a" — which is what the old
 	// push/skip race produced, and what a playlist holding a track twice
 	// produces legitimately.
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "a")
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "a")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "a")
 
 	// The first copy starts. Only it drains: the second is still waiting, and
 	// stopping at the playing track is what keeps us from eating it.
@@ -77,7 +77,7 @@ func TestATrackFollowingItselfStillDrains(t *testing.T) {
 func TestATrackQueuedBehindItselfIsNotDrainedEarly(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
 
-	dispatcher.addToShadowQueue(track("a", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("a", 3), sourceWalk, "a")
 
 	if drained := dispatcher.reconcileShadowQueue("a"); drained != 0 {
 		t.Fatalf("drained %d while the anchor was still playing, want 0", drained)
@@ -95,7 +95,7 @@ func TestATrackQueuedBehindItselfIsNotDrainedEarly(t *testing.T) {
 
 func TestReconciliationHoldsWhileTheAnchorPlays(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "a")
 
 	// Same reading twice over, which is what a paused player looks like.
 	if drained := dispatcher.reconcileShadowQueue("a"); drained != 0 {
@@ -111,23 +111,13 @@ func TestReconciliationHoldsWhileTheAnchorPlays(t *testing.T) {
 
 func TestAnUnreadablePlayerChangesNothing(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "a")
 
 	if drained := dispatcher.reconcileShadowQueue(""); drained != 0 {
 		t.Fatalf("drained %d with no readable player, want 0", drained)
 	}
 
 	assertShadow(t, dispatcher, "b")
-
-	// And the last known track is left alone rather than being overwritten with
-	// nothing, which the playlist position fallback depends on.
-	dispatcher.shadowQueueMutex.RLock()
-	last := dispatcher.lastCurrentTrackID
-	dispatcher.shadowQueueMutex.RUnlock()
-
-	if last != "" {
-		t.Fatalf("lastCurrentTrackID = %q, want it untouched", last)
-	}
 }
 
 // TestAnAnchorlessEntryWaitsForItsOwnTrack covers a push made while the player
@@ -135,7 +125,7 @@ func TestAnUnreadablePlayerChangesNothing(t *testing.T) {
 // is the track itself starting.
 func TestAnAnchorlessEntryWaitsForItsOwnTrack(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "")
 
 	if drained := dispatcher.reconcileShadowQueue("something-else"); drained != 0 {
 		t.Fatalf("drained %d with nothing to conclude, want 0", drained)
@@ -151,7 +141,7 @@ func TestAnAnchorlessEntryWaitsForItsOwnTrack(t *testing.T) {
 // entry, so the entry is gone whether it played or not.
 func TestASkipPastOurTrackDrainsIt(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.addToShadowQueue(track("b", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("b", 3), sourceWalk, "a")
 
 	if drained := dispatcher.reconcileShadowQueue("z"); drained != 1 {
 		t.Fatalf("drained %d after the player moved somewhere else, want 1", drained)
@@ -169,8 +159,8 @@ func TestTheAgeReaperIsMeasuredInMinutes(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
 	dispatcher.config.App.ShadowQueueMaxAgeMinutes = DefaultShadowQueueMaxAgeMinutes
 
-	dispatcher.addToShadowQueue(track("fresh", 3), sourcePlaylist, "a")
-	dispatcher.addToShadowQueue(track("stuck", 3), sourcePlaylist, "a")
+	dispatcher.addToShadowQueue(track("fresh", 3), sourceWalk, "a")
+	dispatcher.addToShadowQueue(track("stuck", 3), sourceWalk, "a")
 
 	// Backdate one entry past the ceiling.
 	dispatcher.shadowQueueMutex.Lock()
@@ -220,7 +210,7 @@ func TestASkipAndTheFillerCannotBothQueueATrack(t *testing.T) {
 	}
 
 	dispatcher.pushMutex.Lock()
-	dispatcher.pushNextTrackLocked(context.Background(), track("wanted", 3))
+	dispatcher.pushNextTrackLocked(context.Background(), track("wanted", 3), sourceRequest)
 	dispatcher.pushMutex.Unlock()
 
 	// Let the skip path finish whatever it was going to do.

@@ -197,6 +197,13 @@ func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error
 		return err
 	}
 
+	// The playlist still holds a copy, because that is where requests are
+	// recorded. Without this the walk would reach it later and play the track an
+	// administrator had just taken out — the removal looked final and was not.
+	// It must not move the cursor: a request sits at the tail of the playlist, so
+	// treating it as walked would abandon everything before it.
+	d.committed.commit(entry.Track.ID, commitReasonRemoved, false)
+
 	d.logger.Info("Removed a queued track",
 		zap.String("trackID", entry.Track.ID),
 		zap.String("title", entry.Track.Title))
@@ -358,7 +365,7 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
 		return
 	}
 
-	if err := d.queueToSpotifyLocked(ctx, &tracks[0], sourcePlaylist); err != nil {
+	if err := d.queueToSpotifyLocked(ctx, &tracks[0], sourceRequest); err != nil {
 		d.logger.Warn("Could not queue the next track before skipping",
 			zap.String("trackID", tracks[0].ID),
 			zap.Error(err))

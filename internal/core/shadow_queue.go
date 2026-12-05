@@ -121,15 +121,12 @@ func judgeShadowHead(item *ShadowQueueItem, currentTrackID string) shadowHeadVer
 // finding the track there is no evidence that it is still waiting.
 func (d *Dispatcher) reconcileShadowQueue(currentTrackID string) int {
 	if currentTrackID == "" {
-		// Playback is unavailable. Leave progression untouched rather than
-		// recording an empty track, which getLogicalPlaylistPosition relies on.
+		// Playback is unavailable, so there is nothing to measure against.
 		return 0
 	}
 
 	d.shadowQueueMutex.Lock()
 	defer d.shadowQueueMutex.Unlock()
-
-	d.lastCurrentTrackID = currentTrackID
 
 	drained := 0
 
@@ -258,114 +255,6 @@ func (d *Dispatcher) GetShadowQueuePosition(trackID string) int {
 	}
 
 	return -1 // Track not found in shadow queue
-}
-
-// getLogicalPlaylistPosition returns the logical playlist position to use for next track selection.
-// Returns (position, error). Position is nil if current track is not found in playlist.
-func (d *Dispatcher) getLogicalPlaylistPosition(ctx context.Context) (*int, error) {
-	// Get current track ID
-	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
-	usingFallback := false
-
-	if err != nil {
-		// Playback stopped/paused - try fallback to last known track
-		d.shadowQueueMutex.RLock()
-		lastKnownTrackID := d.lastCurrentTrackID
-		d.shadowQueueMutex.RUnlock()
-
-		if lastKnownTrackID == "" {
-			return nil, fmt.Errorf("failed to get current track ID and no fallback available: %w", err)
-		}
-
-		d.logger.Debug("Playback stopped, using last known track ID as fallback",
-			zap.String("lastCurrentTrackID", lastKnownTrackID),
-			zap.Error(err))
-		currentTrackID = lastKnownTrackID
-		usingFallback = true
-	}
-
-	// Check if current track is a priority track using the registry
-	d.priorityTracksMutex.RLock()
-	priorityInfo, isPriorityTrack := d.priorityTracks[currentTrackID]
-	d.priorityTracksMutex.RUnlock()
-
-	// Get all playlist tracks to find positions
-	playlistTracks, err := d.spotify.GetPlaylistTracksWithDetails(ctx, d.config.Spotify.PlaylistID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get playlist tracks: %w", err)
-	}
-
-	if isPriorityTrack {
-		if pos := d.getPriorityTrackResumePosition(currentTrackID, &priorityInfo, playlistTracks); pos != nil {
-			return pos, nil
-		}
-		// Fall through to normal logic if resume position not found
-	}
-
-	// Normal track or fallback case - find current track position
-	for i, track := range playlistTracks {
-		if track.ID == currentTrackID {
-			if usingFallback {
-				d.logger.Debug("Using fallback track position (playback stopped)",
-					zap.String("trackID", currentTrackID),
-					zap.Int("position", i))
-			} else {
-				d.logger.Debug("Normal track playing, using current position",
-					zap.String("currentTrackID", currentTrackID),
-					zap.Int("position", i))
-			}
-			return &i, nil
-		}
-	}
-
-	// Current track not found in playlist - return nil instead of fallback
-	if usingFallback {
-		d.logger.Warn("Last known track not found in playlist (playback stopped)",
-			zap.String("lastCurrentTrackID", currentTrackID))
-	} else {
-		d.logger.Warn("Current track not found in playlist",
-			zap.String("currentTrackID", currentTrackID))
-	}
-	return nil, nil
-}
-
-// getPriorityTrackResumePosition finds the resume position when a priority track is playing.
-func (d *Dispatcher) getPriorityTrackResumePosition(
-	currentTrackID string, priorityInfo *PriorityTrackInfo, playlistTracks []Track) *int {
-	resumeSongID := priorityInfo.ResumeSongID
-	if resumeSongID == "" {
-		// No resume song recorded, default to position after current priority track
-		for i, track := range playlistTracks {
-			if track.ID == currentTrackID {
-				resumePosition := i + 1
-				d.logger.Debug("Priority track playing, no resume song, using next position",
-					zap.String("currentTrackID", currentTrackID),
-					zap.Int("currentPosition", i),
-					zap.Int("resumePosition", resumePosition))
-				return &resumePosition
-			}
-		}
-		// Current priority track not found in playlist
-		d.logger.Warn("Priority track not found in playlist",
-			zap.String("currentTrackID", currentTrackID))
-		return nil
-	}
-
-	// Find where the resume song currently is in the playlist
-	for i, track := range playlistTracks {
-		if track.ID == resumeSongID {
-			d.logger.Debug("Priority track playing, found resume song position",
-				zap.String("currentTrackID", currentTrackID),
-				zap.String("resumeSongID", resumeSongID),
-				zap.Int("resumePosition", i))
-			return &i
-		}
-	}
-	// Resume song not found in playlist, fall back to normal logic
-	d.logger.Debug("Priority track playing, resume song not found in playlist",
-		zap.String("currentTrackID", currentTrackID),
-		zap.String("resumeSongID", resumeSongID))
-	return nil
 }
 
 // checkQueueSyncStatus warns administrators when a track we handed to Spotify
@@ -553,46 +442,6 @@ func (d *Dispatcher) removeOldShadowQueueItems() int {
 	return removedCount
 }
 
-// removeOldPriorityItems removes priority tracks that are no longer active from the registry.
-// This function handles its own mutex locking.
-func (d *Dispatcher) removeOldPriorityItems(currentTrackID string) int {
-	d.priorityTracksMutex.Lock()
-	defer d.priorityTracksMutex.Unlock()
-
-	// An empty currentTrackID means playback is unavailable; proceed with cleanup.
-
-	// Create map of shadow queue track IDs for efficient lookup
-	d.shadowQueueMutex.RLock()
-	shadowQueueTrackIDs := make(map[string]bool)
-	for i := range d.shadowQueue {
-		shadowQueueTrackIDs[d.shadowQueue[i].TrackID] = true
-	}
-	d.shadowQueueMutex.RUnlock()
-
-	removedCount := 0
-	for trackID := range d.priorityTracks {
-		// Keep priority track if it's currently playing OR still in shadow queue
-		if trackID == currentTrackID || shadowQueueTrackIDs[trackID] {
-			continue
-		}
-
-		// Priority track is no longer active, remove it from registry
-		delete(d.priorityTracks, trackID)
-		removedCount++
-		d.logger.Debug("Removed inactive priority track from registry",
-			zap.String("trackID", trackID),
-			zap.String("reason", "no longer in shadow queue or currently playing"))
-	}
-
-	if removedCount > 0 {
-		d.logger.Debug("Priority track registry cleanup completed",
-			zap.Int("removedCount", removedCount),
-			zap.Int("remainingCount", len(d.priorityTracks)))
-	}
-
-	return removedCount
-}
-
 // performShadowQueueMaintenance performs cleanup and validation of the shadow queue.
 func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 	// Skip maintenance if dispatcher is shutting down
@@ -612,8 +461,9 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 	drained := d.reconcileShadowQueue(currentTrackID)
 	drained += d.removeOldShadowQueueItems()
 
-	// Remove old priority items (priority tracks no longer active)
-	d.removeOldPriorityItems(currentTrackID)
+	// Let the playlist come round again for a venue that leaves this running for
+	// longer than a party.
+	d.sweepCommittedTracks(currentTrackID)
 
 	if drained > 0 {
 		// We no longer own what plays next, and the management loop may be

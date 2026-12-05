@@ -286,7 +286,7 @@ func TestQueueSyncWarningRendersEverywhere(t *testing.T) {
 	// line are exercised. The stub refuses GetTrack, so every line takes the
 	// unknown-track branch, which is itself the one most likely to be wrong.
 	for i := range MaxTracksInWarningMessage + 2 {
-		dispatcher.addToShadowQueue(track(string(rune('a'+i)), 3), sourcePlaylist, "")
+		dispatcher.addToShadowQueue(track(string(rune('a'+i)), 3), sourceWalk, "")
 	}
 
 	assertRendersEverywhere(t, "generateQueueSyncWarningMessage (full)",

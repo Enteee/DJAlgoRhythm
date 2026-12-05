@@ -131,7 +131,6 @@ type SpotifyClient interface {
 	SearchTrack(ctx context.Context, query string) ([]Track, error)
 	GetTrack(ctx context.Context, trackID string) (*Track, error)
 	AddToPlaylist(ctx context.Context, playlistID, trackID string) error
-	AddToPlaylistAtPosition(ctx context.Context, playlistID, trackID string, position int) error
 	AddToQueue(ctx context.Context, trackID string) error
 	GetPlaylistTracksWithDetails(ctx context.Context, playlistID string) ([]Track, error)
 	// SkipCurrentTrack advances playback. It returns ErrNoActiveDevice when
@@ -141,10 +140,14 @@ type SpotifyClient interface {
 	// GetCurrentTrack returns the playing track in full, including artwork.
 	// It returns ErrNothingPlaying when playback is stopped or paused.
 	GetCurrentTrack(ctx context.Context) (*Track, error)
+	// GetRecentlyPlayedTrackIDs reports what has played recently, most recent
+	// first. It is how a restart learns what the room has already heard, since
+	// nothing about this is persisted. It needs the recently-played OAuth
+	// scope, so a token issued before that scope was requested will fail here;
+	// callers must treat that as "no history", not as fatal.
+	GetRecentlyPlayedTrackIDs(ctx context.Context, limit int) ([]string, error)
 	ExtractTrackID(url string) (string, error)
 	SetTargetPlaylist(playlistID string)
-	GetNextPlaylistTracks(ctx context.Context, count int) ([]Track, error)
-	GetNextPlaylistTracksFromPosition(ctx context.Context, startPosition, count int) ([]Track, error)
 	GetRecommendedTrack(ctx context.Context) (trackID, searchQuery, newTrackMood string, err error)
 	CheckPlaybackCompliance(ctx context.Context) (*PlaybackCompliance, error)
 	SetShuffle(ctx context.Context, shuffle bool) error

@@ -42,6 +42,7 @@ const (
 	defaultQueueCheckIntervalSecs         = 45
 	defaultShadowQueueMaintenanceInterval = 5
 	defaultShadowQueueMaxAgeMinutes       = 30
+	defaultCommittedTrackMaxAgeHours      = 6
 	defaultFloodLimitPerMinute            = 6
 	defaultNowPlayingIntervalSecs         = 10
 	defaultDedupStoreCapacity             = 10000
@@ -116,6 +117,8 @@ func init() {
 		"Shadow queue maintenance interval in minutes")
 	rootCmd.PersistentFlags().Int("shadow-queue-max-age-mins", defaultShadowQueueMaxAgeMinutes,
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
+	rootCmd.PersistentFlags().Int("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
+		"How long a played track stays out of the playlist walk before it may come round again, in hours")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
 		"Fallback language for a browser that asks for none of "+supportedLangs)
@@ -246,6 +249,12 @@ func configureApp(cfg *core.Config) {
 		fmt.Printf("Warning: Invalid shadow queue max age (%d), using default (%d)\n",
 			cfg.App.ShadowQueueMaxAgeMinutes, core.DefaultShadowQueueMaxAgeMinutes)
 		cfg.App.ShadowQueueMaxAgeMinutes = core.DefaultShadowQueueMaxAgeMinutes
+	}
+	cfg.App.CommittedTrackMaxAgeHours = viper.GetInt("committed-track-max-age-hours")
+	if cfg.App.CommittedTrackMaxAgeHours <= 0 {
+		fmt.Printf("Warning: Invalid committed track max age (%d), using default (%d)\n",
+			cfg.App.CommittedTrackMaxAgeHours, core.DefaultCommittedTrackMaxAgeHours)
+		cfg.App.CommittedTrackMaxAgeHours = core.DefaultCommittedTrackMaxAgeHours
 	}
 
 	// The language is only the fallback for a browser that asks for nothing we
@@ -803,6 +812,14 @@ func generateAppShadowQueueSection(content *strings.Builder, cmd *cobra.Command)
 	fmt.Fprintf(content, "## room can be left to Spotify's own autoplay if that happens (default: %s)\n",
 		shadowMaxAgeDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("shadow-queue-max-age-mins"), shadowMaxAgeDefault)
+
+	committedMaxAgeDefault := getDefaultValueString(cmd, "committed-track-max-age-hours")
+
+	content.WriteString("## How long a played track stays out of the autodj's playlist walk. Long\n")
+	content.WriteString("## enough that one party never repeats itself, short enough that a venue\n")
+	fmt.Fprintf(content, "## leaving this running gets the playlist round again (default: %s)\n",
+		committedMaxAgeDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("committed-track-max-age-hours"), committedMaxAgeDefault)
 	content.WriteString("\n")
 }
 

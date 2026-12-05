@@ -28,10 +28,13 @@ const (
 	// is aiming at has already passed.
 	minQueueCheckDelay = 2 * time.Second
 
-	// Track source constants.
-	sourcePlaylist  = "playlist"
-	sourcePriority  = "priority"
-	sourceQueueFill = "queue-fill"
+	// Where a queued track came from. Only sourceWalk moves the playlist
+	// cursor, which is the distinction the old single "playlist" label could
+	// not make: every pending-sourced push wore it too, and sourceQueueFill was
+	// never used at all.
+	sourceWalk     = "playlist-walk" // the autodj working through the playlist
+	sourceRequest  = "request"       // somebody asked for it
+	sourcePriority = "priority"      // an administrator asked for it now
 )
 
 // ShadowQueueItem represents a track in our shadow queue for reliable queue management.
@@ -43,7 +46,7 @@ const (
 type ShadowQueueItem struct {
 	TrackID  string        // Spotify track ID
 	Duration time.Duration // Track duration
-	Source   string        // sourcePlaylist, sourceQueueFill, sourcePriority
+	Source   string        // sourceWalk, sourceRequest, sourcePriority
 	AddedAt  time.Time     // When we added this item
 
 	// QueuedWhilePlaying is the track that was playing when we handed this one
@@ -56,11 +59,6 @@ type ShadowQueueItem struct {
 	Title      string
 	Artist     string
 	ArtworkURL string
-}
-
-// PriorityTrackInfo stores information about a priority track for resume logic.
-type PriorityTrackInfo struct {
-	ResumeSongID string // ID of song that was playing before priority interruption
 }
 
 // queueApprovalContext tracks pending queue track approval messages with timeout information.

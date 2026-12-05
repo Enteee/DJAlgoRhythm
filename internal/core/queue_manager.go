@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -92,25 +91,17 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 	d.logger.Info("Priority track added to queue",
 		zap.String("trackID", trackID))
 
-	// Get current track to determine resume position
-	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
-	if err != nil {
-		currentTrackID = "" // If no current track, use empty string
-	}
+	// It is on its way to Spotify, so the walk must not offer it again — and it
+	// must not move the cursor, which is what kept the playlist from being
+	// rewound to the top by two priority requests in one song.
+	d.committed.commit(trackID, commitReasonQueued, false)
 
-	// Register priority track in the registry with resume song ID
-	d.priorityTracksMutex.Lock()
-	d.priorityTracks[trackID] = PriorityTrackInfo{
-		ResumeSongID: currentTrackID,
-	}
-	d.priorityTracksMutex.Unlock()
-
-	d.logger.Debug("Registered priority track in registry",
-		zap.String("trackID", trackID),
-		zap.String("resumeSongID", currentTrackID))
-
-	// Add to playlist at position 0 (top) for history/deduplication to avoid replaying later
-	if err := d.spotify.AddToPlaylistAtPosition(ctx, d.config.Spotify.PlaylistID, trackID, 0); err != nil {
+	// Appended, like every other addition. It used to be inserted at position 0
+	// "to avoid replaying later", but position 0 was itself what caused the
+	// replay: the walk anchored on the playing track, found the priority copy at
+	// the front, and restarted the night from index 1. Keeping it out of the
+	// walk is the committed set's job, and the playlist is only history.
+	if err := d.spotify.AddToPlaylist(ctx, d.config.Spotify.PlaylistID, trackID); err != nil {
 		d.logger.Error("Failed to add priority track to playlist",
 			zap.String("trackID", trackID),
 			zap.Error(err))
@@ -366,10 +357,12 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 		return false
 	}
 
-	candidates, err := d.getNextPlaylistTracks(ctx)
+	candidates, source, err := d.nextCandidates(ctx)
 	if err != nil {
-		d.logger.Warn("Failed to fill from playlist tracks, skipping autodj to avoid adding tracks when position unknown",
-			zap.Error(err))
+		// A genuine transport failure, which is the only thing left that can
+		// fail here. Pushing nothing is right: we cannot see the playlist, so we
+		// cannot tell what has already played.
+		d.logger.Warn("Could not work out what to play next", zap.Error(err))
 
 		return false
 	}
@@ -378,7 +371,7 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 		return true
 	}
 
-	d.pushNextTrackLocked(ctx, &candidates[0])
+	d.pushNextTrackLocked(ctx, &candidates[0], source)
 
 	return false
 }
@@ -402,7 +395,7 @@ func (d *Dispatcher) ownsWhatPlaysNext(ctx context.Context) bool {
 
 // pushNextTrackLocked hands one track to Spotify once the current one is nearly
 // over. It must be called with pushMutex held.
-func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track) {
+func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track, source string) {
 	remaining := d.currentTrackRemaining(ctx)
 	lead := d.queuePushLead()
 
@@ -414,17 +407,22 @@ func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track) {
 		return
 	}
 
-	if err := d.queueToSpotifyLocked(ctx, track, sourcePlaylist); err != nil {
+	if err := d.queueToSpotifyLocked(ctx, track, source); err != nil {
 		d.logger.Warn("Failed to add track to queue",
 			zap.String("trackID", track.ID), zap.Error(err))
 
 		return
 	}
 
+	// Recorded only now that Spotify has taken it. Marking it on selection would
+	// silently skip a playlist track whenever the push failed.
+	d.committed.commit(track.ID, commitReasonQueued, source == sourceWalk)
+
 	d.logger.Info("Handed the next track to Spotify",
 		zap.String("trackID", track.ID),
 		zap.String("artist", track.Artist),
 		zap.String("title", track.Title),
+		zap.String("source", source),
 		zap.Duration("remaining", remaining))
 }
 
@@ -497,37 +495,59 @@ func (d *Dispatcher) calculateTargetQueueDuration() time.Duration {
 	return targetDuration
 }
 
-// getNextPlaylistTracks retrieves the next tracks from the playlist based on current position.
-func (d *Dispatcher) getNextPlaylistTracks(ctx context.Context) ([]Track, error) {
+// nextCandidates returns what should play next, and where it came from.
+//
+// The source matters because only a track the playlist walk consumed may move
+// the cursor. It is returned rather than inferred so that the one place which
+// records the commit cannot get it wrong.
+func (d *Dispatcher) nextCandidates(ctx context.Context) (tracks []Track, source string, err error) {
 	// Outstanding requests come first, in the order the room voted them into.
 	// This is the one place that decides what plays next, so reading the pending
 	// queue here is what makes voting actually affect playback.
 	if requested := d.pendingTracks(); len(requested) > 0 {
-		return requested, nil
+		return requested, sourceRequest, nil
 	}
 
 	// Nothing requested: fall back to walking the playlist, which is exactly
 	// the behavior of a room where nobody has asked for anything.
-	// Get logical playlist position to ensure correct progression after priority songs
-	logicalPosition, err := d.getLogicalPlaylistPosition(ctx)
+	playlist, err := d.spotify.GetPlaylistTracksWithDetails(ctx, d.config.Spotify.PlaylistID)
 	if err != nil {
-		d.logger.Warn("Failed to get logical playlist position", zap.Error(err))
-		return nil, err
+		return nil, "", fmt.Errorf("failed to read the playlist: %w", err)
 	}
 
-	if logicalPosition == nil {
-		d.logger.Debug("Current track not found in playlist, cannot determine position for queue filling")
-		return nil, errors.New("current track not found in playlist")
+	return d.walkPlaylist(playlist), sourceWalk, nil
+}
+
+// walkPlaylist returns the playlist tracks that have not been used up and are
+// not already waiting in the room's queue.
+//
+// It cannot fail. An empty result means the playlist is spent, and that is the
+// signal to ask for a recommendation. The old code returned an *error* when it
+// could not place the playing track in the playlist, and queue management
+// returned on that error before it ever reached the recommendation path — so an
+// empty playlist, or playback that had drifted onto something else, left the bot
+// permanently mute. A fresh install could not start at all.
+func (d *Dispatcher) walkPlaylist(playlist []Track) []Track {
+	if len(playlist) == 0 {
+		d.logger.Debug("The playlist is empty, so there is nothing to walk")
+
+		return nil
 	}
 
-	// Get ALL available next tracks from playlist (up to reasonable limit) using logical position
-	nextTracks, err := d.spotify.GetNextPlaylistTracksFromPosition(ctx, *logicalPosition, maxTracksToFetch)
-	if err != nil {
-		d.logger.Warn("Failed to get next playlist tracks", zap.Error(err))
-		return nil, err
+	pending := make(map[string]bool)
+	for _, track := range d.pendingTracks() {
+		pending[track.ID] = true
 	}
 
-	return nextTracks, nil
+	candidates := walkCandidates(playlist, d.committed, pending, maxTracksToFetch)
+
+	d.logger.Debug("Walked the playlist for candidates",
+		zap.Int("playlistTracks", len(playlist)),
+		zap.Int("cursor", playlistCursor(playlist, d.committed.walked())),
+		zap.Int("committed", d.committed.size()),
+		zap.Int("candidates", len(candidates)))
+
+	return candidates
 }
 
 // fillQueueToTargetDuration adds tracks to reach the target queue duration if insufficient.

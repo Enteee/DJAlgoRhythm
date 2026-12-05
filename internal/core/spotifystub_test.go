@@ -37,6 +37,22 @@ type spotifyStub struct {
 	// That is the window the push races live in, so a test can reach into it
 	// directly instead of timing goroutines and hoping.
 	onAddToQueue func()
+
+	// playlist is the managed playlist, in order, as the walk sees it.
+	playlist []Track
+	// playlistErr fails the playlist read, which is the one failure the walk is
+	// allowed to give up on.
+	playlistErr error
+	// playlistReads counts full playlist reads, so a test can hold the walk to
+	// one of them per push decision. It used to take two.
+	playlistReads int
+	// playlistAdds records appends, in order.
+	playlistAdds []string
+
+	// recentlyPlayed is what Spotify reports as play history, most recent
+	// first, and recentlyPlayedErr is the missing-scope case.
+	recentlyPlayed    []string
+	recentlyPlayedErr error
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
@@ -67,12 +83,11 @@ func (s *spotifyStub) GetTrack(_ context.Context, _ string) (*Track, error) {
 	return nil, errStubNotProgrammed
 }
 
-func (s *spotifyStub) AddToPlaylist(_ context.Context, _, _ string) error {
-	return errStubNotProgrammed
-}
+func (s *spotifyStub) AddToPlaylist(_ context.Context, _, trackID string) error {
+	s.playlistAdds = append(s.playlistAdds, trackID)
+	s.playlist = append(s.playlist, Track{ID: trackID})
 
-func (s *spotifyStub) AddToPlaylistAtPosition(_ context.Context, _, _ string, _ int) error {
-	return errStubNotProgrammed
+	return nil
 }
 
 func (s *spotifyStub) AddToQueue(_ context.Context, trackID string) error {
@@ -86,7 +101,17 @@ func (s *spotifyStub) AddToQueue(_ context.Context, trackID string) error {
 }
 
 func (s *spotifyStub) GetPlaylistTracksWithDetails(_ context.Context, _ string) ([]Track, error) {
-	return nil, errStubNotProgrammed
+	s.playlistReads++
+
+	if s.playlistErr != nil {
+		return nil, s.playlistErr
+	}
+
+	return s.playlist, nil
+}
+
+func (s *spotifyStub) GetRecentlyPlayedTrackIDs(_ context.Context, _ int) ([]string, error) {
+	return s.recentlyPlayed, s.recentlyPlayedErr
 }
 
 func (s *spotifyStub) GetCurrentTrack(_ context.Context) (*Track, error) {
@@ -98,14 +123,6 @@ func (s *spotifyStub) ExtractTrackID(_ string) (string, error) {
 }
 
 func (s *spotifyStub) SetTargetPlaylist(_ string) {}
-
-func (s *spotifyStub) GetNextPlaylistTracks(_ context.Context, _ int) ([]Track, error) {
-	return nil, errStubNotProgrammed
-}
-
-func (s *spotifyStub) GetNextPlaylistTracksFromPosition(_ context.Context, _, _ int) ([]Track, error) {
-	return nil, errStubNotProgrammed
-}
 
 func (s *spotifyStub) GetRecommendedTrack(
 	_ context.Context,

@@ -69,18 +69,18 @@ type Dispatcher struct {
 	// Shadow queue tracking for reliable queue management
 	shadowQueue             []ShadowQueueItem // tracks we've actually queued to Spotify
 	shadowQueueMutex        sync.RWMutex
-	lastCurrentTrackID      string    // track when current song changes for progression tracking
 	lastShadowQueueModified time.Time // when shadow queue was last modified (addition/removal)
+
+	// committed is what has already been used up: handed to Spotify, or taken
+	// out of the running order. The playlist walk skips it, and the cursor is
+	// derived from it, so the two can never disagree.
+	committed *committedTracks
 
 	// pushMutex serializes the whole decision to hand Spotify a track: asking
 	// whether we already own what plays next, posting, and recording it.
 	// Spotify's queue is append-only, so two overlapping decisions leave an
 	// extra track that nobody can take back.
 	pushMutex sync.Mutex
-
-	// Priority track registry for resume logic
-	priorityTracks      map[string]PriorityTrackInfo // track IDs of priority tracks with resume info
-	priorityTracksMutex sync.RWMutex                 // protects priority tracks map
 
 	// Queue management wake-up channel for event-driven queue filling
 	queueManagementWakeup chan struct{} // buffered channel to wake up queue manager when playlist changes
@@ -113,7 +113,7 @@ func NewDispatcher(
 		queueManagementFlows:    make(map[string]*QueueManagementFlow),
 		shadowQueue:             make([]ShadowQueueItem, 0),
 		lastShadowQueueModified: time.Now(),
-		priorityTracks:          make(map[string]PriorityTrackInfo),
+		committed:               newCommittedTracks(),
 		queueManagementWakeup:   make(chan struct{}, 1), // Buffer size 1 to coalesce multiple events
 	}
 

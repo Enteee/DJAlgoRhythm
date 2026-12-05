@@ -489,6 +489,7 @@ djalgorhythm --help
 
 Flags:
       --admin-needs-approval                         Require approval even for admins (for testing)
+      --committed-track-max-age-hours int            How long a played track stays out of the playlist walk before it may come round again, in hours (default 6)
       --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature)
       --config string                                config file (default is .env)
       --confirm-admin-timeout-secs int               Admin confirmation timeout in seconds (default 3600)
