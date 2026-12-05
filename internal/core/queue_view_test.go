@@ -30,6 +30,8 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 		// is exactly the bug these tests are here to catch.
 		queueManagementWakeup: make(chan struct{}, 1),
 		queueManagementFlows:  make(map[string]*QueueManagementFlow),
+		trackMessages:         newTrackMessageCache(),
+		votesBeforeQueued:     newBufferedVoteCache(),
 	}
 }
 

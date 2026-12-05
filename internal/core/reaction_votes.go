@@ -146,21 +146,33 @@ func (d *Dispatcher) handleReaction(ctx context.Context, ev chat.ReactionEvent) 
 
 	trackID, known := d.trackMessages.Get(ev.MessageID)
 	if !known {
-		return
-	}
-
-	entryID, waiting := d.pending.entryIDForTrack(trackID)
-	if !waiting {
-		// Already handed to Spotify, or removed. Its order is settled either
-		// way, so there is nothing left to vote on.
-		d.logger.Debug("Reaction on a track that is no longer in the room's queue",
-			zap.String("trackID", trackID),
-			zap.String("emoji", ev.Emoji))
+		// No track yet: the bot may still be working out which song was meant.
+		// Held against the message, and cast if one turns up.
+		d.bufferVote(ev.MessageID, ev.UserID, reactionVote(ev.Emojis))
 
 		return
 	}
 
 	direction := reactionVote(ev.Emojis)
+
+	entryID, waiting := d.pending.entryIDForTrack(trackID)
+	if !waiting {
+		if d.committed.has(trackID) {
+			// Already handed to Spotify, or removed by an administrator. Its
+			// order is settled, so there is nothing left to vote on.
+			d.logger.Debug("Reaction on a song whose order is already settled",
+				zap.String("trackID", trackID),
+				zap.String("emoji", ev.Emoji))
+
+			return
+		}
+
+		// Not queueable yet: still waiting on the requester confirming which
+		// track they meant, or on an administrator approving it.
+		d.bufferVote(ev.MessageID, ev.UserID, direction)
+
+		return
+	}
 
 	// Assigned, not toggled. The arrows in the panel toggle because pressing
 	// the same one twice means "undo"; a reaction already says which way it
@@ -182,4 +194,110 @@ func (d *Dispatcher) handleReaction(ctx context.Context, ev chat.ReactionEvent) 
 		zap.Int("direction", direction))
 
 	d.publishQueue(ctx)
+}
+
+// newBufferedVoteCache returns the store for votes cast before the song they
+// are about reached the room's queue.
+func newBufferedVoteCache() *lru.Cache[string, map[string]int] {
+	cache, err := lru.New[string, map[string]int](trackMessageHistorySize)
+	if err != nil {
+		return nil
+	}
+
+	return cache
+}
+
+// bufferVote remembers an opinion about a song that is not in the queue yet.
+//
+// A request is reacted to long before it is queueable: it waits on the
+// requester confirming which track they meant, and then often on an
+// administrator approving it. Both are exactly when the room looks at the
+// message and says what it thinks. Dropping those reactions threw away the
+// liveliest votes of the night and left the person who cast one watching
+// nothing happen.
+//
+// Kept against the message rather than the track, because during the first of
+// those waits there is no track yet — only a wish somebody is reacting to.
+func (d *Dispatcher) bufferVote(messageID, userID string, direction int) {
+	if d.votesBeforeQueued == nil || messageID == "" || userID == "" {
+		return
+	}
+
+	buffered, found := d.votesBeforeQueued.Get(messageID)
+	if !found {
+		buffered = make(map[string]int)
+	}
+
+	if direction == VoteNone {
+		// Taking the reaction back before the song is queued has to take the
+		// buffered vote back too, or it would arrive anyway.
+		delete(buffered, userID)
+	} else {
+		buffered[userID] = direction
+	}
+
+	d.votesBeforeQueued.Add(messageID, buffered)
+
+	d.logger.Debug("Held a vote until the song reaches the queue",
+		zap.String("messageID", messageID),
+		zap.String("userID", userID),
+		zap.Int("direction", direction))
+}
+
+// applyBufferedVotes casts the votes people gave a song before it was queued.
+//
+// Called as the entry is created, so the queue is already in the right order by
+// the time anyone sees it rather than visibly rearranging itself a moment later.
+func (d *Dispatcher) applyBufferedVotes(entry *PendingEntry) {
+	if entry == nil || d.votesBeforeQueued == nil || d.trackMessages == nil {
+		return
+	}
+
+	applied := 0
+
+	// Both the request and the bot's reply can carry votes for one song, so
+	// every message pointing at this track is drained.
+	for _, messageID := range d.messagesAbout(entry.Track.ID) {
+		buffered, found := d.votesBeforeQueued.Get(messageID)
+		if !found {
+			continue
+		}
+
+		d.votesBeforeQueued.Remove(messageID)
+
+		for userID, direction := range buffered {
+			if err := d.pending.setVote(entry.ID, userID, direction); err != nil {
+				d.logger.Debug("Could not apply a held vote",
+					zap.String("entryID", entry.ID), zap.Error(err))
+
+				continue
+			}
+
+			applied++
+		}
+	}
+
+	if applied > 0 {
+		d.logger.Info("Applied votes cast before the song was queued",
+			zap.String("trackID", entry.Track.ID),
+			zap.String("entryID", entry.ID),
+			zap.Int("votes", applied))
+	}
+}
+
+// messagesAbout returns every message known to be about a track.
+//
+// A song is usually pointed at twice — the request and the bot's reply — and
+// either may carry reactions. Scanning rather than keeping a reverse index
+// because the map is small, bounded, and read once per accepted request.
+func (d *Dispatcher) messagesAbout(trackID string) []string {
+	var messageIDs []string
+
+	for _, messageID := range d.trackMessages.Keys() {
+		if known, ok := d.trackMessages.Get(messageID); ok && known == trackID {
+			messageIDs = append(messageIDs, messageID)
+		}
+	}
+
+	return messageIDs
 }

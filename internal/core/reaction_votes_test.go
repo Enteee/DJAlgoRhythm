@@ -68,7 +68,6 @@ func newReactionTestDispatcher(t *testing.T) (*Dispatcher, *chattest.FakeFronten
 	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
 	frontend := chattest.NewFake()
 	dispatcher.frontend = frontend
-	dispatcher.trackMessages = newTrackMessageCache()
 	frontend.SetReactionHandler(dispatcher.handleReaction)
 
 	return dispatcher, frontend
@@ -254,5 +253,136 @@ func TestReactionVotesReorderTheQueue(t *testing.T) {
 
 	if got := dispatcher.pending.snapshot()[0].Track.ID; got != "second" {
 		t.Fatalf("queue head = %q, want the song the room cheered for", got)
+	}
+}
+
+// TestVotesCastBeforeApprovalAreNotLost is the gap between a song being
+// reacted to and being queueable.
+//
+// A request waits on the requester confirming which track they meant, and then
+// often on an administrator approving it. Both are exactly when the room looks
+// at the message and says what it thinks — and those reactions used to be
+// dropped on the floor, which threw away the liveliest votes of the night.
+func TestVotesCastBeforeApprovalAreNotLost(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+
+	// The track is identified, but approval has not happened, so there is no
+	// queue entry yet.
+	dispatcher.rememberTrackMessage("msg-request", "wanted")
+
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "ben", Emoji: "🔥", Emojis: []string{"🔥"},
+	})
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "cal", Emoji: "🎉", Emojis: []string{"🎉"},
+	})
+
+	// Approved: the entry is created now.
+	entry := dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+	if entry == nil {
+		t.Fatal("the request produced no queue entry")
+	}
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != 2 {
+		t.Fatalf("score on arrival = %d, want both held votes applied", got)
+	}
+}
+
+// TestHeldDownvotesArriveToo guards the direction being carried, not assumed.
+func TestHeldDownvotesArriveToo(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+	dispatcher.rememberTrackMessage("msg-request", "unwanted")
+
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "ben", Emoji: "💩", Emojis: []string{"💩"},
+	})
+
+	dispatcher.enqueueRequest(context.Background(), track("unwanted", 3), "ana")
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != -1 {
+		t.Fatalf("score on arrival = %d, want the held downvote applied", got)
+	}
+}
+
+// TestTakingAHeldVoteBackBeforeApprovalDropsIt covers someone changing their
+// mind while the song is still waiting. The vote must not arrive anyway.
+func TestTakingAHeldVoteBackBeforeApprovalDropsIt(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+	dispatcher.rememberTrackMessage("msg-request", "wanted")
+
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "ben", Emoji: "👍", Emojis: []string{"👍"},
+	})
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "ben", Emoji: "👍", Emojis: nil,
+	})
+
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != 0 {
+		t.Fatalf("score on arrival = %d, want the retracted vote to have stayed gone", got)
+	}
+}
+
+// TestVotesHeldBeforeTheTrackIsEvenKnown covers the earliest window of all:
+// somebody reacts to "play something by Queen" while the bot is still asking
+// which song was meant, so there is no track to attach the vote to yet.
+func TestVotesHeldBeforeTheTrackIsEvenKnown(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-wish", UserID: "ben", Emoji: "🔥", Emojis: []string{"🔥"},
+	})
+
+	// The requester confirms, so the wish now has a track.
+	dispatcher.rememberTrackMessage("msg-wish", "wanted")
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != 1 {
+		t.Fatalf("score on arrival = %d, want the vote cast before the song was known", got)
+	}
+}
+
+// TestOneVoteWhicheverMessageYouReactTo is the rule stated plainly: a vote
+// belongs to a person and a queue entry, not to a message. The request and the
+// bot's reply are two ways of pointing at the same song.
+func TestOneVoteWhicheverMessageYouReactTo(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+
+	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.rememberTrackMessage("msg-request", "wanted")
+	dispatcher.rememberTrackMessage("msg-reply", "wanted")
+
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-request", UserID: "ben", Emoji: "👍", Emojis: []string{"👍"},
+	})
+	frontend.Reacted(context.Background(), chat.ReactionEvent{
+		MessageID: "msg-reply", UserID: "ben", Emoji: "🔥", Emojis: []string{"🔥"},
+	})
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != 1 {
+		t.Fatalf("score after one person reacting to both messages = %d, want 1", got)
+	}
+}
+
+// TestHeldVotesAreAlsoOnePerPerson keeps the same rule on the buffered path:
+// piling emoji onto a wish before it is approved must not bank several votes.
+func TestHeldVotesAreAlsoOnePerPerson(t *testing.T) {
+	dispatcher, frontend := newReactionTestDispatcher(t)
+	dispatcher.rememberTrackMessage("msg-request", "wanted")
+	dispatcher.rememberTrackMessage("msg-reply", "wanted")
+
+	for _, ev := range []chat.ReactionEvent{
+		{MessageID: "msg-request", UserID: "ben", Emoji: "👍", Emojis: []string{"👍"}},
+		{MessageID: "msg-request", UserID: "ben", Emoji: "🔥", Emojis: []string{"👍", "🔥"}},
+		{MessageID: "msg-reply", UserID: "ben", Emoji: "🎉", Emojis: []string{"🎉"}},
+	} {
+		frontend.Reacted(context.Background(), ev)
+	}
+
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+
+	if got := dispatcher.pending.snapshot()[0].Score; got != 1 {
+		t.Fatalf("score after one person piling on emoji across both messages = %d, want 1", got)
 	}
 }

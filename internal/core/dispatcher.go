@@ -52,6 +52,10 @@ type Dispatcher struct {
 	// to a request, or to the bot's reply, votes that song in the queue.
 	trackMessages *lru.Cache[string, string]
 
+	// votesBeforeQueued holds reactions cast while a song was still waiting on
+	// confirmation or approval, keyed by the message reacted to.
+	votesBeforeQueued *lru.Cache[string, map[string]int]
+
 	// The app-owned ordering of accepted requests, and its publication.
 	// Requests wait here so that voting can reorder them and admins can remove
 	// them: once handed to Spotify a track is immovable.
@@ -111,6 +115,7 @@ func NewDispatcher(
 		floodgate:               flood.New(config.App.FloodLimitPerMinute),
 		requesters:              newRequesterCache(),
 		trackMessages:           newTrackMessageCache(),
+		votesBeforeQueued:       newBufferedVoteCache(),
 		pending:                 newPendingQueue(),
 		warningManager:          NewAdminWarningManager(frontend, logger),
 		messageContexts:         make(map[string]*MessageContext),

@@ -306,6 +306,12 @@ func (d *Dispatcher) enqueueRequest(ctx context.Context, track *Track, requested
 	}
 
 	entry := d.pending.add(track, requestedBy)
+
+	// Votes cast while the song was still waiting on confirmation or approval
+	// land before anyone sees the row, so the queue is already in the right
+	// order rather than visibly rearranging itself a moment later.
+	d.applyBufferedVotes(entry)
+
 	d.publishQueue(ctx)
 
 	return entry
