@@ -131,8 +131,6 @@ export default {
   'error.votingTooFast': 'Slow down — too many votes.',
   'error.queueEntryGone': 'That track is already queued and can no longer be changed.',
   'error.noPlayback': 'No active Spotify device to control.',
-  'error.nothingToPlayNext':
-    'Nothing is queued to play after this one, so skipping would stop the music. Add a song first.',
   'error.unsupportedLanguage': 'That language is not available.',
   'error.queueActionFailed': 'Could not change the queue. Try again.',
   'error.copyFailed': 'Could not copy; select the link and copy it manually.',

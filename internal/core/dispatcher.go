@@ -84,8 +84,8 @@ type Dispatcher struct {
 	// derived from it, so the two can never disagree.
 	committed *committedTracks
 
-	// skipMutex serializes a skip with its volume fade, so two at once cannot
-	// skip twice or leave the room quiet.
+	// skipMutex serializes skipping, so two administrators pressing together
+	// skip one track rather than two.
 	skipMutex sync.Mutex
 
 	// pushMutex serializes the whole decision to hand Spotify a track: asking

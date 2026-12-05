@@ -226,10 +226,8 @@ func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error
 // SkipCurrentTrack advances playback. Callers are responsible for checking that
 // the actor is an administrator.
 func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
-	// One skip at a time. Two administrators pressing at once would otherwise
-	// skip twice, and their fades would fight over the volume — the second
-	// reading the first's faded level as the one to restore, leaving the room
-	// quiet.
+	// One skip at a time, so two administrators pressing together skip one
+	// track rather than two.
 	d.skipMutex.Lock()
 	defer d.skipMutex.Unlock()
 
@@ -237,16 +235,15 @@ func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
 	// hands the floor to Spotify's own autoplay, which would throw away
 	// whatever the room voted to the front.
 	//
-	// An empty room queue is no longer a reason to refuse: the autodj fills
-	// the gap. This only fires when that failed too — no recommendation, or a
-	// playlist so empty the recommender has nothing to work from. Skipping
-	// then ends the playing context rather than moving it on, so refusing
-	// leaves the room with music rather than silence.
+	// Best effort, and the skip goes ahead either way. Whoever pressed the
+	// button wants the song gone, and refusing would also hide the real reason
+	// when the problem is something else — a missing device reports itself
+	// through the skip, not through this.
 	if !d.ensureNextTrackQueued(ctx) {
-		return ErrNothingToPlayNext
+		d.logger.Warn("Skipping with nothing lined up: the room may fall quiet")
 	}
 
-	if err := d.skipWithFade(ctx); err != nil {
+	if err := d.spotify.SkipCurrentTrack(ctx); err != nil {
 		return err
 	}
 
@@ -384,6 +381,16 @@ func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, t
 // pending meant an empty room queue counted as "nothing to play" even with a
 // playlist full of unplayed songs, so a skip handed the floor to Spotify, and
 // at the end of the playing context that is not autoplay but silence.
+//
+// "Is something of ours already queued?" goes through ownsWhatPlaysNext rather
+// than reading the shadow queue's size, because the size alone is wrong for a
+// window of up to a maintenance tick. The loop hands Spotify the next track
+// seconds before the current one ends; when it starts playing, its entry sits
+// in the shadow queue until something reconciles. A skip in that window saw a
+// non-empty queue, concluded it already owned what played next, queued nothing
+// — and skipped into whatever Spotify had, which is not what the room is
+// looking at in the queue panel. ownsWhatPlaysNext reconciles first, so the
+// question is answered about what is actually still waiting.
 func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 	// The same lock the management loop pushes under. Without it both can read
 	// an empty shadow queue and both post, and Spotify's append-only queue then
@@ -391,7 +398,7 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 	d.pushMutex.Lock()
 	defer d.pushMutex.Unlock()
 
-	if d.GetShadowQueueSize() > 0 {
+	if d.ownsWhatPlaysNext(ctx) {
 		// Already ours, and Spotify's queue is append-only, so adding more
 		// would only push the room's choice further away.
 		return true

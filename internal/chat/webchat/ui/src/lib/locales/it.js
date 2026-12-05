@@ -105,8 +105,6 @@ export default {
   'error.votingTooFast': 'Piano — troppi voti.',
   'error.queueEntryGone': 'Quel brano è già passato a Spotify e non si può più cambiare.',
   'error.noPlayback': 'Nessun dispositivo Spotify attivo da controllare.',
-  'error.nothingToPlayNext':
-    'Dopo questo non c\'è niente in coda: saltare fermerebbe la musica. Aggiungi prima un brano.',
   'error.unsupportedLanguage': 'Quella lingua non è disponibile.',
   'error.queueActionFailed': 'Non è stato possibile cambiare la coda. Riprova.',
   'error.copyFailed': 'Copia non riuscita; seleziona il link e copialo a mano.',
