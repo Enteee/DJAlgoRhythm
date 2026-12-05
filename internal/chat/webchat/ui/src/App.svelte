@@ -2,6 +2,7 @@
   import Composer from './lib/Composer.svelte';
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
+  import NamePrompt from './lib/NamePrompt.svelte';
   import { room } from './lib/room.svelte.js';
 
   /** How close to the bottom still counts as "following the conversation". */
@@ -105,6 +106,11 @@
 
 {#if invitesOpen}
   <InvitePanel onclose={() => (invitesOpen = false)} />
+{/if}
+
+<!-- Asked once per session, as soon as the room reports an unchosen name. -->
+{#if room.self && !room.self.named}
+  <NamePrompt />
 {/if}
 
 <style>

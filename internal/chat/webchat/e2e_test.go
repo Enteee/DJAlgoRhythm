@@ -719,3 +719,87 @@ func TestReplyToSurvivesHistoryReplay(t *testing.T) {
 
 	t.Error("The reply was not present in the replayed history")
 }
+
+func TestNewMemberIsNotNamedUntilTheyChoose(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	cookie := room.join(t, room.frontend.invites.guestToken)
+	client := room.connect(t, cookie)
+
+	// Clients prompt for a name on this flag, so a fresh member must report
+	// false even though they already have a generated placeholder.
+	if client.self.Named {
+		t.Error("A fresh member reports Named=true; clients would skip the name prompt")
+	}
+
+	if client.self.Name == "" {
+		t.Error("A fresh member should still have a usable placeholder name")
+	}
+
+	client.send(t, &clientAction{Type: actionSetName, Name: "Alice"})
+
+	self := client.await(t, func(e *serverEvent) bool {
+		return e.Type == eventHello && e.Self != nil
+	}).Self
+
+	if self.Name != "Alice" {
+		t.Errorf("Name after choosing = %q, want Alice", self.Name)
+	}
+
+	if !self.Named {
+		t.Error("Named should be true once a member has chosen a name")
+	}
+}
+
+func TestChosenNameSurvivesReconnect(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	cookie := room.join(t, room.frontend.invites.guestToken)
+	first := room.connect(t, cookie)
+
+	first.send(t, &clientAction{Type: actionSetName, Name: "Alice"})
+	first.await(t, func(e *serverEvent) bool {
+		return e.Type == eventPresence && len(e.Presence) == 1 && e.Presence[0].Name == "Alice"
+	})
+
+	// Reconnecting must not re-prompt someone who already chose a name.
+	again := room.connect(t, cookie)
+
+	if again.self.Name != "Alice" {
+		t.Errorf("Name after reconnect = %q, want Alice", again.self.Name)
+	}
+
+	if !again.self.Named {
+		t.Error("Named should survive a reconnect; the prompt would reappear otherwise")
+	}
+}
+
+func TestPresenceReportsChosenNames(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	alice := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	bob := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	alice.send(t, &clientAction{Type: actionSetName, Name: "Alice"})
+
+	// Bob sees Alice's chosen name, and that she has chosen one.
+	presence := bob.await(t, func(e *serverEvent) bool {
+		if e.Type != eventPresence {
+			return false
+		}
+
+		for _, user := range e.Presence {
+			if user.Name == "Alice" {
+				return true
+			}
+		}
+
+		return false
+	})
+
+	for _, user := range presence.Presence {
+		if user.ID == alice.self.ID && !user.Named {
+			t.Error("Presence reports Named=false for a member who chose their name")
+		}
+	}
+}

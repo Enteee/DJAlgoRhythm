@@ -34,8 +34,10 @@ var (
 
 // hubUser is a participant's mutable room state.
 type hubUser struct {
-	id    string
-	name  string
+	id   string
+	name string
+	// named is true once the participant has chosen their own display name.
+	named bool
 	role  chat.Role
 	conns int
 }
@@ -235,7 +237,7 @@ func (h *Hub) presenceLocked() []wireUser {
 	out := make([]wireUser, 0, len(h.users))
 	for _, user := range h.users {
 		if user.conns > 0 {
-			out = append(out, wireUser{ID: user.id, Name: user.name, Role: string(user.role)})
+			out = append(out, *toWireUser(user))
 		}
 	}
 
@@ -341,4 +343,14 @@ func (h *Hub) deliverHandlerRegistered() bool {
 	defer h.mu.Unlock()
 
 	return h.handler != nil
+}
+
+// toWireUser renders a participant for clients.
+func toWireUser(user *hubUser) *wireUser {
+	return &wireUser{
+		ID:    user.id,
+		Name:  user.name,
+		Role:  string(user.role),
+		Named: user.named,
+	}
 }

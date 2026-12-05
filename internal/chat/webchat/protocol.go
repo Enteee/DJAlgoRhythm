@@ -65,6 +65,10 @@ type wireUser struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Role string `json:"role"`
+	// Named reports whether the participant chose this name, as opposed to
+	// being given a generated placeholder. Clients prompt for a name when it is
+	// false rather than guessing from the name itself.
+	Named bool `json:"named,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The

@@ -29,7 +29,7 @@ func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
 
 	return &serverEvent{
 		Type:     eventHello,
-		Self:     &wireUser{ID: user.id, Name: user.name, Role: string(user.role)},
+		Self:     toWireUser(user),
 		Room:     h.roomID,
 		Invites:  &invites,
 		History:  h.historyFor(user.id),
@@ -445,7 +445,8 @@ func (h *Hub) setName(userID, name string) error {
 	h.mu.Lock()
 	user := h.userLocked(userID, chat.RoleMember)
 	user.name = name
-	self := &wireUser{ID: user.id, Name: user.name, Role: string(user.role)}
+	user.named = true
+	self := toWireUser(user)
 	h.mu.Unlock()
 
 	h.deliver(&serverEvent{Type: eventHello, Self: self}, userID)
@@ -464,7 +465,7 @@ func (h *Hub) signalTyping(userID string) {
 		return
 	}
 
-	typing := &wireUser{ID: user.id, Name: user.name, Role: string(user.role)}
+	typing := toWireUser(user)
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventTyping, Typing: typing})
