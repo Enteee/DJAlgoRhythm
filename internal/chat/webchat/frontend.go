@@ -91,7 +91,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 	localizer := i18n.NewLocalizer(language)
 	bot := &chat.User{ID: botUserID, DisplayName: localizer.T("bot.name"), IsBot: true}
 
-	hub := NewHub(logger, RoomID, historyLimit, bot)
+	hub := NewHub(logger, RoomID, historyLimit, bot, language)
 	hub.setInvites(invites.links)
 	art := newArtStore(logger)
 
@@ -155,12 +155,12 @@ func (f *Frontend) RoomID() string {
 // SendText posts a bot message to the room. The chat ID is accepted for
 // interface compatibility; this frontend serves exactly one room.
 func (f *Frontend) SendText(_ context.Context, _, replyToID string, text i18n.Text) (string, error) {
-	return f.hub.postBot(replyToID, f.localizer.Render(text)), nil
+	return f.hub.postBot(replyToID, text), nil
 }
 
 // SendDirectMessage posts a message only the given user can see.
 func (f *Frontend) SendDirectMessage(_ context.Context, userID string, text i18n.Text) (string, error) {
-	return f.hub.postPrivate(userID, f.localizer.Render(text)), nil
+	return f.hub.postPrivate(userID, text), nil
 }
 
 // RemoveMessageControls retires a prompt's controls, leaving its text alone.

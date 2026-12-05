@@ -9,15 +9,23 @@ import (
 
 	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/core"
+	"djalgorhythm/internal/i18n"
 )
 
 // register attaches a connection to the room and returns the hello event that
 // brings the client up to date. Presence must be broadcast by the caller.
-func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
+func (h *Hub) register(c *connection, sess session) *serverEvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	user := h.userLocked(c.userID, role)
+	user := h.userLocked(c.userID, sess.Role)
+
+	// The session carries what /join negotiated from the browser's
+	// Accept-Language. A choice already made in the room wins over it, since
+	// re-scanning the QR code should not undo a deliberate switch.
+	if user.lang == "" {
+		user.lang = i18n.Normalize(sess.Lang)
+	}
 	user.conns++
 
 	c.id = h.nextConnID
@@ -35,7 +43,7 @@ func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
 		Self:     toWireUser(user),
 		Room:     h.roomID,
 		Invites:  &invites,
-		History:  h.historyFor(user.id),
+		History:  h.historyFor(user.id, i18n.For(h.langLocked(user.id))),
 		Presence: h.presenceLocked(),
 		// Snapshot, so a joining client is not waiting for the next track
 		// change, and a client whose buffer dropped an event self-heals on
@@ -43,6 +51,7 @@ func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
 		NowPlaying:      h.nowPlaying,
 		NowPlayingKnown: true,
 		Queue:           h.queue,
+		Languages:       i18n.GetSupportedLanguages(),
 	}
 }
 
@@ -101,26 +110,30 @@ func (h *Hub) postUserMessage(userID, text, replyTo string) error {
 		kind:       kindUser,
 		senderID:   user.id,
 		senderName: user.name,
-		text:       text,
-		replyTo:    replyTo,
-		timestamp:  time.Now(),
+		// What a person typed is data, not prose the app owns, so it is
+		// stored verbatim and reads the same to everyone.
+		text:      i18n.Raw(text),
+		replyTo:   replyTo,
+		timestamp: time.Now(),
 	}
 	h.append(msg)
 
-	event := &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg))}
+	groups := h.fanoutLocked("", func(l *i18n.Localizer) *serverEvent {
+		return &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg, l))}
+	})
 	handler := h.handler
 	inbound := &chat.Message{
 		ID:         msg.id,
 		ChatID:     h.roomID,
 		SenderID:   msg.senderID,
 		SenderName: msg.senderName,
-		Text:       msg.text,
-		URLs:       h.parser.ExtractURLs(msg.text),
+		Text:       text,
+		URLs:       h.parser.ExtractURLs(text),
 		IsGroup:    true,
 	}
 	h.mu.Unlock()
 
-	h.broadcast(event)
+	sendGroups(groups)
 
 	if handler != nil {
 		handler(inbound)
@@ -135,24 +148,26 @@ func ptr[T any](v T) *T {
 }
 
 // postBot records a message from the bot and broadcasts it.
-func (h *Hub) postBot(replyTo, text string) string {
+func (h *Hub) postBot(replyTo string, text i18n.Text) string {
 	return h.postInternal("", replyTo, text, "")
 }
 
 // postPrivate records a message only userID can see.
-func (h *Hub) postPrivate(userID, text string) string {
+func (h *Hub) postPrivate(userID string, text i18n.Text) string {
 	return h.postInternal(userID, "", text, "")
 }
 
-// postInternal records a bot message and broadcasts it to its audience.
-func (h *Hub) postInternal(visibleTo, replyTo, text, questionID string) string {
+// postInternal records a bot message and broadcasts it to its audience, in
+// whatever language each recipient reads.
+func (h *Hub) postInternal(visibleTo, replyTo string, text i18n.Text, questionID string) string {
 	h.mu.Lock()
 	msg := &storedMessage{
-		id:         h.nextID(),
-		kind:       kindBot,
-		senderID:   h.bot.ID,
-		senderName: h.bot.DisplayName,
-		text:       truncate(text, maxTextLength),
+		id:       h.nextID(),
+		kind:     kindBot,
+		senderID: h.bot.ID,
+		// senderName is left empty on purpose: toWire names the bot per
+		// viewer, so it is not frozen into every stored message.
+		text:       text,
 		replyTo:    replyTo,
 		timestamp:  time.Now(),
 		visibleTo:  visibleTo,
@@ -160,10 +175,12 @@ func (h *Hub) postInternal(visibleTo, replyTo, text, questionID string) string {
 	}
 	h.append(msg)
 
-	event := &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg))}
+	groups := h.fanoutLocked(visibleTo, func(l *i18n.Localizer) *serverEvent {
+		return &serverEvent{Type: eventMessage, Message: ptr(h.toWire(msg, l))}
+	})
 	h.mu.Unlock()
 
-	h.deliver(event, visibleTo)
+	sendGroups(groups)
 
 	return msg.id
 }
@@ -171,7 +188,7 @@ func (h *Hub) postInternal(visibleTo, replyTo, text, questionID string) string {
 // questionSpec describes a prompt to post.
 type questionSpec struct {
 	kind   string
-	prompt string
+	prompt i18n.Text
 	// targetUser restricts answering to one user.
 	targetUser string
 	// adminOnly restricts answering to administrators.
@@ -190,7 +207,6 @@ func (h *Hub) postQuestion(spec *questionSpec) (question *pendingQuestion, messa
 	question = &pendingQuestion{
 		id:         "q" + h.nextID(),
 		kind:       spec.kind,
-		prompt:     spec.prompt,
 		targetUser: spec.targetUser,
 		adminOnly:  spec.adminOnly,
 		boolAnswer: make(chan bool, 1),

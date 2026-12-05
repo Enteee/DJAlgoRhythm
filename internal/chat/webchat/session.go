@@ -38,6 +38,10 @@ var errBadSession = errors.New("webchat: invalid session cookie")
 type session struct {
 	UserID string    `json:"uid"`
 	Role   chat.Role `json:"role"`
+	// Lang is the language this person reads the room in, negotiated from the
+	// browser at /join. Optional, so cookies minted before it existed still
+	// verify and simply carry nothing.
+	Lang string `json:"lang,omitempty"`
 }
 
 // sessionCodec signs and verifies session cookies with HMAC-SHA256.

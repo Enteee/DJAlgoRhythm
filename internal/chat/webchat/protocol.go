@@ -66,6 +66,8 @@ const (
 	actionRemoveQueue = "removeQueue"
 	// actionSkipTrack skips the playing track. Administrators only.
 	actionSkipTrack = "skipTrack"
+	// actionSetLang changes the language the sender reads the room in.
+	actionSetLang = "setLang"
 )
 
 // wireUser is a participant as seen by clients.
@@ -77,6 +79,9 @@ type wireUser struct {
 	// being given a generated placeholder. Clients prompt for a name when it is
 	// false rather than guessing from the name itself.
 	Named bool `json:"named,omitempty"`
+	// Lang is the language this participant reads the room in, so a picker can
+	// show what is currently in force.
+	Lang string `json:"lang,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The
@@ -195,8 +200,15 @@ type serverEvent struct {
 	MessageID string `json:"messageId,omitempty"`
 	// QuestionID is the subject of resolved events.
 	QuestionID string `json:"questionId,omitempty"`
-	// Reason explains an error event.
+	// Code identifies a refused action so the client can phrase it in the
+	// viewer's own language; see errorcodes.go.
+	Code string `json:"code,omitempty"`
+	// Reason is the English text behind Code, as a diagnostic and as a fallback
+	// for a client that does not know the code.
 	Reason string `json:"reason,omitempty"`
+	// Languages lists the codes this build carries, so a picker is driven by
+	// the server rather than by a list the client has to keep in step.
+	Languages []string `json:"languages,omitempty"`
 }
 
 // clientAction is the single envelope used for every client-to-server message.
@@ -215,4 +227,6 @@ type clientAction struct {
 	EntryID string `json:"entryId,omitempty"`
 	// Vote is 1, -1 or 0. Re-sending the same direction clears it.
 	Vote int `json:"vote,omitempty"`
+	// Lang is the language code for setLang.
+	Lang string `json:"lang,omitempty"`
 }

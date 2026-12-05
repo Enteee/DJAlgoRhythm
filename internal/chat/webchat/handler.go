@@ -8,6 +8,8 @@ import (
 
 	"github.com/coder/websocket"
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/i18n"
 )
 
 // Routes served by the web chat. They are deliberately scoped under /chat so
@@ -101,6 +103,8 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 		sess.Role = role
 	}
 
+	sess.Lang = negotiateLanguage(r, sess.Lang)
+
 	if role.IsAdmin() {
 		// Promote any socket this identity already has open, so the controls
 		// appear in a tab that joined as a guest instead of only after a
@@ -116,6 +120,27 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, chatPath, http.StatusSeeOther)
+}
+
+// negotiateLanguage decides what language a joining browser reads the room in.
+//
+// This is the only handler that sees HTTP headers — /chat/ws hands the hub
+// nothing but the session — so Accept-Language has to be read here. A language
+// already settled on wins over the header, since re-scanning a QR code must not
+// undo a switch made in the room, and an explicit ?lang= wins over both, which
+// is what makes a localized invite link possible.
+func negotiateLanguage(r *http.Request, current string) string {
+	if requested := r.URL.Query().Get("lang"); requested != "" {
+		if canonical, ok := i18n.NormalizeOK(requested); ok {
+			return canonical
+		}
+	}
+
+	if current != "" {
+		return current
+	}
+
+	return i18n.Match(r.Header.Get("Accept-Language"))
 }
 
 // handleSocket upgrades an authenticated request to a WebSocket and serves the

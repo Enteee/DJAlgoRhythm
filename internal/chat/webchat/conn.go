@@ -67,7 +67,7 @@ func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess sessio
 	defer cancel()
 
 	c := newConnection(sess.UserID, cancel)
-	hello := h.register(c, sess.Role)
+	hello := h.register(c, sess)
 
 	defer h.unregister(c)
 
@@ -145,7 +145,7 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 				zap.String("action", action.Type),
 				zap.Error(err))
 
-			c.send(&serverEvent{Type: eventError, Reason: err.Error()})
+			c.send(errorEvent(err))
 		}
 	}
 }
@@ -169,12 +169,23 @@ func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAct
 		return h.setName(c.userID, action.Name)
 	case actionAnswer:
 		return h.answerQuestion(c.userID, action.QuestionID, action.Answer, action.Approved)
+	default:
+		return h.handlePlaybackAction(ctx, c, action)
+	}
+}
+
+// handlePlaybackAction applies the actions that reach Spotify or change what a
+// person reads. Split out from handleAction to keep each switch readable.
+func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *clientAction) error {
+	switch action.Type {
 	case actionVoteQueue:
 		return h.voteQueueEntry(ctx, c.userID, action.EntryID, action.Vote)
 	case actionRemoveQueue:
 		return h.removeQueueEntry(ctx, c.userID, action.EntryID)
 	case actionSkipTrack:
 		return h.skipTrack(ctx, c.userID)
+	case actionSetLang:
+		return h.setLang(c.userID, action.Lang)
 	default:
 		return errUnknownAction
 	}

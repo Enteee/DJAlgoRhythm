@@ -17,7 +17,7 @@ func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prom
 	timeoutSec int) (bool, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionConfirm,
-		prompt:     f.localizer.Render(prompt),
+		prompt:     prompt,
 		targetUser: origin.SenderID,
 		replyTo:    origin.ID,
 	})
@@ -42,7 +42,7 @@ func (f *Frontend) AwaitAdminApproval(ctx context.Context, origin *chat.Message,
 		return true, nil
 	}
 
-	prompt := f.localizer.T("admin.approval_prompt", origin.SenderName, songInfo, songURL, trackMood)
+	prompt := i18n.T("admin.approval_prompt", origin.SenderName, songInfo, songURL, trackMood)
 
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionAdmin,
@@ -111,7 +111,7 @@ func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string,
 func (f *Frontend) SendQueueTrackApproval(_ context.Context, _, trackID string, message i18n.Text) (string, error) {
 	question, messageIDs := f.hub.postQuestion(&questionSpec{
 		kind:      questionQueue,
-		prompt:    f.localizer.Render(message),
+		prompt:    message,
 		adminOnly: true,
 	})
 
@@ -213,7 +213,7 @@ func (f *Frontend) AskUser(_ context.Context, _, userID string, prompt i18n.Text
 	timeoutSec int) (string, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionText,
-		prompt:     f.localizer.Render(prompt),
+		prompt:     prompt,
 		targetUser: userID,
 		recipients: []string{userID},
 	})

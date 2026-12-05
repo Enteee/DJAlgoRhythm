@@ -11,6 +11,7 @@ import (
 
 	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/flood"
+	"djalgorhythm/internal/i18n"
 	"djalgorhythm/pkg/text"
 )
 
@@ -44,6 +45,8 @@ var (
 	// Spotify between the list being drawn and the button being pressed.
 	errQueueEntryGone = errors.New("webchat: that track is already queued and can no longer be changed")
 	errNoPlayback     = errors.New("webchat: no active Spotify device to control")
+	// errUnknownLanguage reports a language code this build does not carry.
+	errUnknownLanguage = errors.New("webchat: unsupported language")
 	// errQueueActionFailed is the catch-all: the detail is logged, not shown,
 	// because the rest is Spotify's wording about our API call.
 	errQueueActionFailed = errors.New("webchat: could not change the queue, try again")
@@ -56,6 +59,10 @@ type hubUser struct {
 	// named is true once the participant has chosen their own display name.
 	named bool
 	role  chat.Role
+	// lang is the canonical code this person reads the room in. Per user
+	// rather than per connection: two tabs in two languages is not worth
+	// supporting, and name and role are already per user.
+	lang  string
 	conns int
 }
 
@@ -65,9 +72,11 @@ type storedMessage struct {
 	kind       string
 	senderID   string
 	senderName string
-	text       string
-	replyTo    string
-	timestamp  time.Time
+	// text is stored unrendered, so the same message can be handed to five
+	// people in five languages and replayed in a sixth after someone switches.
+	text      i18n.Text
+	replyTo   string
+	timestamp time.Time
 	// visibleTo, when non-empty, restricts the message to that single user.
 	visibleTo string
 	// questionID links this message to a pending question, if any.
@@ -76,9 +85,8 @@ type storedMessage struct {
 
 // pendingQuestion is a prompt the bot is waiting on.
 type pendingQuestion struct {
-	id     string
-	kind   string
-	prompt string
+	id   string
+	kind string
 	// messageIDs are every message posted for this prompt; admin questions
 	// fan out to one private message per administrator.
 	messageIDs []string
@@ -112,9 +120,12 @@ type Hub struct {
 	logger       *zap.Logger
 	roomID       string
 	historyLimit int
-	invites      inviteLinks
-	bot          *chat.User
-	parser       *text.Parser
+	// defaultLang is what a participant reads the room in until their browser
+	// or their own choice says otherwise.
+	defaultLang string
+	invites     inviteLinks
+	bot         *chat.User
+	parser      *text.Parser
 
 	seq       int64
 	history   []*storedMessage
@@ -144,11 +155,12 @@ type Hub struct {
 }
 
 // NewHub creates an empty room.
-func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User) *Hub {
+func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User, defaultLang string) *Hub {
 	return &Hub{
 		logger:       logger,
 		roomID:       roomID,
 		historyLimit: historyLimit,
+		defaultLang:  i18n.Normalize(defaultLang),
 		bot:          bot,
 		parser:       text.NewParser(),
 		reactions:    make(map[string]map[string]map[string]bool),
@@ -210,6 +222,9 @@ func (h *Hub) reactionsFor(messageID string) []wireReaction {
 }
 
 // questionFor renders a message's pending question. Callers must hold h.mu.
+//
+// The prompt is not carried: it is the message's own text, and neither client
+// ever read the duplicate copy this used to send.
 func (h *Hub) questionFor(msg *storedMessage) *wireQuestion {
 	if msg.questionID == "" {
 		return nil
@@ -223,20 +238,30 @@ func (h *Hub) questionFor(msg *storedMessage) *wireQuestion {
 	return &wireQuestion{
 		ID:        question.id,
 		Kind:      question.kind,
-		Prompt:    question.prompt,
 		TargetID:  question.targetUser,
 		AdminOnly: question.adminOnly,
 	}
 }
 
-// toWire renders a stored message for clients. Callers must hold h.mu.
-func (h *Hub) toWire(msg *storedMessage) wireMessage {
+// toWire renders a stored message in one language. Callers must hold h.mu.
+//
+// This is the single place a stored message becomes something a client sees,
+// which is why taking a localizer here is enough to make the whole room
+// per-viewer.
+func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
+	senderName := msg.senderName
+	if msg.kind == kindBot {
+		// Resolved per viewer rather than frozen at startup, so the bot is
+		// named in the reader's own language.
+		senderName = l.T("bot.name")
+	}
+
 	return wireMessage{
 		ID:         msg.id,
 		Kind:       msg.kind,
 		SenderID:   msg.senderID,
-		SenderName: msg.senderName,
-		Text:       msg.text,
+		SenderName: senderName,
+		Text:       l.Render(msg.text),
 		ReplyTo:    msg.replyTo,
 		Timestamp:  msg.timestamp.UnixMilli(),
 		Private:    msg.visibleTo != "",
@@ -264,12 +289,14 @@ func (h *Hub) append(msg *storedMessage) {
 	h.history = append([]*storedMessage(nil), h.history[excess:]...)
 }
 
-// historyFor renders the messages userID is allowed to see. Callers must hold h.mu.
-func (h *Hub) historyFor(userID string) []wireMessage {
+// historyFor renders the messages userID is allowed to see, in their language.
+// Callers must hold h.mu.
+func (h *Hub) historyFor(userID string, l *i18n.Localizer) []wireMessage {
 	out := make([]wireMessage, 0, len(h.history))
+
 	for _, msg := range h.history {
 		if msg.isVisibleTo(userID) {
-			out = append(out, h.toWire(msg))
+			out = append(out, h.toWire(msg, l))
 		}
 	}
 
@@ -396,6 +423,7 @@ func toWireUser(user *hubUser) *wireUser {
 		Name:  user.name,
 		Role:  string(user.role),
 		Named: user.named,
+		Lang:  user.lang,
 	}
 }
 
