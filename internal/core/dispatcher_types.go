@@ -40,6 +40,7 @@ const (
 	sourceWalk     = "playlist-walk" // the autodj working through the playlist
 	sourceRequest  = "request"       // somebody asked for it
 	sourcePriority = "priority"      // an administrator asked for it now
+	sourceAutodj   = "autodj"        // the bot picked it because nothing else was left
 )
 
 // ShadowQueueItem represents a track in our shadow queue for reliable queue management.

@@ -237,9 +237,11 @@ func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
 	// hands the floor to Spotify's own autoplay, which would throw away
 	// whatever the room voted to the front.
 	//
-	// And with nothing to hand over at all, a skip is worse than refusing: at
-	// the end of the playing context it stops the music rather than moving it
-	// on. Better to say so than to kill the party silently.
+	// An empty room queue is no longer a reason to refuse: the autodj fills
+	// the gap. This only fires when that failed too — no recommendation, or a
+	// playlist so empty the recommender has nothing to work from. Skipping
+	// then ends the playing context rather than moving it on, so refusing
+	// leaves the room with music rather than silence.
 	if !d.ensureNextTrackQueued(ctx) {
 		return ErrNothingToPlayNext
 	}
@@ -403,7 +405,10 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 	}
 
 	if len(candidates) == 0 {
-		return false
+		// Nothing requested and the playlist spent, which is exactly what the
+		// autodj is for. Reached directly rather than through the approval
+		// prompt: see queueRecommendationLocked.
+		return d.queueRecommendationLocked(ctx)
 	}
 
 	if err := d.queueToSpotifyLocked(ctx, &candidates[0], source); err != nil {
@@ -486,4 +491,63 @@ func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) err
 		zap.String("requestedBy", entry.RequestedBy))
 
 	return nil
+}
+
+// queueRecommendationLocked asks for a track to fill a gap and hands it over.
+// It must be called with pushMutex held.
+//
+// This is the autodj reached directly, without the approval prompt the queue
+// loop uses. The loop can afford to ask because it works a minute ahead of the
+// music; a skip cannot, because somebody is standing there having just pressed
+// the button, and the gap they are filling is the one they created. Asking an
+// administrator to approve the track that replaces the one they just skipped
+// would be a round trip to confirm their own decision.
+func (d *Dispatcher) queueRecommendationLocked(ctx context.Context) bool {
+	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx)
+	if err != nil {
+		d.logger.Warn("Could not find a track to fill the gap after a skip", zap.Error(err))
+
+		return false
+	}
+
+	track, err := d.spotify.GetTrack(ctx, trackID)
+	if err != nil {
+		d.logger.Warn("Could not read the details of a recommended track",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+
+		return false
+	}
+
+	if err := d.queueToSpotifyLocked(ctx, track, sourceAutodj); err != nil {
+		d.logger.Warn("Could not queue a recommended track before skipping",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+
+		return false
+	}
+
+	// Not walked: this did not come from the playlist, so it must not move the
+	// cursor past anything still waiting there.
+	d.committed.commit(trackID, commitReasonQueued, false)
+
+	// Appended for the same reasons every other addition is: it is the record
+	// of what the night played, it is what stops the track being requested as
+	// though it were new, and the recommender seeds itself from the tail of
+	// the playlist. Best effort — the track is already queued, so a failed
+	// append costs history, not music.
+	if err := d.spotify.AddToPlaylist(ctx, d.config.Spotify.PlaylistID, trackID); err != nil {
+		d.logger.Warn("Queued a recommended track but could not add it to the playlist",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+	} else {
+		d.dedup.Add(trackID)
+	}
+
+	d.logger.Info("Filled the gap after a skip with a recommendation",
+		zap.String("trackID", trackID),
+		zap.String("artist", track.Artist),
+		zap.String("title", track.Title))
+
+	return true
 }

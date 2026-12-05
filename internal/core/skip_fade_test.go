@@ -191,10 +191,52 @@ func TestSkippingWithAnEmptyRoomQueueStillPlaysThePlaylist(t *testing.T) {
 	}
 }
 
-// TestSkippingIntoSilenceIsRefused. With nothing left anywhere, a skip does not
-// move the music on — it ends the playing context. Saying so beats killing the
-// party quietly, and it is recoverable: add a song and skip again.
-func TestSkippingIntoSilenceIsRefused(t *testing.T) {
+// TestSkippingWithNothingLeftAsksTheAutodj. An empty queue and a spent
+// playlist is precisely what the autodj is for, so a skip reaches for it
+// rather than refusing.
+//
+// Directly, without the approval prompt the queue loop uses: the gap being
+// filled is the one the administrator just created by pressing skip, so asking
+// them to approve its replacement is a round trip to confirm their own
+// decision.
+func TestSkippingWithNothingLeftAsksTheAutodj(t *testing.T) {
+	spotify := &recommendingStub{spotifyStub: spotifyStub{volume: 70}}
+	dispatcher := newFadeTestDispatcher(t, &spotify.spotifyStub)
+	dispatcher.spotify = spotify
+	dispatcher.dedup = newDedupRecorder()
+
+	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
+		t.Fatalf("SkipCurrentTrack: %v", err)
+	}
+
+	if spotify.recommendations != 1 {
+		t.Fatalf("recommendations = %d, want the autodj asked once", spotify.recommendations)
+	}
+
+	if len(spotify.queued) != 1 || spotify.queued[0] != "suggested" {
+		t.Fatalf("queued %v, want the recommended track", spotify.queued)
+	}
+
+	if spotify.skips != 1 {
+		t.Fatalf("skips = %d, want the skip to have gone ahead", spotify.skips)
+	}
+
+	// Recorded like any other addition, so it is not offered again and the
+	// night has a record of what played.
+	if !dispatcher.committed.has("suggested") {
+		t.Error("the recommended track was not recorded as used")
+	}
+
+	if len(spotify.playlistAdds) != 1 {
+		t.Errorf("playlist adds = %v, want the recommendation appended", spotify.playlistAdds)
+	}
+}
+
+// TestSkippingIsRefusedOnlyWhenTheAutodjAlsoFails. With no recommendation to
+// be had either, skipping ends the playing context rather than moving it on,
+// so the current song keeps playing instead of the room going quiet.
+func TestSkippingIsRefusedOnlyWhenTheAutodjAlsoFails(t *testing.T) {
+	// The plain stub refuses GetRecommendedTrack.
 	spotify := &spotifyStub{volume: 70}
 	dispatcher := newFadeTestDispatcher(t, spotify)
 
@@ -207,7 +249,6 @@ func TestSkippingIntoSilenceIsRefused(t *testing.T) {
 		t.Fatalf("skips = %d, want the current track left playing", spotify.skips)
 	}
 
-	// And nothing was faded, so the room is not left quieter than it was.
 	if len(spotify.volumeSteps) != 0 {
 		t.Fatalf("volume was changed %d times for a refused skip", len(spotify.volumeSteps))
 	}
