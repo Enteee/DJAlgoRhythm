@@ -53,6 +53,9 @@ const (
 	MaxPlaylistsForCandidates = 3
 	// ReleaseDateYearLength is the expected length of a release date year string.
 	ReleaseDateYearLength = 4
+	// preferredArtworkSize is the album cover width we aim for, in pixels.
+	// Spotify typically offers 640, 300 and 64.
+	preferredArtworkSize = 300
 	// UnknownArtist is the default value when artist name is not available.
 	UnknownArtist = "Unknown"
 
@@ -551,18 +554,34 @@ func (c *Client) GetQueueTrackIDs(ctx context.Context) ([]string, error) {
 	return trackIDs, nil
 }
 
-// GetCurrentTrackID gets the currently playing track ID, returns error if no track is playing.
+// GetCurrentTrackID gets the currently playing track ID. It returns
+// core.ErrNothingPlaying when playback is stopped or paused.
 func (c *Client) GetCurrentTrackID(ctx context.Context) (string, error) {
+	track, err := c.GetCurrentTrack(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	return track.ID, nil
+}
+
+// GetCurrentTrack returns the currently playing track in full, including its
+// album artwork. It returns core.ErrNothingPlaying when playback is stopped or
+// paused, which callers must distinguish from an API failure: a stopped player
+// is a valid state, a failed request is not.
+func (c *Client) GetCurrentTrack(ctx context.Context) (*core.Track, error) {
 	currently, err := c.client.PlayerCurrentlyPlaying(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to get currently playing: %w", err)
+		return nil, fmt.Errorf("failed to get currently playing: %w", err)
 	}
 
 	if currently == nil || currently.Item == nil || !currently.Playing {
-		return "", errors.New("no track currently playing")
+		return nil, core.ErrNothingPlaying
 	}
 
-	return string(currently.Item.ID), nil
+	track := c.convertSpotifyTrack(currently.Item)
+
+	return &track, nil
 }
 
 // SetTargetPlaylist sets the playlist ID that we're managing.
@@ -1154,14 +1173,50 @@ func (c *Client) convertSpotifyTrack(track *spotify.FullTrack) core.Track {
 	}
 
 	return core.Track{
-		ID:       string(track.ID),
-		Title:    track.Name,
-		Artist:   strings.Join(artists, ", "),
-		Album:    track.Album.Name,
-		Year:     year,
-		Duration: time.Duration(track.Duration) * time.Millisecond,
-		URL:      track.ExternalURLs["spotify"],
+		ID:         string(track.ID),
+		Title:      track.Name,
+		Artist:     strings.Join(artists, ", "),
+		Album:      track.Album.Name,
+		Year:       year,
+		Duration:   time.Duration(track.Duration) * time.Millisecond,
+		URL:        track.ExternalURLs["spotify"],
+		ArtworkURL: pickArtwork(track.Album.Images),
 	}
+}
+
+// pickArtwork chooses the album image closest to preferredArtworkSize.
+//
+// Spotify usually offers 640, 300 and 64 pixel variants. The middle one is the
+// useful compromise: large enough to look right as a heavily blurred backdrop,
+// small enough that a phone on party wifi is not downloading a 640px cover for
+// every track. Returns "" when a release has no images, which happens for
+// podcasts and local files.
+func pickArtwork(images []spotify.Image) string {
+	best := ""
+	bestDistance := math.MaxInt
+
+	for _, image := range images {
+		if image.URL == "" {
+			continue
+		}
+
+		distance := absInt(image.Width - preferredArtworkSize)
+		if best == "" || distance < bestDistance {
+			best = image.URL
+			bestDistance = distance
+		}
+	}
+
+	return best
+}
+
+// absInt returns the absolute value of n.
+func absInt(n int) int {
+	if n < 0 {
+		return -n
+	}
+
+	return n
 }
 
 func (c *Client) rankTracks(tracks []core.Track, originalQuery string) []core.Track {

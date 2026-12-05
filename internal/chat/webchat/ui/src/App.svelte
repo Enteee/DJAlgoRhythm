@@ -3,7 +3,9 @@
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
+  import NowPlaying from './lib/NowPlaying.svelte';
   import { room } from './lib/room.svelte.js';
+  import { fade } from 'svelte/transition';
 
   /** How close to the bottom still counts as "following the conversation". */
   const BOTTOM_SLOP_PX = 48;
@@ -94,6 +96,16 @@
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const artPath = $derived(room.nowPlaying?.artPath ?? '');
+
+  // Honour the reduced-motion preference by collapsing the crossfade rather
+  // than suppressing the artwork itself.
+  const crossfadeMs =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : 600;
+
   const typingLabel = $derived.by(() => {
     const names = room.typingNames;
     if (names.length === 0) return '';
@@ -109,6 +121,8 @@
   {#if !room.connected}
     <span class="status offline">reconnecting…</span>
   {/if}
+
+  <NowPlaying />
 
   <span class="present" title={room.presence.map((u) => u.name).join(', ')}>
     {room.presence.length} online
@@ -153,35 +167,53 @@
      stacked on narrow screens, where the invites become a bottom drawer. -->
 <div class="body">
   <div class="chat">
-    <main bind:this={log} onscroll={syncScrollState}>
-      {#if room.messages.length === 0}
-        <p class="empty">
-          Say hello, or name a song. Spotify links go straight in; anything else gets matched for you.
-        </p>
-      {/if}
-
-      {#each room.messages as message (message.id)}
-        <Message {message} />
-      {/each}
-    </main>
-
-    {#if !atBottom}
-      <button
-        type="button"
-        class="jump"
-        onclick={jumpToBottom}
-        aria-label={unread > 0 ? `Jump to ${unread} new messages` : 'Jump to the latest messages'}
-      >
-        <span class="arrow" aria-hidden="true">↓</span>
-        {#if unread > 0}
-          <span class="badge">{unread > 99 ? '99+' : unread}</span>
-        {/if}
-      </button>
+    {#if artPath}
+      <!-- Keyed so each cover gets its own element and the two crossfade.
+           background-image itself is not animatable. -->
+      {#key artPath}
+        <div
+          class="artwork"
+          aria-hidden="true"
+          style:background-image={`url("${artPath}")`}
+          in:fade={{ duration: crossfadeMs }}
+          out:fade={{ duration: crossfadeMs }}
+        ></div>
+      {/key}
     {/if}
 
-    <p class="typing" aria-live="polite">{typingLabel}</p>
+    <!-- The content sits in its own layer: an absolutely-positioned sibling
+         would otherwise paint above these static elements. -->
+    <div class="surface">
+      <main bind:this={log} onscroll={syncScrollState}>
+        {#if room.messages.length === 0}
+          <p class="empty">
+            Say hello, or name a song. Spotify links go straight in; anything else gets matched for you.
+          </p>
+        {/if}
 
-    <Composer />
+        {#each room.messages as message (message.id)}
+          <Message {message} />
+        {/each}
+      </main>
+
+      {#if !atBottom}
+        <button
+          type="button"
+          class="jump"
+          onclick={jumpToBottom}
+          aria-label={unread > 0 ? `Jump to ${unread} new messages` : 'Jump to the latest messages'}
+        >
+          <span class="arrow" aria-hidden="true">↓</span>
+          {#if unread > 0}
+            <span class="badge">{unread > 99 ? '99+' : unread}</span>
+          {/if}
+        </button>
+      {/if}
+
+      <p class="typing" aria-live="polite">{typingLabel}</p>
+
+      <Composer />
+    </div>
   </div>
 
   {#if invitesOpen}
@@ -292,8 +324,34 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
-    /* Anchors the floating jump-to-bottom button. */
     position: relative;
+    /* Keeps the blurred artwork from bleeding past the chat column. */
+    overflow: hidden;
+  }
+
+  .artwork {
+    position: absolute;
+    inset: 0;
+    background-position: center;
+    background-size: cover;
+    /* Blurred and dimmed hard enough that a cover reads as ambient colour
+       rather than a picture, so message text keeps its contrast whatever is
+       playing. */
+    filter: blur(40px) brightness(0.35) saturate(1.2);
+    /* The blur samples past the edges, leaving them pale; scaling up hides it. */
+    transform: scale(1.1);
+    will-change: opacity;
+  }
+
+  .surface {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    /* Anchors the floating jump-to-bottom button, and lifts the content above
+       the artwork layer. */
+    position: relative;
+    z-index: 1;
   }
 
   .jump {

@@ -9,6 +9,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/i18n"
 )
 
@@ -54,6 +55,7 @@ type Frontend struct {
 	hub       *Hub
 	sessions  *sessionCodec
 	invites   *invites
+	art       *artStore
 
 	mu      sync.RWMutex
 	baseCtx context.Context //nolint:containedctx // bounds async queue-decision waiters
@@ -91,6 +93,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 
 	hub := NewHub(logger, RoomID, historyLimit, bot)
 	hub.setInvites(invites.links)
+	art := newArtStore(logger)
 
 	return &Frontend{
 		config:    config,
@@ -99,6 +102,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 		hub:       hub,
 		sessions:  newSessionCodec(secret, isHTTPS(config.PublicURL)),
 		invites:   invites,
+		art:       art,
 		baseCtx:   context.Background(),
 	}, nil
 }
@@ -260,4 +264,30 @@ func (f *Frontend) decisionHandler() func(ctx context.Context, trackID string, a
 // (WebSockets) open, which would otherwise stall shutdown until its timeout.
 func (f *Frontend) Close() {
 	f.hub.closeAll()
+}
+
+// UpdateNowPlaying publishes what is playing to everyone in the room. A nil
+// track means nothing is playing.
+//
+// This is a concrete method rather than part of chat.Frontend: Telegram has no
+// top bar to show it in, and the interface is deliberately free of methods that
+// only one implementation can honor. main.go wires it to the dispatcher's
+// now-playing observer.
+func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
+	if track == nil {
+		f.hub.broadcast(f.hub.setNowPlaying(nil))
+
+		return
+	}
+
+	wire := &wireNowPlaying{
+		Title:       track.Title,
+		Artist:      track.Artist,
+		Album:       track.Album,
+		RequestedBy: track.RequestedBy,
+		// Announcing the URL is what later authorizes the proxy to fetch it.
+		ArtPath: f.art.announce(track.TrackID, track.ArtworkURL),
+	}
+
+	f.hub.broadcast(f.hub.setNowPlaying(wire))
 }

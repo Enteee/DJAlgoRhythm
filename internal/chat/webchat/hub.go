@@ -92,7 +92,11 @@ type Hub struct {
 	history   []*storedMessage
 	reactions map[string]map[string]map[string]bool
 
-	conns      map[int64]*connection
+	conns map[int64]*connection
+	// nowPlaying is the latest snapshot; nil means nothing is playing. Kept
+	// here so that joining clients get it in hello, not just whoever happened
+	// to be connected when it changed.
+	nowPlaying *wireNowPlaying
 	nextConnID int64
 	users      map[string]*hubUser
 	questions  map[string]*pendingQuestion
@@ -366,4 +370,14 @@ func (h *Hub) hasChosenName(userID string) bool {
 	user, ok := h.users[userID]
 
 	return ok && user.named
+}
+
+// setNowPlaying records the latest playback snapshot and returns the event to
+// broadcast. A nil track means nothing is playing.
+func (h *Hub) setNowPlaying(track *wireNowPlaying) *serverEvent {
+	h.mu.Lock()
+	h.nowPlaying = track
+	h.mu.Unlock()
+
+	return &serverEvent{Type: eventNowPlaying, NowPlaying: track, NowPlayingKnown: true}
 }

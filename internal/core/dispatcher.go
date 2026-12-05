@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
@@ -43,6 +44,10 @@ type Dispatcher struct {
 	// Per-user rate limiting. Lives here rather than in a frontend so that
 	// every frontend is protected without reimplementing it.
 	floodgate *flood.Floodgate
+
+	// Now-playing publication, and who asked for each track.
+	nowPlaying nowPlayingState
+	requesters *lru.Cache[string, string]
 
 	messageContexts map[string]*MessageContext
 	contextMutex    sync.RWMutex
@@ -92,6 +97,7 @@ func NewDispatcher(
 		logger:                  logger,
 		localizer:               i18n.NewLocalizer(config.App.Language),
 		floodgate:               flood.New(config.App.FloodLimitPerMinute),
+		requesters:              newRequesterCache(),
 		warningManager:          NewAdminWarningManager(frontend, logger),
 		messageContexts:         make(map[string]*MessageContext),
 		pendingApprovalMessages: make(map[string]*queueApprovalContext),
@@ -142,6 +148,9 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 
 	// Start shadow queue maintenance
 	go d.runShadowQueueMaintenance(ctx)
+
+	// Start now-playing publication (no-op unless a frontend registered interest)
+	go d.runNowPlayingMonitoring(ctx)
 
 	// Begin listening for messages
 	return d.frontend.Listen(ctx, d.handleMessage)

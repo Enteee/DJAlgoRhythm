@@ -23,6 +23,8 @@ const (
 	socketPath = "/chat/ws"
 	// assetPrefix serves the built SPA bundle.
 	assetPrefix = "/chat/assets/"
+	// artPrefix serves proxied album covers.
+	artPrefix = "/chat/art/"
 )
 
 // uiFiles holds the built single-page application. The directory holds only a
@@ -49,6 +51,7 @@ func (f *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET "+joinPath, f.handleJoin)
 	mux.HandleFunc("GET "+socketPath, f.handleSocket)
 	mux.HandleFunc("GET "+assetPrefix, f.handleAssets)
+	mux.HandleFunc("GET "+artPrefix, f.handleArt)
 	mux.HandleFunc("GET "+chatPath, f.handleApp)
 	mux.HandleFunc("GET "+chatPrefix, f.handleApp)
 

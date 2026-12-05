@@ -44,6 +44,8 @@ const (
 	eventEdited = "edited"
 	// eventError reports a rejected client action.
 	eventError = "error"
+	// eventNowPlaying carries the currently playing track, or nothing playing.
+	eventNowPlaying = "nowPlaying"
 )
 
 // Client-to-server envelope types.
@@ -107,6 +109,20 @@ type wireMessage struct {
 	Question  *wireQuestion  `json:"question,omitempty"`
 }
 
+// wireNowPlaying is the currently playing track as seen by clients. A nil
+// *wireNowPlaying means nothing is playing.
+type wireNowPlaying struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	Album  string `json:"album,omitempty"`
+	// RequestedBy is empty when nobody in this run asked for the track.
+	RequestedBy string `json:"requestedBy,omitempty"`
+	// ArtPath is a same-origin path this server proxies the album cover from,
+	// empty when the release has no artwork. It is deliberately not the Spotify
+	// CDN URL: guests at a LAN party often have no route to the internet.
+	ArtPath string `json:"artPath,omitempty"`
+}
+
 // inviteLinks holds the join URLs shown in the UI. Guests only ever receive
 // Guest; Admin is populated for administrators.
 type inviteLinks struct {
@@ -128,6 +144,12 @@ type serverEvent struct {
 	Reaction *wireReaction `json:"reaction,omitempty"`
 	Typing   *wireUser     `json:"typing,omitempty"`
 	Question *wireQuestion `json:"question,omitempty"`
+	// NowPlaying is sent as a snapshot in hello and re-broadcast whole on every
+	// change, the same way Presence is. A nil value means nothing is playing,
+	// so NowPlayingKnown distinguishes "stopped" from "this event is not about
+	// now-playing".
+	NowPlaying      *wireNowPlaying `json:"nowPlaying,omitempty"`
+	NowPlayingKnown bool            `json:"nowPlayingKnown,omitempty"`
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`

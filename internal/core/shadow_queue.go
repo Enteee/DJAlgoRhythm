@@ -72,10 +72,11 @@ func (d *Dispatcher) addToShadowQueue(trackID, source string, duration time.Dura
 }
 
 // checkCurrentTrackChanged checks if the current track has changed and updates shadow queue progression.
-func (d *Dispatcher) checkCurrentTrackChanged(ctx context.Context) {
-	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
-	if err != nil {
-		return // Skip if we can't get current track
+func (d *Dispatcher) checkCurrentTrackChanged(currentTrackID string) {
+	if currentTrackID == "" {
+		// Playback is unavailable. Leave progression untouched rather than
+		// recording an empty track, which getLogicalPlaylistPosition relies on.
+		return
 	}
 
 	d.shadowQueueMutex.RLock()
@@ -522,15 +523,11 @@ func (d *Dispatcher) removeOldShadowQueueItems() int {
 
 // removeOldPriorityItems removes priority tracks that are no longer active from the registry.
 // This function handles its own mutex locking.
-func (d *Dispatcher) removeOldPriorityItems(ctx context.Context) int {
+func (d *Dispatcher) removeOldPriorityItems(currentTrackID string) int {
 	d.priorityTracksMutex.Lock()
 	defer d.priorityTracksMutex.Unlock()
 
-	// Get current track ID to avoid removing currently playing priority track
-	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
-	if err != nil {
-		currentTrackID = "" // If we can't get current track, proceed with cleanup
-	}
+	// An empty currentTrackID means playback is unavailable; proceed with cleanup.
 
 	// Create map of shadow queue track IDs for efficient lookup
 	d.shadowQueueMutex.RLock()
@@ -571,8 +568,15 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 		return
 	}
 
+	// One read of the playing track serves the whole tick. This used to be
+	// fetched twice per tick, microseconds apart.
+	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
+	if err != nil {
+		currentTrackID = ""
+	}
+
 	// Check if current track has changed and update shadow queue progression
-	d.checkCurrentTrackChanged(ctx)
+	d.checkCurrentTrackChanged(currentTrackID)
 
 	// Synchronize shadow queue with actual Spotify queue state
 	d.synchronizeWithSpotifyQueue(ctx)
@@ -581,7 +585,7 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 	d.removeOldShadowQueueItems()
 
 	// Remove old priority items (priority tracks no longer active)
-	d.removeOldPriorityItems(ctx)
+	d.removeOldPriorityItems(currentTrackID)
 
 	// Check for queue sync issues and warn admins if needed
 	d.checkQueueSyncStatus(ctx)

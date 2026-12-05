@@ -170,8 +170,16 @@ Two invite links are printed at startup and shown in the UI:
 
 The UI shows a QR code for each link, so guests join by scanning. What you get in the room:
 normal messages everyone sees, replies with quoted context, emoji reactions (👍/👎 plus any
-emoji you like), live presence and typing indicators, a name you can change at any time, and
+emoji you like), live presence and typing indicators, a name you choose on joining, and
 the bot asking *you* directly which song you meant when a request is ambiguous.
+
+The top bar names the currently playing track, crediting whoever requested it when that is
+known, and the album artwork becomes the room's background — blurred and dimmed so it reads as
+ambient colour rather than a picture. Attribution is only known for tracks requested during
+the current run: anything already in the playlist at startup, anything the bot queued itself,
+and everything after a restart shows just the title and artist. Covers are proxied through the
+app rather than loaded from Spotify's CDN, so they still appear for guests whose phones have no
+internet access. Use `--now-playing-interval-secs` to trade freshness against API calls.
 
 **Set `--public-url` if the auto-detected address is wrong.** Left empty, DJAlgoRhythm uses the
 server's bind address, falling back to the primary LAN address when bound to `0.0.0.0`. Behind
@@ -486,6 +494,7 @@ Flags:
       --log-format string                            log format (json, text) (default "text")
       --log-level string                             log level (debug, info, warn, error) (default "info")
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
+      --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
       --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
       --queue-ahead-duration-secs int                Target queue duration in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)

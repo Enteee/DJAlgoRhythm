@@ -11,6 +11,8 @@ body { margin:0; font:15px/1.45 system-ui,sans-serif; background:var(--bg); colo
 header { padding:.6rem .9rem; border-bottom:1px solid var(--line); display:flex; gap:.75rem; align-items:center; flex-wrap:wrap; }
 header strong { color:var(--accent); }
 #who { color:var(--dim); font-size:.85em; }
+#np { color:var(--dim); font-size:.85em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:22rem; }
+#np b { color:var(--fg); }
 #log { flex:1; overflow-y:auto; padding:.75rem; display:flex; flex-direction:column; gap:.5rem; }
 .msg { background:var(--panel); border:1px solid var(--line); border-radius:.6rem; padding:.5rem .65rem; max-width:48rem; }
 #namegate { position:fixed; inset:0; z-index:9; background:rgb(0 0 0 / 75%); display:flex; flex-direction:column; gap:.6rem; align-items:center; justify-content:center; }
@@ -37,7 +39,7 @@ button.send { background:var(--accent); color:#06250f; border:0; border-radius:.
 <body>
 <div id="banner">Minimal built-in client. Run <code>make build-frontend</code> for the full interface.</div>
 <form id="namegate" hidden><label>What should we call you?<input id="namebox" maxlength="32" autocomplete="off" placeholder="Your name" required></label><button type="submit">Join the chat</button></form>
-<header><strong>DJAlgoRhythm</strong><span id="who"></span><span id="present"></span></header>
+<header><strong>DJAlgoRhythm</strong><span id="np"></span><span id="who"></span><span id="present"></span></header>
 <div id="log"></div>
 <button id="jump" hidden title="Jump to the latest messages">↓</button>
 <div id="typing"></div>
@@ -143,6 +145,8 @@ function onEvent(e) {
     if (e.history) { log.innerHTML = ''; state.messages.clear(); e.history.forEach(upsert); }
     if (e.presence) showPresence(e.presence);
     if (e.invites) showInvites(e.invites);
+    // nowPlayingKnown distinguishes "nothing playing" from "not about playback".
+    if (e.nowPlayingKnown) showNowPlaying(e.nowPlaying);
   } else if (e.type === 'message') {
     upsert(e.message);
   } else if (e.type === 'reaction') {
@@ -164,6 +168,8 @@ function onEvent(e) {
     if (m) { m.text = e.text; renderOne(m); }
   } else if (e.type === 'presence') {
     showPresence(e.presence);
+  } else if (e.type === 'nowPlaying') {
+    showNowPlaying(e.nowPlaying);
   } else if (e.type === 'typing') {
     if (state.self && e.typing.id === state.self.id) return;
     const t = document.getElementById('typing');
@@ -175,6 +181,14 @@ function onEvent(e) {
     t.textContent = e.reason;
     setTimeout(() => { t.textContent = ''; }, 3000);
   }
+}
+
+function showNowPlaying(track) {
+  const el = document.getElementById('np');
+  if (!track) { el.innerHTML = ''; return; }
+  let html = '♪ <b>' + esc(track.title) + '</b> — ' + esc(track.artist);
+  if (track.requestedBy) html += ' · ' + esc(track.requestedBy);
+  el.innerHTML = html;
 }
 
 function showPresence(users) {

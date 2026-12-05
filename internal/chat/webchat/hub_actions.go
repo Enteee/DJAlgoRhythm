@@ -34,6 +34,11 @@ func (h *Hub) register(c *connection, role chat.Role) *serverEvent {
 		Invites:  &invites,
 		History:  h.historyFor(user.id),
 		Presence: h.presenceLocked(),
+		// Snapshot, so a joining client is not waiting for the next track
+		// change, and a client whose buffer dropped an event self-heals on
+		// reconnect.
+		NowPlaying:      h.nowPlaying,
+		NowPlayingKnown: true,
 	}
 }
 

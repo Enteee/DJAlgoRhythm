@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -28,6 +29,12 @@ type InputMessage struct {
 	Timestamp time.Time
 }
 
+// ErrNothingPlaying reports that playback is stopped or paused, as opposed to
+// a request having failed. It lives here rather than in the spotify package
+// because that package already imports core, and callers in core need to
+// recognize it.
+var ErrNothingPlaying = errors.New("no track currently playing")
+
 // Track represents a music track with its metadata and identifiers.
 type Track struct {
 	ID       string
@@ -37,6 +44,9 @@ type Track struct {
 	Year     int
 	Duration time.Duration
 	URL      string
+	// ArtworkURL is the album cover image. Empty when the release has no
+	// artwork, which is the case for podcasts and local files.
+	ArtworkURL string
 }
 
 // Playlist represents a Spotify playlist with its metadata.
@@ -122,6 +132,9 @@ type SpotifyClient interface {
 	GetPlaylistTracksWithDetails(ctx context.Context, playlistID string) ([]Track, error)
 	GetQueueTrackIDs(ctx context.Context) ([]string, error)
 	GetCurrentTrackID(ctx context.Context) (string, error)
+	// GetCurrentTrack returns the playing track in full, including artwork.
+	// It returns ErrNothingPlaying when playback is stopped or paused.
+	GetCurrentTrack(ctx context.Context) (*Track, error)
 	ExtractTrackID(url string) (string, error)
 	SetTargetPlaylist(playlistID string)
 	GetNextPlaylistTracks(ctx context.Context, count int) ([]Track, error)

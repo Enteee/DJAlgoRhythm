@@ -43,6 +43,7 @@ const (
 	defaultShadowQueueMaintenanceInterval = 5
 	defaultShadowQueueMaxAgeHours         = 2
 	defaultFloodLimitPerMinute            = 6
+	defaultNowPlayingIntervalSecs         = 10
 	defaultDedupStoreCapacity             = 10000
 	defaultDedupStoreFalsePositiveRate    = 0.001
 	shutdownTimeoutSecs                   = 30
@@ -122,6 +123,8 @@ func init() {
 		fmt.Sprintf("Bot language (%s)", supportedLangs))
 	rootCmd.PersistentFlags().Int("flood-limit-per-minute", defaultFloodLimitPerMinute,
 		"Maximum messages per user per minute")
+	rootCmd.PersistentFlags().Int("now-playing-interval-secs", defaultNowPlayingIntervalSecs,
+		"How often to refresh the web chat now-playing display, in seconds")
 	rootCmd.PersistentFlags().Bool("generate-env-example", false,
 		"Generate .env.example file from current configuration and exit")
 
@@ -277,6 +280,10 @@ func configureApp(cfg *core.Config) {
 
 	// Flood prevention configuration
 	cfg.App.FloodLimitPerMinute = viper.GetInt("flood-limit-per-minute")
+	cfg.App.NowPlayingIntervalSecs = viper.GetInt("now-playing-interval-secs")
+	if cfg.App.NowPlayingIntervalSecs <= 0 {
+		cfg.App.NowPlayingIntervalSecs = core.DefaultNowPlayingIntervalSecs
+	}
 	if cfg.App.FloodLimitPerMinute <= 0 {
 		cfg.App.FloodLimitPerMinute = core.DefaultFloodLimitPerMinute
 	}
@@ -359,7 +366,7 @@ type services struct {
 func initializeServices(ctx context.Context) (*services, error) {
 	dedup := store.NewDedupStore(defaultDedupStoreCapacity, defaultDedupStoreFalsePositiveRate)
 
-	frontend, mounts, err := createChatFrontend()
+	selected, err := createChatFrontend()
 	if err != nil {
 		return nil, err
 	}
@@ -377,12 +384,18 @@ func initializeServices(ctx context.Context) (*services, error) {
 	// Create music link manager for multi-provider support.
 	musicLinkMgr := core.NewMusicLinkManagerAdapter()
 
-	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), mounts...)
-	dispatcher := core.NewDispatcher(config, frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
+	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), selected.mounts...)
+	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
+	// Only the web chat can display now-playing, so the poll stays idle for
+	// frontends that did not ask for it.
+	if selected.nowPlayingTo != nil {
+		dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
+	}
+
 	return &services{
-		frontend:   frontend,
+		frontend:   selected.frontend,
 		spotify:    spotifyClient,
 		llm:        llmProvider,
 		httpServer: httpServer,
@@ -393,16 +406,25 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 // createChatFrontend builds the configured chat frontend. The web chat also
 // returns HTTP mounts, because it is served by the application's own server.
-func createChatFrontend() (chat.Frontend, []httpserver.Mount, error) {
+func createChatFrontend() (*chatFrontend, error) {
 	switch config.Chat.Frontend {
 	case core.FrontendTelegram:
-		return createTelegramFrontend(), nil, nil
+		return &chatFrontend{frontend: createTelegramFrontend()}, nil
 	case core.FrontendWebchat:
 		return createWebchatFrontend()
 	default:
-		return nil, nil, fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
+		return nil, fmt.Errorf("unknown chat frontend %q (expected %q or %q)",
 			config.Chat.Frontend, core.FrontendWebchat, core.FrontendTelegram)
 	}
+}
+
+// chatFrontend is the selected frontend together with anything only that
+// implementation can offer: HTTP routes to mount, and a sink for now-playing
+// updates. Both are nil for frontends that do not want them.
+type chatFrontend struct {
+	frontend     chat.Frontend
+	mounts       []httpserver.Mount
+	nowPlayingTo func(*core.NowPlaying)
 }
 
 func createTelegramFrontend() chat.Frontend {
@@ -426,7 +448,7 @@ func createTelegramFrontend() chat.Frontend {
 	return frontend
 }
 
-func createWebchatFrontend() (chat.Frontend, []httpserver.Mount, error) {
+func createWebchatFrontend() (*chatFrontend, error) {
 	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
 
 	frontend, err := webchat.NewFrontend(&webchat.Config{
@@ -438,7 +460,7 @@ func createWebchatFrontend() (chat.Frontend, []httpserver.Mount, error) {
 		Language:          config.App.Language,
 	}, logger.Named("webchat"))
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create web chat frontend: %w", err)
+		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
 	}
 
 	guestInvite, adminInvite := frontend.InviteLinks()
@@ -458,7 +480,11 @@ func createWebchatFrontend() (chat.Frontend, []httpserver.Mount, error) {
 		OnShutdown: frontend.Close,
 	}}
 
-	return frontend, mounts, nil
+	return &chatFrontend{
+		frontend:     frontend,
+		mounts:       mounts,
+		nowPlayingTo: frontend.UpdateNowPlaying,
+	}, nil
 }
 
 func createLLMProvider() (core.LLMProvider, error) {
@@ -761,6 +787,12 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## Secret signing identity cookies. Empty means a new random secret each\n")
 	content.WriteString("## run, which signs everyone out on restart. Set it to keep sessions.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("webchat-session-secret"))
+
+	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
+
+	content.WriteString("## CLI: --now-playing-interval-secs\n")
+	fmt.Fprintf(content, "## How often the now-playing bar refreshes, in seconds (default: %s)\n", nowPlayingDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("now-playing-interval-secs"), nowPlayingDefault)
 	content.WriteString("\n")
 }
 

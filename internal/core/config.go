@@ -22,6 +22,7 @@ const (
 	DefaultQueueSyncWarningTimeoutMinutes     = 30
 	DefaultFloodLimitPerMinute                = 6
 	DefaultWebchatHistoryLimit                = 200
+	DefaultNowPlayingIntervalSecs             = 10
 )
 
 // Config represents the main application configuration.
@@ -120,6 +121,7 @@ type AppConfig struct {
 	ShadowQueueMaxAgeHours             int    // Maximum age of shadow queue items in hours
 	QueueSyncWarningTimeoutMinutes     int    // Timeout for queue sync warning in minutes
 	FloodLimitPerMinute                int    // Maximum messages per user per minute (default: 6)
+	NowPlayingIntervalSecs             int    // How often to refresh the now-playing display
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.
@@ -166,6 +168,7 @@ func DefaultConfig() *Config {
 			ShadowQueueMaxAgeHours:             DefaultShadowQueueMaxAgeHours,
 			QueueSyncWarningTimeoutMinutes:     DefaultQueueSyncWarningTimeoutMinutes,
 			FloodLimitPerMinute:                DefaultFloodLimitPerMinute,
+			NowPlayingIntervalSecs:             DefaultNowPlayingIntervalSecs,
 		},
 	}
 }

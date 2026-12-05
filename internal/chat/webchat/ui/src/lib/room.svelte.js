@@ -24,6 +24,13 @@ class Room {
   invites = $state(null);
   /** @type {Array<string>} */
   typingNames = $state([]);
+  /**
+   * What is playing, or null when nothing is. Arrives as a snapshot in hello
+   * and is re-broadcast whole on every change, the same way presence is.
+   *
+   * @type {{title: string, artist: string, album?: string, requestedBy?: string, artPath?: string} | null}
+   */
+  nowPlaying = $state(null);
   connected = $state(false);
   notice = $state('');
   /**
@@ -106,6 +113,9 @@ class Room {
       case 'typing':
         this.#applyTyping(event.typing);
         break;
+      case 'nowPlaying':
+        this.nowPlaying = event.nowPlaying ?? null;
+        break;
       case 'error':
         this.flash(event.reason);
         break;
@@ -127,6 +137,11 @@ class Room {
     }
     if (event.invites) {
       this.invites = event.invites;
+    }
+    // nowPlayingKnown separates "nothing is playing" from "this hello is not
+    // about playback", since a null track is itself meaningful.
+    if (event.nowPlayingKnown) {
+      this.nowPlaying = event.nowPlaying ?? null;
     }
   }
 

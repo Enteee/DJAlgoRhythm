@@ -75,6 +75,8 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 		return
 	}
 
+	d.rememberRequester(trackID, originalMsg.SenderName)
+
 	// Add priority track to queue (will play next)
 	queueErr := d.AddToQueueWithShadowTracking(ctx, track, sourcePriority)
 	if queueErr != nil {
@@ -123,6 +125,10 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 func (d *Dispatcher) executePlaylistAddWithReaction(
 	ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message, trackID string) {
 	msgCtx.State = StateAddToPlaylist
+
+	// Credit the requester so the now-playing display can name them when this
+	// track eventually starts.
+	d.rememberRequester(trackID, originalMsg.SenderName)
 
 	// Add track to playlist and wake up queue manager.
 	if err := d.addToPlaylistAndWakeQueueManager(ctx, trackID); err != nil {
