@@ -273,7 +273,7 @@ func (f *Frontend) Close() {
 // main.go wires it to the dispatcher's now-playing observer.
 func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 	if track == nil {
-		f.hub.broadcast(f.hub.setNowPlaying(nil))
+		f.hub.publishNowPlaying(nil)
 
 		return
 	}
@@ -287,7 +287,7 @@ func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 		ArtPath: f.art.announce(track.TrackID, track.ArtworkURL),
 	}
 
-	f.hub.broadcast(f.hub.setNowPlaying(wire))
+	f.hub.publishNowPlaying(wire)
 }
 
 // SetQueueController hands the frontend the playback control behind the queue
@@ -341,5 +341,5 @@ func (f *Frontend) UpdateQueue(view *core.QueueView) {
 		playsIn += pending.Track.Duration
 	}
 
-	f.hub.broadcast(f.hub.setQueue(&wireQueue{Entries: entries}))
+	f.hub.publishQueue(&wireQueue{Entries: entries})
 }

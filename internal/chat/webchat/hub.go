@@ -117,6 +117,11 @@ type QueueController interface {
 type Hub struct {
 	mu sync.Mutex
 
+	// publishMu serializes recording a now-playing or queue snapshot with
+	// sending it, so two publishers cannot record in one order and send in the
+	// other. Always taken before mu.
+	publishMu sync.Mutex
+
 	logger       *zap.Logger
 	roomID       string
 	historyLimit int
@@ -480,22 +485,42 @@ func (h *Hub) queueControl() QueueController {
 	return h.control
 }
 
-// setQueue records the latest queue snapshot and returns the event to
-// broadcast.
-func (h *Hub) setQueue(queue *wireQueue) *serverEvent {
+// publishQueue records the latest queue snapshot and sends it to every client.
+//
+// Recording and sending are two steps, and two publishers interleaving them used
+// to leave the room looking at the older of the two snapshots: both recorded,
+// then they sent in the opposite order. What the hub had stored was right and
+// what was on screen was wrong, so a row an administrator had just removed came
+// back and stayed there until something else happened to change the queue.
+//
+// publishMu makes the pair atomic with respect to other publications, so
+// whichever snapshot is recorded last is also the one sent last. It is taken
+// before h.mu and never the other way round, and the delivery it covers copies
+// its targets and releases h.mu before writing to any client.
+func (h *Hub) publishQueue(queue *wireQueue) {
+	h.publishMu.Lock()
+	defer h.publishMu.Unlock()
+
 	h.mu.Lock()
 	h.queue = queue
 	h.mu.Unlock()
 
-	return &serverEvent{Type: eventQueue, Queue: queue}
+	h.broadcast(&serverEvent{Type: eventQueue, Queue: queue})
 }
 
-// setNowPlaying records the latest playback snapshot and returns the event to
-// broadcast. A nil track means nothing is playing.
-func (h *Hub) setNowPlaying(track *wireNowPlaying) *serverEvent {
+// publishNowPlaying records the latest playback snapshot and sends it to every
+// client. A nil track means nothing is playing.
+//
+// Serialized for the same reason as publishQueue: the display must not end up
+// showing an earlier track than the one the hub has recorded, which is what a
+// joining client would then be told.
+func (h *Hub) publishNowPlaying(track *wireNowPlaying) {
+	h.publishMu.Lock()
+	defer h.publishMu.Unlock()
+
 	h.mu.Lock()
 	h.nowPlaying = track
 	h.mu.Unlock()
 
-	return &serverEvent{Type: eventNowPlaying, NowPlaying: track, NowPlayingKnown: true}
+	h.broadcast(&serverEvent{Type: eventNowPlaying, NowPlaying: track, NowPlayingKnown: true})
 }

@@ -15,6 +15,7 @@ func newPushTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 	dispatcher.config.App.QueuePushLeadSecs = DefaultQueuePushLeadSecs
 	dispatcher.config.App.QueueCheckIntervalSecs = DefaultQueueCheckIntervalSecs
 	dispatcher.config.App.QueueAheadDurationSecs = DefaultQueueAheadDurationSecs
+	dispatcher.config.App.NowPlayingIntervalSecs = DefaultNowPlayingIntervalSecs
 
 	return dispatcher
 }
@@ -109,15 +110,6 @@ func TestQueueCheckWaitsOutOurOwnQueuedTrack(t *testing.T) {
 	}
 }
 
-func TestQueueCheckFallsBackWhenNothingIsPlaying(t *testing.T) {
-	dispatcher := newPushTestDispatcher(t, &spotifyStub{remaining: 0})
-
-	want := time.Duration(DefaultQueueCheckIntervalSecs) * time.Second
-	if got := dispatcher.nextQueueCheckDelay(context.Background()); got != want {
-		t.Fatalf("next check delay with no playback = %v, want %v", got, want)
-	}
-}
-
 func TestOwnsWhatPlaysNextReconcilesAStartedTrack(t *testing.T) {
 	spotify := &spotifyStub{currentTrackID: "ours"}
 	dispatcher := newPushTestDispatcher(t, spotify)
@@ -128,5 +120,57 @@ func TestOwnsWhatPlaysNextReconcilesAStartedTrack(t *testing.T) {
 	// push until the maintenance tick caught up.
 	if dispatcher.ownsWhatPlaysNext(context.Background()) {
 		t.Fatal("ownsWhatPlaysNext still true for a track that has started playing")
+	}
+}
+
+// TestAStalledPlayerIsLookedAtAgainSoon covers one sentinel read two opposite
+// ways.
+//
+// Zero remaining means paused, stopped, or unreadable, and the push path treats
+// that as "due now" and lines a track up. The delay used to treat the same value
+// as "no deadline to aim at" and sleep out the whole check interval, so the loop
+// went blind for up to forty-five seconds after a resume.
+func TestAStalledPlayerIsLookedAtAgainSoon(t *testing.T) {
+	dispatcher := newPushTestDispatcher(t, &spotifyStub{remaining: 0})
+
+	interval := time.Duration(DefaultQueueCheckIntervalSecs) * time.Second
+
+	got := dispatcher.nextQueueCheckDelay(context.Background())
+	if got >= interval {
+		t.Fatalf("next check delay with no playback = %v, want well short of the %v interval", got, interval)
+	}
+
+	// But not the two-second floor either: that would poll Spotify throughout a
+	// pause for nothing. Following the now-playing refresh costs no extra reads.
+	if got != time.Duration(DefaultNowPlayingIntervalSecs)*time.Second {
+		t.Fatalf("next check delay with no playback = %v, want the now-playing interval", got)
+	}
+}
+
+// TestTheStalledDelayStaysWithinTheConfiguredInterval covers an installation
+// that has deliberately slowed the queue loop below the display refresh.
+func TestTheStalledDelayStaysWithinTheConfiguredInterval(t *testing.T) {
+	dispatcher := newPushTestDispatcher(t, &spotifyStub{remaining: 0})
+	dispatcher.config.App.NowPlayingIntervalSecs = 120
+	dispatcher.config.App.QueueCheckIntervalSecs = 20
+
+	if got, want := dispatcher.nextQueueCheckDelay(context.Background()), 20*time.Second; got != want {
+		t.Fatalf("next check delay = %v, want the configured interval %v", got, want)
+	}
+}
+
+// TestASkipReAimsTheLoop covers skipping onto a track shorter than whatever
+// remained of the interval aimed at the track that was cut short: without a
+// wake-up its push is missed entirely.
+func TestASkipReAimsTheLoop(t *testing.T) {
+	spotify := &spotifyStub{currentTrackID: "after-skip", activeDevice: true}
+	dispatcher := newPushTestDispatcher(t, spotify)
+
+	dispatcher.reconcileAfterSkip(context.Background())
+
+	select {
+	case <-dispatcher.queueManagementWakeup:
+	default:
+		t.Fatal("a skip did not re-aim the queue loop, so a short next track misses its push")
 	}
 }

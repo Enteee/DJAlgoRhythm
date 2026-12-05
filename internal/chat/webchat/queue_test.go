@@ -3,6 +3,7 @@ package webchat
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -388,4 +389,63 @@ func TestAdminUpgradeTakesEffectOnAnOpenSocket(t *testing.T) {
 
 		return skips == 1
 	}, "the upgraded user's skip to reach playback")
+}
+
+// TestConcurrentQueuePublicationsEndUpAgreeing covers publications applied out
+// of order.
+//
+// Recording a snapshot and sending it were two steps, so two publishers could
+// record in one order and send in the other. Clients then ended up showing the
+// earlier of the two while the hub had stored the later one, which is how a row
+// an administrator had just removed came back and stayed until something else
+// changed the queue.
+//
+// The invariant to hold is that the last snapshot sent is the one the hub has
+// stored, because that is also what a joining client is told.
+func TestConcurrentQueuePublicationsEndUpAgreeing(t *testing.T) {
+	room := newTestRoom(t, nil)
+	watcher := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	const publishers = 8
+
+	var wait sync.WaitGroup
+
+	wait.Add(publishers)
+
+	for i := range publishers {
+		go func() {
+			defer wait.Done()
+
+			room.frontend.hub.publishQueue(&wireQueue{
+				Entries: []wireQueueEntry{{ID: "q" + strconv.Itoa(i), Title: "Track " + strconv.Itoa(i)}},
+			})
+		}()
+	}
+
+	wait.Wait()
+
+	room.frontend.hub.mu.Lock()
+	stored := room.frontend.hub.queue
+	room.frontend.hub.mu.Unlock()
+
+	if stored == nil || len(stored.Entries) != 1 {
+		t.Fatalf("stored queue = %+v, want one entry", stored)
+	}
+
+	// Exactly one event per publication, and the buffer is far larger than
+	// that, so none are dropped. The last one is what the room is showing.
+	var last *wireQueue
+
+	for range publishers {
+		last = watcher.await(t, func(e *serverEvent) bool { return e.Type == eventQueue }).Queue
+	}
+
+	if last == nil || len(last.Entries) != 1 {
+		t.Fatalf("last queue event = %+v, want one entry", last)
+	}
+
+	if last.Entries[0].ID != stored.Entries[0].ID {
+		t.Fatalf("the room is showing %q while the hub has stored %q, so a joining client "+
+			"and an open client disagree", last.Entries[0].ID, stored.Entries[0].ID)
+	}
 }

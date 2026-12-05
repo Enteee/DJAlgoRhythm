@@ -25,6 +25,10 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 		pending:    newPendingQueue(),
 		requesters: newRequesterCache(),
 		committed:  newCommittedTracks(),
+		// Buffered by one, as in production. A nil channel would make every
+		// wake-up fall through its select's default and vanish silently, which
+		// is exactly the bug these tests are here to catch.
+		queueManagementWakeup: make(chan struct{}, 1),
 	}
 }
 

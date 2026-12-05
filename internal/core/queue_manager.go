@@ -237,9 +237,18 @@ func (d *Dispatcher) nextQueueCheckDelay(ctx context.Context) time.Duration {
 
 	remaining := d.currentTrackRemaining(ctx)
 	if remaining <= 0 {
-		// Paused, stopped, or unreadable: there is no end of track to aim at,
-		// so fall back to the plain interval.
-		return interval
+		// Zero means paused, stopped, or unreadable, and currentTrackRemaining
+		// documents that as "due now" — which is how the push path reads it,
+		// lining a track up ready for playback to start. This used to read the
+		// same sentinel as "no deadline to aim at" and sleep out the whole
+		// check interval, so two functions a hundred and fifty lines apart
+		// disagreed about one value and the loop went blind for up to
+		// forty-five seconds after a resume.
+		//
+		// Not the two-second floor, which would poll Spotify throughout a
+		// pause for no gain. The now-playing display already reads the player
+		// at this rate, so looking again this soon costs nothing new.
+		return d.stalledQueueCheckDelay()
 	}
 
 	// With our track already queued, the next decision is only due once it
@@ -257,6 +266,28 @@ func (d *Dispatcher) nextQueueCheckDelay(ctx context.Context) time.Duration {
 	default:
 		return due
 	}
+}
+
+// stalledQueueCheckDelay returns how long to wait when the player has no end of
+// track to aim at, which is a pause, a stop, or a reading we could not get.
+//
+// It follows the now-playing refresh, so a resume is noticed about as quickly as
+// the display notices it and no extra polling is introduced. The configured
+// check interval still caps it, for an installation that has deliberately slowed
+// everything down.
+func (d *Dispatcher) stalledQueueCheckDelay() time.Duration {
+	interval := time.Duration(d.config.App.QueueCheckIntervalSecs) * time.Second
+
+	delay := time.Duration(d.config.App.NowPlayingIntervalSecs) * time.Second
+	if delay < minQueueCheckDelay {
+		delay = minQueueCheckDelay
+	}
+
+	if delay > interval {
+		return interval
+	}
+
+	return delay
 }
 
 // checkAndManageQueue implements the unified queue and playlist management logic.
