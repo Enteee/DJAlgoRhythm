@@ -24,6 +24,7 @@ export default {
   'bar.nameLabel': 'Your display name',
   'bar.namePending': '…',
   'bar.language': 'Language',
+  'bar.languageCycle': 'All languages',
   'bar.fullscreen': 'Fullscreen',
   'bar.exitFullscreen': 'Leave fullscreen',
 

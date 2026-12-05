@@ -9,6 +9,7 @@ export default {
   'bar.nameLabel': 'Il tuo nome visualizzato',
   'bar.namePending': '…',
   'bar.language': 'Lingua',
+  'bar.languageCycle': 'Tutte le lingue',
   'bar.fullscreen': 'Schermo intero',
   'bar.exitFullscreen': 'Esci da schermo intero',
 

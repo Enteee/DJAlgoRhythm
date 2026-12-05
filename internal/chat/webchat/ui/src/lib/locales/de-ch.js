@@ -14,6 +14,7 @@ export default {
   'bar.invite': 'Iiladä',
   'bar.nameLabel': 'Dis Name im Chat',
   'bar.language': 'Sprach',
+  'bar.languageCycle': 'Alli Sprache',
   'bar.fullscreen': 'Vollbild',
   'bar.exitFullscreen': 'Vollbild verlah',
 

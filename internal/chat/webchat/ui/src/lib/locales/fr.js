@@ -13,6 +13,7 @@ export default {
   'bar.nameLabel': 'Ton nom affiché',
   'bar.namePending': '…',
   'bar.language': 'Langue',
+  'bar.languageCycle': 'Toutes les langues',
   'bar.fullscreen': 'Plein écran',
   'bar.exitFullscreen': 'Quitter le plein écran',
 

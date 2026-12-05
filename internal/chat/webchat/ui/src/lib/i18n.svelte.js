@@ -33,6 +33,17 @@ export const LANGUAGES = [
   { code: 'it', label: 'Italiano' },
 ];
 
+/**
+ * The code for "do not settle on one language": cycle through them all.
+ *
+ * Not a catalog, so every lookup has to go past it. It is stored like a real
+ * choice, because it is one.
+ */
+export const CYCLE = 'cycle';
+
+/** How long each language holds before the next one. */
+const CYCLE_INTERVAL_MS = 60_000;
+
 /** Namespaced, because the app is served from /chat/ on a shared origin. */
 const STORAGE_KEY = 'djalgorhythm.lang';
 
@@ -61,6 +72,12 @@ class I18n {
    * browser hint is better information about this person than the DJ's config.
    */
   source = $state('default');
+
+  /** Whether the language is rotating rather than settled. */
+  cycling = $state(false);
+
+  #timer = null;
+  #notify = null;
 
   // Rebuilt only when the language actually changes: constructing an Intl
   // formatter is not free, and t() runs on every render of every string.
@@ -120,15 +137,77 @@ class I18n {
   /**
    * Switches language. `source` is not 'user' for the automatic picks, so a
    * browser guess never looks like a deliberate choice afterwards.
+   *
+   * Passing CYCLE starts rotating through every language instead of settling
+   * on one.
    */
   use(code, { source = 'user' } = {}) {
+    if (code === CYCLE) {
+      this.#startCycling(source);
+
+      return;
+    }
+
+    this.#stopCycling();
     this.lang = CATALOGS[code] ? code : DEFAULT_LANG;
     this.source = source;
+    this.#remember(source === 'user' ? this.lang : null);
+  }
 
-    if (source !== 'user') return;
+  /**
+   * Registers what to call when the language changes on its own.
+   *
+   * The server renders bot messages per viewer, so it has to be told about
+   * every switch — including the ones nobody clicked. A callback rather than
+   * an import, because the room already imports this module and the other
+   * direction would close the loop.
+   */
+  onAutoChange(notify) {
+    this.#notify = notify;
+  }
+
+  /**
+   * Starts rotating through the languages, one a minute.
+   *
+   * The timer lives here rather than in an effect inside the picker: the
+   * picker is a dropdown that unmounts the moment it closes, which is about a
+   * second after anyone chooses this.
+   */
+  #startCycling(source) {
+    this.#remember(source === 'user' ? CYCLE : null);
+    this.source = source;
+
+    if (this.cycling) return;
+
+    this.cycling = true;
+    // Holds the language it is already showing for a full interval first,
+    // rather than jumping the instant it is chosen.
+    this.#timer = setInterval(() => this.#advance(), CYCLE_INTERVAL_MS);
+  }
+
+  #stopCycling() {
+    if (!this.cycling) return;
+
+    clearInterval(this.#timer);
+    this.#timer = null;
+    this.cycling = false;
+  }
+
+  /** Moves to the next language in menu order, wrapping at the end. */
+  #advance() {
+    const at = LANGUAGES.findIndex((language) => language.code === this.lang);
+    const next = LANGUAGES[(at + 1) % LANGUAGES.length];
+
+    this.lang = next.code;
+    this.#notify?.(next.code);
+  }
+
+  /** Persists a choice, or does nothing when there is nothing to persist. */
+  #remember(choice) {
+    if (choice === null) return;
 
     try {
-      localStorage.setItem(STORAGE_KEY, this.lang);
+      localStorage.setItem(STORAGE_KEY, choice);
     } catch {
       // Private-mode Safari throws on write. Losing the preference on reload
       // beats refusing to switch language at all.
@@ -170,11 +249,17 @@ export function init() {
     // Unreadable storage just means we negotiate afresh.
   }
 
-  if (CATALOGS[stored]) {
+  const guess = negotiate(navigator.languages ?? [navigator.language]);
+
+  if (stored === CYCLE) {
+    // Start the rotation from the language this browser would have picked,
+    // so the first minute after a reload is still the readable one.
+    if (guess) i18n.use(guess, { source: 'stored' });
+    i18n.use(CYCLE, { source: 'stored' });
+  } else if (CATALOGS[stored]) {
     i18n.use(stored, { source: 'stored' });
-  } else {
-    const guess = negotiate(navigator.languages ?? [navigator.language]);
-    if (guess) i18n.use(guess, { source: 'browser' });
+  } else if (guess) {
+    i18n.use(guess, { source: 'browser' });
   }
 
   document.documentElement.lang = i18n.tag;

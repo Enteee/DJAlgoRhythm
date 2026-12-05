@@ -1,12 +1,13 @@
 <script>
-  import { LANGUAGES, i18n, t } from './i18n.svelte.js';
+  import { CYCLE, LANGUAGES, i18n, t } from './i18n.svelte.js';
   import { room } from './room.svelte.js';
 
   function choose(event) {
     i18n.use(event.currentTarget.value);
 
     // The server renders bot messages per viewer, so it has to be told too —
-    // and it replays the backlog in the new language when it is.
+    // and it replays the backlog in the new language when it is. Each later
+    // turn of the rotation tells it through i18n.onAutoChange.
     room.setLang(i18n.lang);
   }
 </script>
@@ -18,10 +19,15 @@
      items. -->
 <label class="lang">
   <span aria-hidden="true">🌐</span>
-  <select value={i18n.lang} aria-label={t('bar.language')} onchange={choose}>
+  <select value={i18n.cycling ? CYCLE : i18n.lang} aria-label={t('bar.language')} onchange={choose}>
     {#each LANGUAGES as language (language.code)}
       <option value={language.code}>{language.label}</option>
     {/each}
+    <!-- Last, and the only entry whose label is translated: it names a mode
+         rather than a language, so there is no endonym to use. While it is
+         running the label turns over with everything else, which is a fair
+         description of what it is doing. -->
+    <option value={CYCLE}>🔁 {t('bar.languageCycle')}</option>
   </select>
 </label>
 

@@ -77,8 +77,16 @@ class Room {
     return this.self ? ADMIN_ROLES.has(this.self.role) : false;
   }
 
-  /** Opens the socket and keeps it open across drops. */
+  /**
+   * Opens the socket and keeps it open across drops.
+   *
+   * Also subscribes to language turns the person did not click: the rotating
+   * language setting changes on a timer, and bot messages are rendered per
+   * viewer, so the server has to hear about each one.
+   */
   connect() {
+    i18n.onAutoChange((lang) => this.setLang(lang));
+
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${scheme}://${location.host}/chat/ws`);
     this.#socket = socket;

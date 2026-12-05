@@ -12,6 +12,7 @@ export default {
   'bar.nameLabel': 'Dein Anzeigename',
   'bar.namePending': '…',
   'bar.language': 'Sprache',
+  'bar.languageCycle': 'Alle Sprachen',
   'bar.fullscreen': 'Vollbild',
   'bar.exitFullscreen': 'Vollbild verlassen',
 
