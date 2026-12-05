@@ -37,6 +37,8 @@ const (
 	FilePermission = 0600
 	// RecommendationSeedTracks is the number of recent tracks to use as seeds for recommendations.
 	RecommendationSeedTracks = 5
+	// maxVolumePercent is the loudest Spotify accepts.
+	maxVolumePercent = 100
 	// maxRecentlyPlayed is the most Spotify will report from its play history.
 	maxRecentlyPlayed = 50
 	// SpotifyIDLength is the expected length of a Spotify track/artist/album ID.
@@ -1568,4 +1570,55 @@ func (c *Client) HasActiveDevice(ctx context.Context) (bool, error) {
 	c.logger.Debug("No active devices found",
 		zap.Int("totalDevices", len(devices)))
 	return false, nil
+}
+
+// CurrentVolume returns the active device's volume as a percentage.
+//
+// It reports ErrNoActiveDevice when nothing is playing, and an error when the
+// device does not expose a volume at all — some Spotify Connect targets, car
+// stereos and television apps among them, leave it out entirely.
+func (c *Client) CurrentVolume(ctx context.Context) (int, error) {
+	if c.client == nil {
+		return 0, errors.New("spotify client not initialized")
+	}
+
+	devices, err := c.client.PlayerDevices(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get player devices: %w", err)
+	}
+
+	for i := range devices {
+		if !devices[i].Active {
+			continue
+		}
+
+		// A device that cannot be set also cannot be faded, and reports its
+		// volume as zero rather than saying so.
+		if devices[i].Volume <= 0 {
+			return 0, fmt.Errorf("device %q reports no volume", devices[i].Name)
+		}
+
+		return devices[i].Volume, nil
+	}
+
+	return 0, core.ErrNoActiveDevice
+}
+
+// SetVolume sets the active device's volume, as a percentage.
+//
+// Not every device allows it: Spotify refuses with VOLUME_CONTROL_DISALLOWED
+// for some speakers and television apps, so callers must treat failure as
+// ordinary rather than exceptional.
+func (c *Client) SetVolume(ctx context.Context, percent int) error {
+	if c.client == nil {
+		return errors.New("spotify client not initialized")
+	}
+
+	percent = min(max(percent, 0), maxVolumePercent)
+
+	if err := c.client.Volume(ctx, percent); err != nil {
+		return fmt.Errorf("failed to set volume: %w", err)
+	}
+
+	return nil
 }

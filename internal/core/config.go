@@ -21,6 +21,7 @@ const (
 	DefaultShadowQueueMaintenanceIntervalSecs = 30
 	DefaultShadowQueueMaxAgeMinutes           = 30
 	DefaultCommittedTrackMaxAgeHours          = 6
+	DefaultSkipFadeMs                         = 800
 	DefaultQueueSyncWarningTimeoutMinutes     = 30
 	DefaultFloodLimitPerMinute                = 6
 	DefaultWebchatHistoryLimit                = 200
@@ -109,6 +110,7 @@ type AppConfig struct {
 	ShadowQueueMaintenanceIntervalSecs int // Shadow queue maintenance interval in seconds
 	ShadowQueueMaxAgeMinutes           int // Ceiling on how long a queued track may sit unreconciled
 	CommittedTrackMaxAgeHours          int // How long a played track stays out of the playlist walk
+	SkipFadeMs                         int // Volume fade either side of a skip, in milliseconds (0 disables)
 	QueueSyncWarningTimeoutMinutes     int // Timeout for queue sync warning in minutes
 	FloodLimitPerMinute                int // Maximum messages per user per minute (default: 6)
 	NowPlayingIntervalSecs             int // How often to refresh the now-playing display
@@ -153,6 +155,7 @@ func DefaultConfig() *Config {
 			ShadowQueueMaintenanceIntervalSecs: DefaultShadowQueueMaintenanceIntervalSecs,
 			ShadowQueueMaxAgeMinutes:           DefaultShadowQueueMaxAgeMinutes,
 			CommittedTrackMaxAgeHours:          DefaultCommittedTrackMaxAgeHours,
+			SkipFadeMs:                         DefaultSkipFadeMs,
 			QueueSyncWarningTimeoutMinutes:     DefaultQueueSyncWarningTimeoutMinutes,
 			FloodLimitPerMinute:                DefaultFloodLimitPerMinute,
 			NowPlayingIntervalSecs:             DefaultNowPlayingIntervalSecs,

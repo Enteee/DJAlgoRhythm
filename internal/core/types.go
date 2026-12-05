@@ -154,6 +154,12 @@ type SpotifyClient interface {
 	SetRepeat(ctx context.Context, state string) error
 	GetCurrentTrackRemainingTime(ctx context.Context) (time.Duration, error)
 	HasActiveDevice(ctx context.Context) (bool, error)
+	// CurrentVolume returns the active device's volume as a percentage. It
+	// errors when no device is active or the device does not expose one.
+	CurrentVolume(ctx context.Context) (int, error)
+	// SetVolume sets the active device's volume. Plenty of devices refuse,
+	// so callers must treat failure as ordinary rather than exceptional.
+	SetVolume(ctx context.Context, percent int) error
 }
 
 // LLMProvider defines the interface for interacting with Large Language Model providers.

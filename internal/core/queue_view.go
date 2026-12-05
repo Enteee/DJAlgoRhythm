@@ -226,12 +226,19 @@ func (d *Dispatcher) RemoveQueueEntry(ctx context.Context, entryID string) error
 // SkipCurrentTrack advances playback. Callers are responsible for checking that
 // the actor is an administrator.
 func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
+	// One skip at a time. Two administrators pressing at once would otherwise
+	// skip twice, and their fades would fight over the volume — the second
+	// reading the first's faded level as the one to restore, leaving the room
+	// quiet.
+	d.skipMutex.Lock()
+	defer d.skipMutex.Unlock()
+
 	// Put our next track in place first. Skipping with nothing of ours queued
 	// hands the floor to Spotify's own autoplay, which would throw away
 	// whatever the room voted to the front.
 	d.ensureNextTrackQueued(ctx)
 
-	if err := d.spotify.SkipCurrentTrack(ctx); err != nil {
+	if err := d.skipWithFade(ctx); err != nil {
 		return err
 	}
 

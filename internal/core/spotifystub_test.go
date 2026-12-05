@@ -53,6 +53,14 @@ type spotifyStub struct {
 	// first, and recentlyPlayedErr is the missing-scope case.
 	recentlyPlayed    []string
 	recentlyPlayedErr error
+
+	// volume is what the active device reports; volumeErr stands for a device
+	// that exposes none, and setVolumeErr for one that refuses to be set.
+	volume       int
+	volumeErr    error
+	setVolumeErr error
+	// volumeSteps records every level the fade passed through, in order.
+	volumeSteps []int
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
@@ -140,4 +148,22 @@ func (s *spotifyStub) SetShuffle(_ context.Context, _ bool) error {
 
 func (s *spotifyStub) SetRepeat(_ context.Context, _ string) error {
 	return errStubNotProgrammed
+}
+
+func (s *spotifyStub) CurrentVolume(_ context.Context) (int, error) {
+	if s.volumeErr != nil {
+		return 0, s.volumeErr
+	}
+
+	return s.volume, nil
+}
+
+func (s *spotifyStub) SetVolume(_ context.Context, percent int) error {
+	if s.setVolumeErr != nil {
+		return s.setVolumeErr
+	}
+
+	s.volumeSteps = append(s.volumeSteps, percent)
+
+	return nil
 }

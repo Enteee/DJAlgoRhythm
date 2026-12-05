@@ -43,6 +43,7 @@ const (
 	defaultShadowQueueMaintenanceInterval = 5
 	defaultShadowQueueMaxAgeMinutes       = 30
 	defaultCommittedTrackMaxAgeHours      = 6
+	defaultSkipFadeMs                     = 800
 	defaultFloodLimitPerMinute            = 6
 	defaultNowPlayingIntervalSecs         = 10
 	defaultDedupStoreCapacity             = 10000
@@ -119,6 +120,8 @@ func init() {
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
 	rootCmd.PersistentFlags().Int("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
 		"How long a played track stays out of the playlist walk before it may come round again, in hours")
+	rootCmd.PersistentFlags().Int("skip-fade-ms", defaultSkipFadeMs,
+		"Volume fade either side of a skip, in milliseconds (0 skips abruptly)")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
 		"Fallback language for a browser that asks for none of "+supportedLangs)
@@ -255,6 +258,10 @@ func configureApp(cfg *core.Config) {
 		fmt.Printf("Warning: Invalid committed track max age (%d), using default (%d)\n",
 			cfg.App.CommittedTrackMaxAgeHours, core.DefaultCommittedTrackMaxAgeHours)
 		cfg.App.CommittedTrackMaxAgeHours = core.DefaultCommittedTrackMaxAgeHours
+	}
+	cfg.App.SkipFadeMs = viper.GetInt("skip-fade-ms")
+	if cfg.App.SkipFadeMs < 0 {
+		cfg.App.SkipFadeMs = core.DefaultSkipFadeMs
 	}
 
 	// The language is only the fallback for a browser that asks for nothing we
@@ -820,6 +827,14 @@ func generateAppShadowQueueSection(content *strings.Builder, cmd *cobra.Command)
 	fmt.Fprintf(content, "## leaving this running gets the playlist round again (default: %s)\n",
 		committedMaxAgeDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("committed-track-max-age-hours"), committedMaxAgeDefault)
+
+	skipFadeDefault := getDefaultValueString(cmd, "skip-fade-ms")
+
+	content.WriteString("## Volume fade either side of a skip, in milliseconds. Spotify has no fade\n")
+	content.WriteString("## of its own in the Web API, so this rides the device volume down and back\n")
+	content.WriteString("## up; each step is an API call. 0 skips abruptly. Devices that refuse\n")
+	fmt.Fprintf(content, "## volume control simply skip without it (default: %s)\n", skipFadeDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("skip-fade-ms"), skipFadeDefault)
 	content.WriteString("\n")
 }
 
