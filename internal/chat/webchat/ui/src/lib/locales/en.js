@@ -24,6 +24,8 @@ export default {
   'bar.nameLabel': 'Your display name',
   'bar.namePending': '…',
   'bar.language': 'Language',
+  'bar.fullscreen': 'Fullscreen',
+  'bar.exitFullscreen': 'Leave fullscreen',
 
   // The chat log.
   'chat.empty':

@@ -13,6 +13,8 @@ export default {
   'bar.nameLabel': 'Ton nom affiché',
   'bar.namePending': '…',
   'bar.language': 'Langue',
+  'bar.fullscreen': 'Plein écran',
+  'bar.exitFullscreen': 'Quitter le plein écran',
 
   'chat.empty':
     'Dis bonjour, ou nomme un morceau. Les liens Spotify passent directement ; pour le reste je cherche pour toi.',

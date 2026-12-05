@@ -9,6 +9,8 @@ export default {
   'bar.nameLabel': 'Il tuo nome visualizzato',
   'bar.namePending': '…',
   'bar.language': 'Lingua',
+  'bar.fullscreen': 'Schermo intero',
+  'bar.exitFullscreen': 'Esci da schermo intero',
 
   'chat.empty':
     'Saluta, o nomina un brano. I link Spotify entrano subito; per il resto lo cerco io.',

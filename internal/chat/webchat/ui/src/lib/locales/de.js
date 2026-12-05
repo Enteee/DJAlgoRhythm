@@ -12,6 +12,8 @@ export default {
   'bar.nameLabel': 'Dein Anzeigename',
   'bar.namePending': '…',
   'bar.language': 'Sprache',
+  'bar.fullscreen': 'Vollbild',
+  'bar.exitFullscreen': 'Vollbild verlassen',
 
   'chat.empty':
     'Sag Hallo, oder nenn einen Song. Spotify-Links landen direkt drin; alles andere suche ich dir heraus.',

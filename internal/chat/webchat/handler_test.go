@@ -1,6 +1,7 @@
 package webchat
 
 import (
+	"bytes"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -60,5 +61,49 @@ func TestBuiltBundleIsServedWhenPresent(t *testing.T) {
 		if res.body == "" {
 			t.Errorf("GET %s%s served an empty body", assetPrefix, entry.Name())
 		}
+	}
+}
+
+// TestFaviconIsServedAsAnImage guards the one way this could silently break.
+//
+// Vite copies anything in ui/public to the bundle root rather than under
+// assets/, so without its own route the request falls through to the "/chat/"
+// subtree pattern and is answered with the page — a 200 carrying HTML, which a
+// browser quietly renders as a missing icon rather than an error.
+func TestFaviconIsServedAsAnImage(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	res := room.getBody(t, faviconPath, "")
+
+	if res.status != http.StatusOK {
+		t.Fatalf("favicon status = %d, want 200", res.status)
+	}
+
+	if got := res.header.Get("Content-Type"); got != "image/png" {
+		t.Fatalf("favicon Content-Type = %q, want image/png", got)
+	}
+
+	body := []byte(res.body)
+
+	// The PNG magic number, so a page served in its place fails here rather
+	// than passing on a believable content type.
+	if !bytes.HasPrefix(body, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatalf("favicon body is not a PNG; first bytes: %q", body[:min(16, len(body))])
+	}
+}
+
+// TestFaviconNeedsNoSession lets the browser fetch the icon on the error page
+// an unauthenticated visitor gets, and keeps it cacheable.
+func TestFaviconNeedsNoSession(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	res := room.get(t, faviconPath, "")
+
+	if res.status != http.StatusOK {
+		t.Fatalf("favicon without a session = %d, want 200", res.status)
+	}
+
+	if res.header.Get("Cache-Control") == "no-store" {
+		t.Error("the icon is marked no-store, so every phone refetches it on every page load")
 	}
 }

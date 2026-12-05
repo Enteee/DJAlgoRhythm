@@ -98,6 +98,9 @@ type httpResult struct {
 	// on content.
 	rawBody string
 	body    string
+	// header is the response header, for assertions about how something is
+	// served rather than what it contains.
+	header http.Header
 }
 
 // cookie returns the named cookie value, or "" when absent.
@@ -143,7 +146,12 @@ func (r *testRoom) get(t *testing.T, path, cookie string) *httpResult {
 		t.Fatalf("Failed to read the response body for %s: %v", path, err)
 	}
 
-	return &httpResult{status: resp.StatusCode, cookies: resp.Cookies(), rawBody: string(body)}
+	return &httpResult{
+		status:  resp.StatusCode,
+		cookies: resp.Cookies(),
+		rawBody: string(body),
+		header:  resp.Header,
+	}
 }
 
 // getBody performs a GET and keeps the response body for assertions.

@@ -178,6 +178,52 @@
     }
   }
 
+  /**
+   * Whether the Fullscreen API is usable at all.
+   *
+   * Checked rather than assumed: iPhone Safari exposes fullscreen only on
+   * <video>, and a lot of this room's guests arrive by scanning a QR code with
+   * exactly that browser. Offering a button that silently does nothing is worse
+   * than not offering one.
+   */
+  const canFullscreen =
+    typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
+
+  let fullscreen = $state(false);
+
+  // Tracks the real state rather than our last click: Escape and the browser's
+  // own chrome both leave fullscreen without telling us.
+  $effect(() => {
+    if (!canFullscreen) return;
+
+    const sync = () => (fullscreen = !!document.fullscreenElement);
+
+    document.addEventListener('fullscreenchange', sync);
+    sync();
+
+    return () => document.removeEventListener('fullscreenchange', sync);
+  });
+
+  // Both literals appear here rather than behind a ternary inside t(), so the
+  // catalog checker can see them used. $derived, not a plain const: t() reads
+  // the current language, and a bare const would freeze at the startup one.
+  const fullscreenLabel = $derived(
+    fullscreen ? t('bar.exitFullscreen') : t('bar.fullscreen'),
+  );
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Refused, usually because the gesture was not trusted. The button state
+      // follows fullscreenchange, so nothing is left looking wrong.
+    }
+  }
+
   function startRename() {
     draftName = room.self?.name ?? '';
     renaming = true;
@@ -288,6 +334,20 @@
   >
     {t('bar.invite')}
   </button>
+
+  {#if canFullscreen}
+    <button
+      type="button"
+      class="chip fullscreen"
+      class:active={fullscreen}
+      aria-pressed={fullscreen}
+      title={fullscreenLabel}
+      aria-label={fullscreenLabel}
+      onclick={toggleFullscreen}
+    >
+      {fullscreen ? '⤡' : '⤢'}
+    </button>
+  {/if}
 </header>
 
 {#if room.notice}

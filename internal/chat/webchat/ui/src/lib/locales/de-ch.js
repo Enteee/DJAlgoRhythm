@@ -14,6 +14,8 @@ export default {
   'bar.invite': 'Iiladä',
   'bar.nameLabel': 'Dis Name im Chat',
   'bar.language': 'Sprach',
+  'bar.fullscreen': 'Vollbild',
+  'bar.exitFullscreen': 'Vollbild verlah',
 
   'chat.empty':
     "Sag Hoi, oder nenn es Lied. Spotify-Links chöme grad dri; auso anders sueche ni dr use.",

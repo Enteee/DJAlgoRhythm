@@ -1,10 +1,12 @@
 package webchat
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"io/fs"
 	"net/http"
+	"time"
 
 	"github.com/coder/websocket"
 	"go.uber.org/zap"
@@ -25,6 +27,8 @@ const (
 	socketPath = "/chat/ws"
 	// assetPrefix serves the built SPA bundle.
 	assetPrefix = "/chat/assets/"
+	// faviconPath is the room's tab icon, copied to the bundle root by Vite.
+	faviconPath = "/chat/favicon.png"
 	// artPrefix serves proxied album covers.
 	artPrefix = "/chat/art/"
 )
@@ -53,6 +57,10 @@ func (f *Frontend) Handler() http.Handler {
 	mux.HandleFunc("GET "+joinPath, f.handleJoin)
 	mux.HandleFunc("GET "+socketPath, f.handleSocket)
 	mux.HandleFunc("GET "+assetPrefix, f.handleAssets)
+	// Needs its own route: Vite copies anything in ui/public to the bundle
+	// root rather than under assets/, so without this the icon request falls
+	// through to the subtree pattern below and is answered with the page.
+	mux.HandleFunc("GET "+faviconPath, f.handleFavicon)
 	mux.HandleFunc("GET "+artPrefix, f.handleArt)
 	mux.HandleFunc("GET "+chatPath, f.handleApp)
 	mux.HandleFunc("GET "+chatPrefix, f.handleApp)
@@ -204,4 +212,25 @@ func (f *Frontend) handleAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.StripPrefix(assetPrefix, http.FileServerFS(assets)).ServeHTTP(w, r)
+}
+
+// handleFavicon serves the room's tab icon.
+//
+// Cached hard, unlike the page: it is part of the bundle and changes only when
+// the binary does, and a party is a lot of phones fetching it at once over one
+// access point.
+func (f *Frontend) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	icon, err := uiFiles.ReadFile("public/favicon.png")
+	if err != nil {
+		// A build without the bundle serves the fallback page, which has no
+		// icon to offer.
+		http.NotFound(w, r)
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+
+	http.ServeContent(w, r, "favicon.png", time.Time{}, bytes.NewReader(icon))
 }
