@@ -105,7 +105,7 @@ func (o *OpenAIClient) IsNotMusicRequest(ctx context.Context, text string) (bool
 	o.logger.Debug("OpenAI response received", zap.String("content", content))
 
 	var response ChatterDetectionResponse
-	if err := json.Unmarshal([]byte(content), &response); err != nil {
+	if err := decodeJSONReply(content, &response); err != nil {
 		o.logger.Error("Failed to parse OpenAI response",
 			zap.Error(err),
 			zap.String("content", content))
@@ -163,7 +163,7 @@ func (o *OpenAIClient) IsPriorityRequest(ctx context.Context, text string) (bool
 	o.logger.Debug("OpenAI priority detection response received", zap.String("content", content))
 
 	var response PriorityDetectionResponse
-	if err := json.Unmarshal([]byte(content), &response); err != nil {
+	if err := decodeJSONReply(content, &response); err != nil {
 		o.logger.Error("Failed to parse OpenAI priority detection response",
 			zap.Error(err),
 			zap.String("content", content))
@@ -221,7 +221,7 @@ func (o *OpenAIClient) IsHelpRequest(ctx context.Context, text string) (bool, er
 	o.logger.Debug("OpenAI help request detection response received", zap.String("content", content))
 
 	var response HelpRequestDetectionResponse
-	if err := json.Unmarshal([]byte(content), &response); err != nil {
+	if err := decodeJSONReply(content, &response); err != nil {
 		o.logger.Error("Failed to parse OpenAI help request detection response",
 			zap.Error(err),
 			zap.String("content", content))
@@ -524,8 +524,8 @@ Return only the normalized query, no explanations or formatting.`
 func (o *OpenAIClient) buildPriorityDetectionPrompt() string {
 	return `You are analyzing messages to detect priority music requests from group administrators.
 
-Your task is to determine if a message contains indicators that a song should be prioritized " +
-		"(added to the front of the playback queue).
+Your task is to determine if a message contains indicators that a song should be
+prioritized (added to the front of the playback queue).
 
 Respond with a JSON object in this exact format:
 {
@@ -664,4 +664,33 @@ NOT HELP, in other languages:
 - "Danke für d Hilf", "Merci pour l'aide", "Grazie dell'aiuto"
 
 IMPORTANT: Only mark as TRUE when explicitly asking for help/instructions. Default to FALSE when uncertain.`
+}
+
+// decodeJSONReply unmarshals a model reply that is supposed to be a bare JSON
+// object but very often is not.
+//
+// Three prompts ask for "a JSON object in this exact format" and nothing
+// enforces it: no provider here sets a JSON response format, because not every
+// provider this package is meant to support accepts one. Weaker models wrap the
+// object in a markdown fence, or introduce it with a sentence, and strict
+// unmarshalling then fails.
+//
+// That failure was invisible where it mattered. All three callers treat an error
+// as a negative answer, so a mangled reply reads as "this is not a priority
+// request" — an administrator's "play this next" quietly became an ordinary
+// request with nothing to show why.
+//
+// Taking the outermost brace-delimited span handles both the fence and the
+// preamble, and changes nothing for a reply that was already clean.
+func decodeJSONReply(content string, into any) error {
+	trimmed := strings.TrimSpace(content)
+
+	start := strings.Index(trimmed, "{")
+	end := strings.LastIndex(trimmed, "}")
+
+	if start < 0 || end < start {
+		return fmt.Errorf("reply contains no JSON object: %q", trimmed)
+	}
+
+	return json.Unmarshal([]byte(trimmed[start:end+1]), into)
 }
