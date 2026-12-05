@@ -113,20 +113,15 @@ func (d *Dispatcher) reactDuplicate(ctx context.Context, msgCtx *MessageContext,
 	}
 
 	// Reply with duplicate message
-	duplicateMessage := d.withMention(originalMsg, i18n.T("success.duplicate"))
-	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, duplicateMessage); err != nil {
-		d.logger.Error("Failed to reply with duplicate message", zap.Error(err))
-	}
+	d.replyPrivately(ctx, originalMsg, i18n.T("success.duplicate"))
 }
 
 // reactError sends error messages.
 func (d *Dispatcher) reactError(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
 	message i18n.Text) {
 	msgCtx.State = StateReactError
-	errorMessage := d.withMention(originalMsg, message)
-	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, errorMessage); err != nil {
-		d.logger.Error("Failed to reply with error message", zap.Error(err))
-	}
+
+	d.replyPrivately(ctx, originalMsg, message)
 }
 
 // replyError sends error messages.
@@ -137,10 +132,7 @@ func (d *Dispatcher) replyError(ctx context.Context, msgCtx *MessageContext, ori
 
 // replyHelp sends a help message to the user explaining how to use the bot.
 func (d *Dispatcher) replyHelp(ctx context.Context, originalMsg *chat.Message) {
-	helpMessage := i18n.T("bot.help_message")
-	if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, helpMessage); err != nil {
-		d.logger.Error("Failed to send help message", zap.Error(err))
-	}
+	d.replyPrivately(ctx, originalMsg, i18n.T("bot.help_message"))
 }
 
 // reactProcessing adds a processing reaction to show the message is being handled.
@@ -334,5 +326,19 @@ func queuePositionMessageKey(messageKey string) string {
 		return "success.admin_approved_and_added_queue"
 	default:
 		return ""
+	}
+}
+
+// replyPrivately answers one person where only they can see it.
+//
+// A prompt or a refusal that only its addressee can act on is noise to everyone
+// else, and the room sees a lot of it: a clarification, a duplicate, a failed
+// lookup, a denial. The web chat marks these "only you".
+//
+// The mention is dropped. A message only one person can see does not need to
+// open by naming them.
+func (d *Dispatcher) replyPrivately(ctx context.Context, originalMsg *chat.Message, message i18n.Text) {
+	if _, err := d.frontend.SendDirectMessage(ctx, originalMsg.SenderID, message); err != nil {
+		d.logger.Error("Failed to reply privately", zap.Error(err))
 	}
 }

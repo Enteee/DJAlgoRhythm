@@ -10,9 +10,10 @@ import (
 	"djalgorhythm/internal/i18n"
 )
 
-// AwaitApproval asks the origin message's sender to confirm a track. The prompt
-// is posted in the room as a reply, but only the sender's answer counts, and it
-// is removed once resolved.
+// AwaitApproval asks the origin message's sender to confirm a track.
+//
+// The prompt is private to them and quotes their request, and it is removed
+// once resolved.
 func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prompt i18n.Text,
 	timeoutSec int) (bool, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
@@ -20,6 +21,10 @@ func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prom
 		prompt:     prompt,
 		targetUser: origin.SenderID,
 		replyTo:    origin.ID,
+		// Only the requester can answer it, so only the requester sees it.
+		// It used to go to the room, which put a prompt nobody else could act
+		// on in front of everybody, and then deleted it again.
+		recipients: []string{origin.SenderID},
 	})
 	defer f.hub.retireQuestion(question)
 

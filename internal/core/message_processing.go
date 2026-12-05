@@ -35,9 +35,7 @@ func (d *Dispatcher) askWhichSong(ctx context.Context, msgCtx *MessageContext, o
 	if msgCtx.RetryCount >= maxClarifications {
 		// Out of retries: leave the prompt up so the requester can simply send
 		// a fresh request, which is the pre-clarification behavior.
-		if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, prompt); err != nil {
-			d.logger.Error("Failed to ask which song", zap.Error(err))
-		}
+		d.replyPrivately(ctx, originalMsg, i18n.T("prompt.which_song"))
 
 		return
 	}

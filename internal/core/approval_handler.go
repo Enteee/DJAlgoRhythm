@@ -374,10 +374,7 @@ func (d *Dispatcher) handleApprovalResult(
 		d.releaseRequest(trackID)
 
 		// Notify user of denial
-		denialMessage := d.withMention(originalMsg, i18n.T("admin.denied"))
-		if _, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, denialMessage); err != nil {
-			d.logger.Error("Failed to notify user about denial", zap.Error(err))
-		}
+		d.replyPrivately(ctx, originalMsg, i18n.T("admin.denied"))
 
 		// React with thumbs down on the original request
 		if err := d.frontend.React(ctx, originalMsg.ChatID, originalMsg.ID, thumbsDownReaction); err != nil {
