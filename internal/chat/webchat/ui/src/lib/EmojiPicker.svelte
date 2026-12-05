@@ -37,11 +37,9 @@
 </div>
 
 <style>
+  /* Placement is the layer's job (see .picker-layer in App.svelte); this is
+     only the panel itself. */
   .picker {
-    position: absolute;
-    bottom: calc(100% + 0.35rem);
-    left: 0;
-    z-index: 5;
     background: var(--panel-raised);
     border: 1px solid var(--line);
     border-radius: var(--radius);

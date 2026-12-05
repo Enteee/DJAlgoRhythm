@@ -1,5 +1,6 @@
 <script>
   import Composer from './lib/Composer.svelte';
+  import EmojiPicker from './lib/EmojiPicker.svelte';
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
@@ -10,6 +11,8 @@
 
   /** How close to the bottom still counts as "following the conversation". */
   const BOTTOM_SLOP_PX = 48;
+  /** Breathing room between the emoji picker and the button or screen edge. */
+  const PICKER_GAP_PX = 8;
 
   let invitesOpen = $state(false);
   let queueOpen = $state(false);
@@ -20,6 +23,20 @@
 
   let atBottom = $state(true);
   let seenCount = $state(0);
+
+  /**
+   * The open emoji picker: which message it reacts to, and the button it hangs
+   * off. Owned here rather than inside Message, because in the chat log the
+   * log's own overflow clips it and its stacking context traps it behind the
+   * side panels.
+   *
+   * @type {{messageId: string, anchor: HTMLElement} | null}
+   */
+  let picker = $state(null);
+  /** @type {HTMLElement | undefined} */
+  let pickerEl = $state();
+  /** @type {{top: number, left: number} | null} */
+  let pickerAt = $state(null);
 
   const unread = $derived(Math.max(0, room.messages.length - seenCount));
 
@@ -73,6 +90,66 @@
     seenCount = room.messages.length;
   }
 
+  /** Opens the picker for a message, or closes it when it is already that one. */
+  function togglePicker(messageID, anchor) {
+    picker = picker?.messageId === messageID ? null : { messageId: messageID, anchor };
+    pickerAt = null;
+  }
+
+  /**
+   * Puts the picker above its button, or below when there is no room, and pulls
+   * it back inside the viewport. The reaction buttons sit at the right edge of a
+   * message, so a left-anchored panel would hang off the screen.
+   */
+  function placePicker() {
+    if (!picker || !pickerEl) return;
+
+    const anchor = picker.anchor.getBoundingClientRect();
+    const box = pickerEl.getBoundingClientRect();
+
+    let top = anchor.top - box.height - PICKER_GAP_PX;
+    if (top < PICKER_GAP_PX) {
+      top = anchor.bottom + PICKER_GAP_PX;
+    }
+
+    const rightmost = window.innerWidth - box.width - PICKER_GAP_PX;
+    const left = Math.max(PICKER_GAP_PX, Math.min(anchor.right - box.width, rightmost));
+
+    pickerAt = { top, left };
+  }
+
+  // Fixed coordinates go stale as soon as the log scrolls or the window
+  // changes, so follow the button rather than leaving the picker behind.
+  $effect(() => {
+    if (!picker || !pickerEl) return;
+
+    placePicker();
+
+    window.addEventListener('resize', placePicker);
+    log?.addEventListener('scroll', placePicker);
+
+    return () => {
+      window.removeEventListener('resize', placePicker);
+      log?.removeEventListener('scroll', placePicker);
+    };
+  });
+
+  // A click anywhere else dismisses it, the way the reply box and the drawers
+  // already behave.
+  $effect(() => {
+    if (!picker) return;
+
+    function onPointerDown(event) {
+      if (pickerEl?.contains(event.target) || picker?.anchor.contains(event.target)) return;
+
+      picker = null;
+    }
+
+    window.addEventListener('pointerdown', onPointerDown);
+
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  });
+
   function closePanels() {
     queueOpen = false;
     invitesOpen = false;
@@ -117,6 +194,7 @@
       if (event.key === 'Escape') {
         invitesOpen = false;
         queueOpen = false;
+        picker = null;
       }
     }
 
@@ -239,7 +317,11 @@
         {/if}
 
         {#each room.messages as message (message.id)}
-          <Message {message} />
+          <Message
+            {message}
+            pickerOpen={picker?.messageId === message.id}
+            onpicker={togglePicker}
+          />
         {/each}
       </main>
 
@@ -282,6 +364,23 @@
     ></div>
   {/if}
 </div>
+
+<!-- Deliberately outside .body: in there the chat log's overflow clips the
+     picker and its stacking context paints it under the side panels. -->
+{#if picker}
+  <div
+    class="picker-layer"
+    style:top={`${pickerAt?.top ?? 0}px`}
+    style:left={`${pickerAt?.left ?? 0}px`}
+    style:visibility={pickerAt ? 'visible' : 'hidden'}
+    bind:this={pickerEl}
+  >
+    <EmojiPicker
+      onpick={(emoji) => room.react(picker.messageId, emoji)}
+      onclose={() => (picker = null)}
+    />
+  </div>
+{/if}
 
 <!-- Asked once per session, as soon as the room reports an unchosen name. -->
 {#if room.self && !room.self.named}
@@ -468,6 +567,14 @@
 
   .scrim {
     display: none;
+  }
+
+  /* Between the drawers (11) and the name prompt (20): the picker is opened
+     from the chat while a side panel may be open beside it, but it must never
+     cover the dialog that is waiting for a name. */
+  .picker-layer {
+    position: fixed;
+    z-index: 15;
   }
 
   main {

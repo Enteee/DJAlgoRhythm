@@ -1,10 +1,10 @@
 <script>
   import { room } from './room.svelte.js';
-  import EmojiPicker from './EmojiPicker.svelte';
 
-  let { message } = $props();
-
-  let pickerOpen = $state(false);
+  // The emoji picker is owned by App, not rendered here: inside the chat log
+  // its own overflow clips it and the log's stacking context traps it behind the
+  // side panels. This component only says where it should hang off.
+  let { message, pickerOpen = false, onpicker } = $props();
   let answerText = $state('');
   let replyText = $state('');
 
@@ -58,22 +58,15 @@
     <div class="actions">
       <button type="button" class="ghost" onclick={() => room.react(message.id, '👍')}>👍</button>
       <button type="button" class="ghost" onclick={() => room.react(message.id, '👎')}>👎</button>
-      <div class="picker-anchor">
-        <button
-          type="button"
-          class="ghost"
-          aria-expanded={pickerOpen}
-          onclick={() => (pickerOpen = !pickerOpen)}
-        >
-          +
-        </button>
-        {#if pickerOpen}
-          <EmojiPicker
-            onpick={(emoji) => room.react(message.id, emoji)}
-            onclose={() => (pickerOpen = false)}
-          />
-        {/if}
-      </div>
+      <button
+        type="button"
+        class="ghost"
+        aria-label="Pick a reaction"
+        aria-expanded={pickerOpen}
+        onclick={(event) => onpicker?.(message.id, event.currentTarget)}
+      >
+        +
+      </button>
       <button
         type="button"
         class="ghost"
@@ -255,10 +248,6 @@
   .msg:hover .actions,
   .actions:focus-within {
     opacity: 1;
-  }
-
-  .picker-anchor {
-    position: relative;
   }
 
   .reply-box,
