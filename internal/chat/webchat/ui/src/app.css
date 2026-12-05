@@ -11,6 +11,12 @@
   --own: #1b3326;
   --radius: 0.75rem;
 
+  /* How soft the now-playing artwork behind the chat is. Message bubbles are
+     opaque, so the artwork mainly shows through the gaps between them, the
+     typing line and the composer padding -- which is why this can be fairly
+     sharp without hurting legibility. Raise it if a busy cover distracts. */
+  --artwork-blur: 20px;
+
   font-family:
     system-ui,
     -apple-system,

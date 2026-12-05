@@ -334,12 +334,12 @@
     inset: 0;
     background-position: center;
     background-size: cover;
-    /* Blurred and dimmed hard enough that a cover reads as ambient colour
-       rather than a picture, so message text keeps its contrast whatever is
-       playing. */
-    filter: blur(40px) brightness(0.35) saturate(1.2);
+    /* Softened and dimmed so a cover sits behind the conversation rather than
+       competing with it, while still being recognisable as the album.
+       See --artwork-blur in app.css to tune. */
+    filter: blur(var(--artwork-blur)) brightness(0.4) saturate(1.15);
     /* The blur samples past the edges, leaving them pale; scaling up hides it. */
-    transform: scale(1.1);
+    transform: scale(1.08);
     will-change: opacity;
   }
 
