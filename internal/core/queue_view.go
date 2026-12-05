@@ -234,8 +234,14 @@ func (d *Dispatcher) reconcileAfterSkip(ctx context.Context) {
 		// maintenance tick will catch up.
 		d.logger.Debug("Could not read the track after skipping", zap.Error(err))
 	} else {
-		d.checkCurrentTrackChanged(currentTrackID)
+		d.reconcileShadowQueue(currentTrackID)
 	}
+
+	// A skip changes when the next push is due, and the loop may be part-way
+	// through an interval aimed at the track we just cut short. Skipping onto a
+	// track shorter than that remaining interval would otherwise miss its push
+	// altogether.
+	d.wakeQueueManager("track skipped")
 
 	d.invalidateCommittedHead()
 	d.publishNowPlaying(ctx)
@@ -335,6 +341,12 @@ func (d *Dispatcher) resolveTrack(ctx context.Context, msgCtx *MessageContext, t
 // It is best-effort: with nothing requested, or if the push fails, Spotify
 // carries on with the playing context, which is a worse pick but never silence.
 func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
+	// The same lock the management loop pushes under. Without it both can read
+	// an empty shadow queue and both post, and Spotify's append-only queue then
+	// plays the track twice with no way to take either back.
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
 	if d.GetShadowQueueSize() > 0 {
 		// Already ours, and Spotify's queue is append-only, so adding more
 		// would only push the room's choice further away.
@@ -346,7 +358,7 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) {
 		return
 	}
 
-	if err := d.AddToQueueWithShadowTracking(ctx, &tracks[0], sourcePlaylist); err != nil {
+	if err := d.queueToSpotifyLocked(ctx, &tracks[0], sourcePlaylist); err != nil {
 		d.logger.Warn("Could not queue the next track before skipping",
 			zap.String("trackID", tracks[0].ID),
 			zap.Error(err))

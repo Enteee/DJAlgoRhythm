@@ -42,10 +42,16 @@ const (
 // entry would be an API call per row.
 type ShadowQueueItem struct {
 	TrackID  string        // Spotify track ID
-	Position int           // Position in logical queue (0 = next)
 	Duration time.Duration // Track duration
 	Source   string        // sourcePlaylist, sourceQueueFill, sourcePriority
 	AddedAt  time.Time     // When we added this item
+
+	// QueuedWhilePlaying is the track that was playing when we handed this one
+	// over, and it is how reconciliation tells "not yet" from "already gone".
+	// Comparing against the previously seen track instead cannot see a track
+	// that follows itself. Empty when the player could not be read, which
+	// leaves the age reaper as the only backstop for this entry.
+	QueuedWhilePlaying string
 
 	Title      string
 	Artist     string

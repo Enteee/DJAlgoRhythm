@@ -534,48 +534,6 @@ func (c *Client) AddToQueue(ctx context.Context, trackID string) error {
 	return nil
 }
 
-// GetQueueTrackIDs returns all track IDs currently in the Spotify queue.
-func (c *Client) GetQueueTrackIDs(ctx context.Context) ([]string, error) {
-	tracks, err := c.GetQueueTracks(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	trackIDs := make([]string, 0, len(tracks))
-	for i := range tracks {
-		trackIDs = append(trackIDs, tracks[i].ID)
-	}
-
-	return trackIDs, nil
-}
-
-// GetQueueTracks returns the Spotify playback queue in full.
-//
-// The queue endpoint already returns complete track objects, so titles, artists
-// and artwork come free in the same single request that used to be reduced to
-// bare IDs.
-func (c *Client) GetQueueTracks(ctx context.Context) ([]core.Track, error) {
-	if c.client == nil {
-		return nil, errors.New("client not authenticated")
-	}
-
-	queue, err := c.client.GetQueue(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user queue: %w", err)
-	}
-
-	tracks := make([]core.Track, 0, len(queue.Items))
-	for i := range queue.Items {
-		if queue.Items[i].ID == "" {
-			continue
-		}
-
-		tracks = append(tracks, c.convertSpotifyTrack(&queue.Items[i]))
-	}
-
-	return tracks, nil
-}
-
 // SkipCurrentTrack advances playback to the next track.
 //
 // Spotify's queue is append-only, so skipping is the only control the app has

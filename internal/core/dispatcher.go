@@ -71,8 +71,12 @@ type Dispatcher struct {
 	shadowQueueMutex        sync.RWMutex
 	lastCurrentTrackID      string    // track when current song changes for progression tracking
 	lastShadowQueueModified time.Time // when shadow queue was last modified (addition/removal)
-	lastSuccessfulSync      time.Time // when sync with Spotify queue last succeeded
-	consecutiveSyncRemovals int       // count of consecutive sync operations that removed items
+
+	// pushMutex serializes the whole decision to hand Spotify a track: asking
+	// whether we already own what plays next, posting, and recording it.
+	// Spotify's queue is append-only, so two overlapping decisions leave an
+	// extra track that nobody can take back.
+	pushMutex sync.Mutex
 
 	// Priority track registry for resume logic
 	priorityTracks      map[string]PriorityTrackInfo // track IDs of priority tracks with resume info
@@ -109,7 +113,6 @@ func NewDispatcher(
 		queueManagementFlows:    make(map[string]*QueueManagementFlow),
 		shadowQueue:             make([]ShadowQueueItem, 0),
 		lastShadowQueueModified: time.Now(),
-		lastSuccessfulSync:      time.Now(),
 		priorityTracks:          make(map[string]PriorityTrackInfo),
 		queueManagementWakeup:   make(chan struct{}, 1), // Buffer size 1 to coalesce multiple events
 	}

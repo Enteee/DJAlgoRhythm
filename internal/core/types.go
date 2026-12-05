@@ -134,10 +134,6 @@ type SpotifyClient interface {
 	AddToPlaylistAtPosition(ctx context.Context, playlistID, trackID string, position int) error
 	AddToQueue(ctx context.Context, trackID string) error
 	GetPlaylistTracksWithDetails(ctx context.Context, playlistID string) ([]Track, error)
-	// GetQueueTrackIDs reports what Spotify thinks is coming. It mixes what we
-	// queued with Spotify's own autoplay and the rest of the playing context,
-	// so it is only good for reconciliation, never for display.
-	GetQueueTrackIDs(ctx context.Context) ([]string, error)
 	// SkipCurrentTrack advances playback. It returns ErrNoActiveDevice when
 	// there is nothing to control.
 	SkipCurrentTrack(ctx context.Context) error

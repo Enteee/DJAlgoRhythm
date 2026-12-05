@@ -32,6 +32,11 @@ type spotifyStub struct {
 	// remainingReads counts GetCurrentTrackRemainingTime calls, which is how
 	// the committed-head cache is observed.
 	remainingReads int
+
+	// onAddToQueue runs from inside AddToQueue, before it records the track.
+	// That is the window the push races live in, so a test can reach into it
+	// directly instead of timing goroutines and hoping.
+	onAddToQueue func()
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
@@ -71,16 +76,16 @@ func (s *spotifyStub) AddToPlaylistAtPosition(_ context.Context, _, _ string, _ 
 }
 
 func (s *spotifyStub) AddToQueue(_ context.Context, trackID string) error {
+	if s.onAddToQueue != nil {
+		s.onAddToQueue()
+	}
+
 	s.queued = append(s.queued, trackID)
 
 	return nil
 }
 
 func (s *spotifyStub) GetPlaylistTracksWithDetails(_ context.Context, _ string) ([]Track, error) {
-	return nil, errStubNotProgrammed
-}
-
-func (s *spotifyStub) GetQueueTrackIDs(_ context.Context) ([]string, error) {
 	return nil, errStubNotProgrammed
 }
 

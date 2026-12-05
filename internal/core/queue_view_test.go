@@ -34,8 +34,8 @@ func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 
 	// Committed means "we handed it to Spotify", which is what the shadow queue
 	// records.
-	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
-	dispatcher.addToShadowQueue(track("committed-2", 4), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist, "")
+	dispatcher.addToShadowQueue(track("committed-2", 4), sourcePlaylist, "")
 	dispatcher.rememberRequester("committed-1", "ana")
 	dispatcher.pending.add(track("pending-1", 2), "ben")
 
@@ -89,7 +89,7 @@ func TestQueueSnapshotSurvivesAStoppedPlayer(t *testing.T) {
 func TestQueueSnapshotCachesTheCommittedHead(t *testing.T) {
 	spotify := &spotifyStub{}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist, "")
 
 	for range 5 {
 		dispatcher.QueueSnapshot(context.Background())
@@ -135,7 +135,7 @@ func TestVoteQueueEntryPublishesTheNewOrder(t *testing.T) {
 
 func TestVoteQueueEntryRejectsCommittedAndUnknownEntries(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("committed-1", 3), sourcePlaylist, "")
 
 	// A committed track is no longer in the list being acted on, so it looks
 	// exactly like an unknown entry. This is the rule most likely to regress.
@@ -274,7 +274,7 @@ func TestQueueFillerFallsBackToThePlaylistWhenNothingIsRequested(t *testing.T) {
 
 func TestCommittedHeadShowsOnlyWhatWeQueued(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{remaining: time.Minute})
-	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist, "")
 	dispatcher.pending.add(track("requested", 3), "ana")
 
 	view := dispatcher.QueueSnapshot(context.Background())
@@ -321,7 +321,7 @@ func TestSkipQueuesTheRoomsChoiceBeforeAdvancing(t *testing.T) {
 func TestSkipDoesNotStackTracksOnTheQueue(t *testing.T) {
 	spotify := &spotifyStub{activeDevice: true}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.addToShadowQueue(track("already-queued", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("already-queued", 3), sourcePlaylist, "")
 	dispatcher.pending.add(track("requested", 3), "ana")
 
 	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {

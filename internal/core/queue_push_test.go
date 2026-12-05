@@ -23,7 +23,7 @@ func TestNextTrackIsHeldBackUntilTheCurrentOneIsNearlyOver(t *testing.T) {
 	spotify := &spotifyStub{remaining: 2 * time.Minute}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrack(context.Background(), track("next", 3))
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3))
 
 	// Held back on purpose: Spotify's queue is append-only, so a track pushed
 	// early is a track the room can no longer reorder.
@@ -36,7 +36,7 @@ func TestNextTrackGoesInAtTheLead(t *testing.T) {
 	spotify := &spotifyStub{remaining: 10 * time.Second}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrack(context.Background(), track("next", 3))
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3))
 
 	if len(spotify.queued) != 1 || spotify.queued[0] != "next" {
 		t.Fatalf("queued %v inside the lead, want [next]", spotify.queued)
@@ -56,7 +56,7 @@ func TestPushLeadHasAFloor(t *testing.T) {
 	// taken literally or its own pick wins the race.
 	dispatcher.config.App.QueuePushLeadSecs = 0
 
-	dispatcher.pushNextTrack(context.Background(), track("next", 3))
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3))
 
 	if len(spotify.queued) != 1 {
 		t.Fatalf("queued %v with a zero lead, want the floor to still apply", spotify.queued)
@@ -70,7 +70,7 @@ func TestAStoppedPlayerLinesTheNextTrackUp(t *testing.T) {
 	spotify := &spotifyStub{remaining: 0}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrack(context.Background(), track("next", 3))
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3))
 
 	if len(spotify.queued) != 1 {
 		t.Fatalf("queued %v with no playback, want the track lined up", spotify.queued)
@@ -100,7 +100,7 @@ func TestQueueCheckIsCappedByTheInterval(t *testing.T) {
 
 func TestQueueCheckWaitsOutOurOwnQueuedTrack(t *testing.T) {
 	dispatcher := newPushTestDispatcher(t, &spotifyStub{remaining: 10 * time.Second})
-	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist, "")
 
 	// Our track is already next, so the next decision is only due once it
 	// starts. Aiming at the push moment would spin for the whole lead.
@@ -121,7 +121,7 @@ func TestQueueCheckFallsBackWhenNothingIsPlaying(t *testing.T) {
 func TestOwnsWhatPlaysNextReconcilesAStartedTrack(t *testing.T) {
 	spotify := &spotifyStub{currentTrackID: "ours"}
 	dispatcher := newPushTestDispatcher(t, spotify)
-	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist)
+	dispatcher.addToShadowQueue(track("ours", 3), sourcePlaylist, "")
 
 	// The track we queued is now the one playing, so it is no longer waiting.
 	// Without reconciling here, a stale shadow queue would block every further

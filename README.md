@@ -512,7 +512,7 @@ Flags:
       --server-host string                           HTTP server host (default "127.0.0.1")
       --server-port int                              HTTP server port (default 8080)
       --shadow-queue-maintenance-interval-mins int   Shadow queue maintenance interval in minutes (default 5)
-      --shadow-queue-max-age-hours int               Maximum age of shadow queue items in hours (default 2)
+      --shadow-queue-max-age-mins int                Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes (default 30)
       --spotify-client-id string                     Spotify client ID
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)

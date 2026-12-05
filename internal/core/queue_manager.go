@@ -160,18 +160,25 @@ func (d *Dispatcher) addToPlaylistAndWakeQueueManager(ctx context.Context, track
 	// Mark as seen to prevent duplicates.
 	d.dedup.Add(trackID)
 
-	// Wake up queue manager to fill queue from updated playlist.
-	select {
-	case d.queueManagementWakeup <- struct{}{}:
-		d.logger.Debug("Sent wake-up signal to queue manager after playlist addition",
-			zap.String("trackID", trackID))
-	default:
-		// Channel full means queue manager will wake up soon anyway.
-		d.logger.Debug("Queue manager wake-up channel full, skipping signal",
-			zap.String("trackID", trackID))
-	}
+	d.wakeQueueManager("playlist addition")
 
 	return nil
+}
+
+// wakeQueueManager asks the management loop to look at the queue now rather than
+// waiting out its interval.
+//
+// A dropped signal costs at most one interval: the loop re-reads everything it
+// needs when it does wake, so the channel only has to carry "something changed",
+// not what.
+func (d *Dispatcher) wakeQueueManager(reason string) {
+	select {
+	case d.queueManagementWakeup <- struct{}{}:
+		d.logger.Debug("Sent wake-up signal to queue manager", zap.String("reason", reason))
+	default:
+		d.logger.Debug("Queue manager already due to wake, skipping signal",
+			zap.String("reason", reason))
+	}
 }
 
 // runQueueAndPlaylistManagement manages queue duration and automatic track filling.
@@ -327,10 +334,36 @@ func (d *Dispatcher) acquireQueueManagementLock() bool {
 // whole point of pushing one track at the last moment is that everything behind
 // it stays in our own pending queue, where the room can still vote on it.
 func (d *Dispatcher) performQueueManagement(ctx context.Context) {
+	if !d.tryPushNext(ctx) {
+		return
+	}
+
+	// Nothing requested and the playlist is spent, so ask for a recommendation.
+	// This runs on the much longer queue-ahead window rather than the push lead,
+	// because an auto-queued track may need an administrator's approval and that
+	// round trip needs the time.
+	//
+	// Deliberately outside the push lock: asking for a recommendation sends a
+	// message to the room and resolves later, and there is nothing to push until
+	// it does.
+	d.prepareAutoQueuedTrack(ctx)
+}
+
+// tryPushNext hands Spotify the next track if one is due, and reports whether
+// there was nothing left to hand over.
+//
+// The push lock spans the whole decision — "do we own what plays next?", picking
+// a candidate, posting, and recording it. Spotify's queue is append-only, so an
+// administrator's skip deciding the same thing concurrently would otherwise
+// queue the track twice over.
+func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
 	if d.ownsWhatPlaysNext(ctx) {
 		d.logger.Debug("Our track is already next, nothing to push")
 
-		return
+		return false
 	}
 
 	candidates, err := d.getNextPlaylistTracks(ctx)
@@ -338,20 +371,16 @@ func (d *Dispatcher) performQueueManagement(ctx context.Context) {
 		d.logger.Warn("Failed to fill from playlist tracks, skipping autodj to avoid adding tracks when position unknown",
 			zap.Error(err))
 
-		return
+		return false
 	}
 
 	if len(candidates) == 0 {
-		// Nothing requested and the playlist is spent, so ask for a
-		// recommendation. This runs on the much longer queue-ahead window
-		// rather than the push lead, because an auto-queued track may need an
-		// administrator's approval and that round trip needs the time.
-		d.prepareAutoQueuedTrack(ctx)
-
-		return
+		return true
 	}
 
-	d.pushNextTrack(ctx, &candidates[0])
+	d.pushNextTrackLocked(ctx, &candidates[0])
+
+	return false
 }
 
 // ownsWhatPlaysNext reports whether we have already handed Spotify the track
@@ -365,14 +394,15 @@ func (d *Dispatcher) ownsWhatPlaysNext(ctx context.Context) bool {
 	// has to leave the shadow queue, or we would never push its successor. The
 	// maintenance loop does this too, but on a coarser tick than the push lead.
 	if currentTrackID, err := d.spotify.GetCurrentTrackID(ctx); err == nil {
-		d.checkCurrentTrackChanged(currentTrackID)
+		d.reconcileShadowQueue(currentTrackID)
 	}
 
 	return d.GetShadowQueueSize() > 0
 }
 
-// pushNextTrack hands one track to Spotify once the current one is nearly over.
-func (d *Dispatcher) pushNextTrack(ctx context.Context, track *Track) {
+// pushNextTrackLocked hands one track to Spotify once the current one is nearly
+// over. It must be called with pushMutex held.
+func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track) {
 	remaining := d.currentTrackRemaining(ctx)
 	lead := d.queuePushLead()
 
@@ -384,7 +414,7 @@ func (d *Dispatcher) pushNextTrack(ctx context.Context, track *Track) {
 		return
 	}
 
-	if err := d.AddToQueueWithShadowTracking(ctx, track, sourcePlaylist); err != nil {
+	if err := d.queueToSpotifyLocked(ctx, track, sourcePlaylist); err != nil {
 		d.logger.Warn("Failed to add track to queue",
 			zap.String("trackID", track.ID), zap.Error(err))
 

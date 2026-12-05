@@ -19,7 +19,7 @@ const (
 	DefaultQueuePushLeadSecs                  = 15
 	DefaultQueueCheckIntervalSecs             = 45
 	DefaultShadowQueueMaintenanceIntervalSecs = 30
-	DefaultShadowQueueMaxAgeHours             = 2
+	DefaultShadowQueueMaxAgeMinutes           = 30
 	DefaultQueueSyncWarningTimeoutMinutes     = 30
 	DefaultFloodLimitPerMinute                = 6
 	DefaultWebchatHistoryLimit                = 200
@@ -106,7 +106,7 @@ type AppConfig struct {
 	QueuePushLeadSecs                  int
 	QueueCheckIntervalSecs             int // Queue check interval in seconds
 	ShadowQueueMaintenanceIntervalSecs int // Shadow queue maintenance interval in seconds
-	ShadowQueueMaxAgeHours             int // Maximum age of shadow queue items in hours
+	ShadowQueueMaxAgeMinutes           int // Ceiling on how long a queued track may sit unreconciled
 	QueueSyncWarningTimeoutMinutes     int // Timeout for queue sync warning in minutes
 	FloodLimitPerMinute                int // Maximum messages per user per minute (default: 6)
 	NowPlayingIntervalSecs             int // How often to refresh the now-playing display
@@ -149,7 +149,7 @@ func DefaultConfig() *Config {
 			QueuePushLeadSecs:                  DefaultQueuePushLeadSecs,
 			QueueCheckIntervalSecs:             DefaultQueueCheckIntervalSecs,
 			ShadowQueueMaintenanceIntervalSecs: DefaultShadowQueueMaintenanceIntervalSecs,
-			ShadowQueueMaxAgeHours:             DefaultShadowQueueMaxAgeHours,
+			ShadowQueueMaxAgeMinutes:           DefaultShadowQueueMaxAgeMinutes,
 			QueueSyncWarningTimeoutMinutes:     DefaultQueueSyncWarningTimeoutMinutes,
 			FloodLimitPerMinute:                DefaultFloodLimitPerMinute,
 			NowPlayingIntervalSecs:             DefaultNowPlayingIntervalSecs,

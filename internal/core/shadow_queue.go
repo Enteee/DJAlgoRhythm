@@ -10,11 +10,9 @@ import (
 	"djalgorhythm/internal/i18n"
 )
 
-// Queue sync detection constants.
-const (
-	ConsecutiveRemovalThreshold = 3 // Threshold for consecutive removals to trigger sync warning
-	MaxTracksInWarningMessage   = 5 // Maximum tracks to show in warning message
-)
+// MaxTracksInWarningMessage caps how many tracks a sync warning lists, so the
+// message stays readable.
+const MaxTracksInWarningMessage = 5
 
 // Shadow Queue Management.
 // This module handles shadow queue operations for reliable queue duration tracking.
@@ -24,8 +22,8 @@ const (
 // getShadowQueueDurationUnsafe returns the total duration of the shadow queue (unsafe - requires lock).
 func (d *Dispatcher) getShadowQueueDurationUnsafe() time.Duration {
 	var totalDuration time.Duration
-	for _, item := range d.shadowQueue {
-		totalDuration += item.Duration
+	for i := range d.shadowQueue {
+		totalDuration += d.shadowQueue[i].Duration
 	}
 	return totalDuration
 }
@@ -44,149 +42,171 @@ func (d *Dispatcher) GetShadowQueueSize() int {
 	return len(d.shadowQueue)
 }
 
-// addToShadowQueue adds a track to the shadow queue with the specified source.
-func (d *Dispatcher) addToShadowQueue(track *Track, source string) {
+// addToShadowQueue records a track we have just handed to Spotify.
+//
+// anchor is the track that was playing at that moment. Reconciliation later asks
+// whether the player has left that anchor, which is how it tells "not yet" from
+// "already gone" without comparing track IDs between ticks.
+func (d *Dispatcher) addToShadowQueue(track *Track, source, anchor string) {
 	d.shadowQueueMutex.Lock()
 	defer d.shadowQueueMutex.Unlock()
 
-	// Assign next position in queue
-	nextPosition := len(d.shadowQueue)
+	d.shadowQueue = append(d.shadowQueue, ShadowQueueItem{
+		TrackID:            track.ID,
+		Duration:           track.Duration,
+		Source:             source,
+		AddedAt:            time.Now(),
+		QueuedWhilePlaying: anchor,
+		Title:              track.Title,
+		Artist:             track.Artist,
+		ArtworkURL:         track.ArtworkURL,
+	})
 
-	item := ShadowQueueItem{
-		TrackID:    track.ID,
-		Position:   nextPosition,
-		Duration:   track.Duration,
-		Source:     source,
-		AddedAt:    time.Now(),
-		Title:      track.Title,
-		Artist:     track.Artist,
-		ArtworkURL: track.ArtworkURL,
-	}
-
-	d.shadowQueue = append(d.shadowQueue, item)
-
-	// Update modification timestamp
 	d.lastShadowQueueModified = time.Now()
 
 	d.logger.Debug("Added track to shadow queue",
 		zap.String("trackID", track.ID),
 		zap.String("source", source),
-		zap.Int("position", nextPosition),
+		zap.String("anchor", anchor),
+		zap.Int("shadowQueueSize", len(d.shadowQueue)),
 		zap.Duration("duration", track.Duration))
 }
 
-// checkCurrentTrackChanged checks if the current track has changed and updates shadow queue progression.
-func (d *Dispatcher) checkCurrentTrackChanged(currentTrackID string) {
-	if currentTrackID == "" {
-		// Playback is unavailable. Leave progression untouched rather than
-		// recording an empty track, which getLogicalPlaylistPosition relies on.
-		return
-	}
+// shadowHeadVerdict is what reconciliation makes of the oldest track we handed
+// to Spotify.
+type shadowHeadVerdict int
 
-	d.shadowQueueMutex.RLock()
-	lastTrackID := d.lastCurrentTrackID
-	d.shadowQueueMutex.RUnlock()
+const (
+	headStillQueued shadowHeadVerdict = iota // not reached yet: leave it and stop
+	headNowPlaying                           // it has started: drop it and stop
+	headPassed                               // played or skipped past: drop it and look again
+)
 
-	if currentTrackID != lastTrackID {
-		d.updateShadowQueueProgression(currentTrackID, lastTrackID)
+// judgeShadowHead decides what has become of a track we handed to Spotify.
+//
+// The order of the cases is the whole point. Asking about the anchor first is
+// what lets a track be queued behind itself: the IDs match, and that has to mean
+// "not yet", not "already gone".
+func judgeShadowHead(item *ShadowQueueItem, currentTrackID string) shadowHeadVerdict {
+	switch {
+	case item.QueuedWhilePlaying == currentTrackID:
+		// Still on the track this went in behind, so it is genuinely waiting.
+		return headStillQueued
+	case item.TrackID == currentTrackID:
+		return headNowPlaying
+	case item.QueuedWhilePlaying == "":
+		// Queued while the player was unreadable, so there is no anchor to
+		// leave and nothing to conclude. The age reaper is the backstop.
+		return headStillQueued
+	default:
+		return headPassed
 	}
 }
 
-// updateShadowQueueProgression handles the shadow queue updates when current track changes.
-func (d *Dispatcher) updateShadowQueueProgression(currentTrackID, lastTrackID string) {
-	d.logger.Debug("Current track changed, updating shadow queue progression",
-		zap.String("oldTrackID", lastTrackID),
-		zap.String("newTrackID", currentTrackID))
+// reconcileShadowQueue drops the tracks we handed to Spotify that the player has
+// already moved past, and reports how many it dropped.
+//
+// Progress is measured against each entry's anchor rather than against the track
+// seen on the previous tick. The old test asked whether the playing track
+// differed from the last one, which is silently false for a track that follows
+// itself: the entry never drained, we went on believing we owned what played
+// next, and nothing more was pushed until a coarser sweep happened to notice.
+//
+// An entry whose anchor has stopped playing has either started, or been skipped
+// past, or been overtaken by something started by hand in the Spotify app. Only
+// the last of those leaves it genuinely queued, and it is by far the rarest;
+// dropping it costs one extra track in an append-only queue, where keeping it
+// costs the room every further push. Spotify's own queue endpoint cannot settle
+// the question, because it also lists the playing context — our playlist — so
+// finding the track there is no evidence that it is still waiting.
+func (d *Dispatcher) reconcileShadowQueue(currentTrackID string) int {
+	if currentTrackID == "" {
+		// Playback is unavailable. Leave progression untouched rather than
+		// recording an empty track, which getLogicalPlaylistPosition relies on.
+		return 0
+	}
 
-	// Update the last known current track ID
 	d.shadowQueueMutex.Lock()
+	defer d.shadowQueueMutex.Unlock()
+
 	d.lastCurrentTrackID = currentTrackID
 
-	// Smart track change detection: find where current track is in shadow queue
-	currentTrackPosition := -1
-	for i, item := range d.shadowQueue {
-		if item.TrackID == currentTrackID {
-			currentTrackPosition = i
+	drained := 0
+
+	for len(d.shadowQueue) > 0 {
+		head := d.shadowQueue[0]
+
+		verdict := judgeShadowHead(&head, currentTrackID)
+		if verdict == headStillQueued {
+			break
+		}
+
+		d.logger.Debug("Dropping a queued track the player has reached",
+			zap.String("trackID", head.TrackID),
+			zap.String("source", head.Source),
+			zap.String("anchor", head.QueuedWhilePlaying),
+			zap.String("currentTrackID", currentTrackID),
+			zap.Bool("nowPlaying", verdict == headNowPlaying))
+
+		d.shadowQueue = d.shadowQueue[1:]
+		drained++
+
+		if verdict == headNowPlaying {
 			break
 		}
 	}
 
-	switch currentTrackPosition {
-	case -1:
-		d.handleManualTrackPlay(currentTrackID)
-	case 0:
-		d.handleNormalTrackProgression()
-	default:
-		d.handleManualTrackSkip(currentTrackID, currentTrackPosition)
+	if drained > 0 {
+		d.lastShadowQueueModified = time.Now()
+		d.logger.Debug("Shadow queue reconciled",
+			zap.Int("drained", drained),
+			zap.Int("remainingItems", len(d.shadowQueue)))
 	}
 
-	d.logger.Debug("Shadow queue updated after track change",
-		zap.Int("remainingItems", len(d.shadowQueue)))
-	d.shadowQueueMutex.Unlock()
+	return drained
 }
 
-// handleManualTrackPlay handles when user manually plays a non-queued track.
-func (d *Dispatcher) handleManualTrackPlay(currentTrackID string) {
-	// Current track not in shadow queue - user manually played a non-queued track
-	// Keep shadow queue intact as queued tracks will resume playing after manual track
-	d.logger.Debug("Current track not in shadow queue, keeping shadow queue intact",
-		zap.String("currentTrackID", currentTrackID),
-		zap.Int("shadowQueueSize", len(d.shadowQueue)),
-		zap.String("reason", "manual track will finish and queued tracks will resume"))
-}
-
-// handleNormalTrackProgression handles normal track progression (track was at position 0).
-func (d *Dispatcher) handleNormalTrackProgression() {
-	// Normal progression: current track was at position 0, remove it
-	completedTrack := d.shadowQueue[0]
-	d.logger.Debug("Normal track progression, removing completed track",
-		zap.String("completedTrackID", completedTrack.TrackID),
-		zap.String("source", completedTrack.Source))
-
-	d.shadowQueue = d.shadowQueue[1:]
-	for i := range d.shadowQueue {
-		d.shadowQueue[i].Position = i
-	}
-
-	// Update modification timestamp
-	d.lastShadowQueueModified = time.Now()
-}
-
-// handleManualTrackSkip handles when user manually skips to a track at position N.
-func (d *Dispatcher) handleManualTrackSkip(currentTrackID string, currentTrackPosition int) {
-	// Manual skip: current track was at position N, remove all tracks before it
-	skippedTracks := d.shadowQueue[:currentTrackPosition]
-	d.logger.Debug("Manual track skip detected, removing skipped tracks",
-		zap.String("currentTrackID", currentTrackID),
-		zap.Int("currentTrackPosition", currentTrackPosition),
-		zap.Int("skippedTracksCount", len(skippedTracks)))
-
-	// Log the skipped tracks for debugging
-	for _, skipped := range skippedTracks {
-		d.logger.Debug("Removing skipped track from shadow queue",
-			zap.String("skippedTrackID", skipped.TrackID),
-			zap.String("source", skipped.Source))
-	}
-
-	// Remove all tracks up to and including current position
-	d.shadowQueue = d.shadowQueue[currentTrackPosition+1:]
-	for i := range d.shadowQueue {
-		d.shadowQueue[i].Position = i
-	}
-
-	// Update modification timestamp
-	d.lastShadowQueueModified = time.Now()
-}
-
-// AddToQueueWithShadowTracking is an enhanced wrapper around Spotify's AddToQueue that maintains shadow queue state.
+// AddToQueueWithShadowTracking hands a track to Spotify and records it as ours.
+//
+// It takes the push lock itself, so it is the entry point for a caller that has
+// already decided to queue a track outright, rather than one weighing up whether
+// to push anything at all.
 func (d *Dispatcher) AddToQueueWithShadowTracking(ctx context.Context, track *Track, source string) error {
-	// Add to Spotify queue first
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
+	return d.queueToSpotifyLocked(ctx, track, source)
+}
+
+// queueToSpotifyLocked hands a track to Spotify and records it as ours. It must
+// be called with pushMutex held.
+//
+// Everything from "do we already own what plays next?" through to recording what
+// we pushed has to sit inside one critical section. Spotify's queue is
+// append-only, so two callers that both read an empty shadow queue and then both
+// post leave behind an extra track nobody can take back — and the duplicate then
+// confuses progression detection on top of being audibly wrong.
+//
+// It deliberately holds the lock across the Spotify calls. That is the point of
+// it: the lock guards no other state, and only the management loop and an
+// administrator's skip ever contend for it.
+func (d *Dispatcher) queueToSpotifyLocked(ctx context.Context, track *Track, source string) error {
+	// Read what is playing before posting, so the entry's anchor is the track it
+	// really goes in behind.
+	anchor, anchorErr := d.spotify.GetCurrentTrackID(ctx)
+	if anchorErr != nil {
+		d.logger.Debug("Could not read the playing track to anchor a queued one",
+			zap.String("trackID", track.ID),
+			zap.Error(anchorErr))
+
+		anchor = ""
+	}
+
 	if err := d.spotify.AddToQueue(ctx, track.ID); err != nil {
 		return fmt.Errorf("failed to add track to Spotify queue: %w", err)
 	}
 
-	// Add to shadow queue with the known track duration
-	d.addToShadowQueue(track, source)
+	d.addToShadowQueue(track, source, anchor)
 
 	// This is the moment a requested track stops being reorderable: Spotify's
 	// queue is append-only, so it now leaves the pending list for the
@@ -231,8 +251,8 @@ func (d *Dispatcher) GetShadowQueuePosition(trackID string) int {
 	d.shadowQueueMutex.RLock()
 	defer d.shadowQueueMutex.RUnlock()
 
-	for i, item := range d.shadowQueue {
-		if item.TrackID == trackID {
+	for i := range d.shadowQueue {
+		if d.shadowQueue[i].TrackID == trackID {
 			return i
 		}
 	}
@@ -348,60 +368,49 @@ func (d *Dispatcher) getPriorityTrackResumePosition(
 	return nil
 }
 
-// checkQueueSyncStatus detects potential queue sync issues and warns admins.
+// checkQueueSyncStatus warns administrators when a track we handed to Spotify
+// appears to be stuck.
+//
+// A shadow queue entry lives for about one track, so an entry that has been
+// sitting there with nothing else changing means reconciliation has lost track of
+// the player and the room's queue is no longer describing reality.
+//
+// Two further cases used to be checked here and both were dead: a count of
+// consecutive sync removals that was reset on every tick that removed nothing,
+// and a last-successful-sync timestamp that was refreshed by a sync which had
+// done nothing at all. Neither could ever fire. They went with the Spotify queue
+// sync they measured.
 func (d *Dispatcher) checkQueueSyncStatus(ctx context.Context) {
 	d.shadowQueueMutex.RLock()
 	shadowQueueSize := len(d.shadowQueue)
 	lastModified := d.lastShadowQueueModified
-	lastSync := d.lastSuccessfulSync
-	consecutiveRemovals := d.consecutiveSyncRemovals
 	d.shadowQueueMutex.RUnlock()
 
-	// Skip if shadow queue is empty (no sync issue)
 	if shadowQueueSize == 0 {
 		d.warningManager.ClearWarning(ctx, WarningTypeQueueSync)
+
 		return
 	}
 
 	timeoutDuration := time.Duration(d.config.App.QueueSyncWarningTimeoutMinutes) * time.Minute
 	timeSinceLastModified := time.Since(lastModified)
-	timeSinceLastSync := time.Since(lastSync)
 
-	// Detect sync issues
-	shouldWarn := false
-	var reason string
-
-	// Case 1: No modifications for a long time but shadow queue has items
-	if timeSinceLastModified > timeoutDuration {
-		shouldWarn = true
-		reason = "no queue activity"
-	}
-
-	// Case 2: Consecutive sync operations removing items (persistent desync)
-	if consecutiveRemovals >= ConsecutiveRemovalThreshold {
-		shouldWarn = true
-		reason = "persistent desync detected"
-	}
-
-	// Case 3: Shadow queue has items but sync hasn't worked recently
-	if timeSinceLastSync > timeoutDuration && shadowQueueSize > 0 {
-		shouldWarn = true
-		reason = "sync failure"
-	}
-
-	if shouldWarn && d.warningManager.ShouldSendWarning(WarningTypeQueueSync) {
-		d.logger.Warn("Queue sync issue detected",
-			zap.String("reason", reason),
-			zap.Int("shadowQueueSize", shadowQueueSize),
-			zap.Duration("timeSinceLastModified", timeSinceLastModified),
-			zap.Duration("timeSinceLastSync", timeSinceLastSync),
-			zap.Int("consecutiveRemovals", consecutiveRemovals))
-
-		d.sendQueueSyncWarning(ctx)
-	} else if !shouldWarn {
-		// Clear warning if sync issue is resolved
+	if timeSinceLastModified <= timeoutDuration {
 		d.warningManager.ClearWarning(ctx, WarningTypeQueueSync)
+
+		return
 	}
+
+	if !d.warningManager.ShouldSendWarning(WarningTypeQueueSync) {
+		return
+	}
+
+	d.logger.Warn("Queue sync issue detected",
+		zap.String("reason", "no queue activity"),
+		zap.Int("shadowQueueSize", shadowQueueSize),
+		zap.Duration("timeSinceLastModified", timeSinceLastModified))
+
+	d.sendQueueSyncWarning(ctx)
 }
 
 // sendQueueSyncWarning sends a warning to admins about queue sync issues.
@@ -447,16 +456,16 @@ func (d *Dispatcher) generateQueueSyncWarningMessage(ctx context.Context) i18n.T
 	// each line follows the reader's language rather than being baked in here.
 	var lines []i18n.Text
 
-	for i, item := range shadowQueue {
+	for i := range shadowQueue {
 		if i >= MaxTracksInWarningMessage { // Keep the message readable.
 			lines = append(lines, i18n.T("format.more_tracks", len(shadowQueue)-i))
 
 			break
 		}
 
-		track, err := d.spotify.GetTrack(ctx, item.TrackID)
+		track, err := d.spotify.GetTrack(ctx, shadowQueue[i].TrackID)
 		if err != nil {
-			lines = append(lines, i18n.T("format.unknown_track", item.TrackID))
+			lines = append(lines, i18n.T("format.unknown_track", shadowQueue[i].TrackID))
 
 			continue
 		}
@@ -493,38 +502,50 @@ func (d *Dispatcher) runShadowQueueMaintenance(ctx context.Context) {
 	}
 }
 
-// removeOldShadowQueueItems removes shadow queue items that exceed the maximum age.
-// This function handles its own mutex locking.
+// removeOldShadowQueueItems drops entries that have outlived any plausible stay
+// in Spotify's queue, and reports how many it dropped.
+//
+// This is a backstop for a leak, not a mechanism: an entry we handed over lives
+// for roughly one track, so anything much older than that means reconciliation
+// missed it. While it leaks we believe we own what plays next and push nothing,
+// so the ceiling here is also the longest the room can be left to Spotify's own
+// autoplay. It used to be two hours.
+//
+// The tension is a paused player: nothing drains while the music is stopped, so a
+// pause longer than the maximum age costs one duplicate push when it resumes.
+// That is the better way round — a duplicate is one audible track, where a leak
+// is the rest of the night.
 func (d *Dispatcher) removeOldShadowQueueItems() int {
 	d.shadowQueueMutex.Lock()
 	defer d.shadowQueueMutex.Unlock()
-	maxAge := time.Duration(d.config.App.ShadowQueueMaxAgeHours) * time.Hour
+
+	maxAge := time.Duration(d.config.App.ShadowQueueMaxAgeMinutes) * time.Minute
 	now := time.Now()
 	cleanedQueue := make([]ShadowQueueItem, 0, len(d.shadowQueue))
 
 	removedCount := 0
-	for _, item := range d.shadowQueue {
+
+	for i := range d.shadowQueue {
+		item := &d.shadowQueue[i]
+
 		age := now.Sub(item.AddedAt)
 		if age > maxAge {
-			d.logger.Debug("Removing old shadow queue item",
+			d.logger.Warn("Dropping a stuck shadow queue item",
 				zap.String("trackID", item.TrackID),
 				zap.String("source", item.Source),
 				zap.Duration("age", age),
 				zap.Duration("maxAge", maxAge))
+
 			removedCount++
+
 			continue
 		}
-		cleanedQueue = append(cleanedQueue, item)
-	}
 
-	// Update positions for remaining items
-	for i := range cleanedQueue {
-		cleanedQueue[i].Position = i
+		cleanedQueue = append(cleanedQueue, *item)
 	}
 
 	d.shadowQueue = cleanedQueue
 
-	// Update modification timestamp if items were removed
 	if removedCount > 0 {
 		d.lastShadowQueueModified = time.Now()
 	}
@@ -543,8 +564,8 @@ func (d *Dispatcher) removeOldPriorityItems(currentTrackID string) int {
 	// Create map of shadow queue track IDs for efficient lookup
 	d.shadowQueueMutex.RLock()
 	shadowQueueTrackIDs := make(map[string]bool)
-	for _, item := range d.shadowQueue {
-		shadowQueueTrackIDs[item.TrackID] = true
+	for i := range d.shadowQueue {
+		shadowQueueTrackIDs[d.shadowQueue[i].TrackID] = true
 	}
 	d.shadowQueueMutex.RUnlock()
 
@@ -586,87 +607,23 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 		currentTrackID = ""
 	}
 
-	// Check if current track has changed and update shadow queue progression
-	d.checkCurrentTrackChanged(currentTrackID)
-
-	// Synchronize shadow queue with actual Spotify queue state
-	d.synchronizeWithSpotifyQueue(ctx)
-
-	// Remove old shadow queue items (tracks added long ago that should have played by now)
-	d.removeOldShadowQueueItems()
+	// Drop what the player has moved past, and drop anything that has outstayed
+	// any plausible welcome in Spotify's queue.
+	drained := d.reconcileShadowQueue(currentTrackID)
+	drained += d.removeOldShadowQueueItems()
 
 	// Remove old priority items (priority tracks no longer active)
 	d.removeOldPriorityItems(currentTrackID)
 
+	if drained > 0 {
+		// We no longer own what plays next, and the management loop may be
+		// sitting out a long interval believing otherwise.
+		d.wakeQueueManager("shadow queue drained")
+		d.publishQueue(ctx)
+	}
+
 	// Check for queue sync issues and warn admins if needed
 	d.checkQueueSyncStatus(ctx)
-}
-
-// synchronizeWithSpotifyQueue synchronizes the shadow queue with the actual Spotify queue state.
-// This removes tracks from shadow queue that are no longer in the Spotify queue.
-func (d *Dispatcher) synchronizeWithSpotifyQueue(ctx context.Context) {
-	d.logger.Debug("Synchronizing shadow queue with Spotify queue state")
-
-	// Get actual Spotify queue state
-	queueTrackIDs, err := d.spotify.GetQueueTrackIDs(ctx)
-	if err != nil {
-		d.logger.Warn("Failed to get Spotify queue for synchronization, skipping queue sync",
-			zap.Error(err))
-		return
-	}
-
-	// Convert track IDs to map for efficient lookup
-	spotifyTrackIDs := make(map[string]bool)
-	for _, trackID := range queueTrackIDs {
-		spotifyTrackIDs[trackID] = true
-	}
-
-	d.logger.Debug("Retrieved Spotify queue state for synchronization",
-		zap.Int("spotifyQueueItems", len(queueTrackIDs)),
-		zap.Int("validTrackIDs", len(spotifyTrackIDs)))
-
-	d.shadowQueueMutex.Lock()
-	defer d.shadowQueueMutex.Unlock()
-
-	// Filter shadow queue to only include tracks that exist in Spotify queue
-	beforeSyncCount := len(d.shadowQueue)
-	syncedQueue := make([]ShadowQueueItem, 0, len(d.shadowQueue))
-
-	for _, item := range d.shadowQueue {
-		if spotifyTrackIDs[item.TrackID] {
-			syncedQueue = append(syncedQueue, item)
-		} else {
-			d.logger.Debug("Removing shadow queue item not found in Spotify queue",
-				zap.String("trackID", item.TrackID),
-				zap.String("source", item.Source),
-				zap.Int("originalPosition", item.Position))
-		}
-	}
-
-	// Update positions for remaining items
-	for i := range syncedQueue {
-		syncedQueue[i].Position = i
-	}
-
-	d.shadowQueue = syncedQueue
-	afterSyncCount := len(d.shadowQueue)
-
-	// Update sync tracking
-	removedItems := beforeSyncCount - afterSyncCount
-	d.lastSuccessfulSync = time.Now()
-
-	if removedItems > 0 {
-		d.consecutiveSyncRemovals++
-		d.lastShadowQueueModified = time.Now()
-		d.logger.Debug("Shadow queue synchronized with Spotify queue",
-			zap.Int("removedItems", removedItems),
-			zap.Int("remainingItems", afterSyncCount),
-			zap.Int("spotifyQueueItems", len(spotifyTrackIDs)),
-			zap.Int("consecutiveSyncRemovals", d.consecutiveSyncRemovals))
-	} else {
-		// Reset consecutive removals counter if no items were removed
-		d.consecutiveSyncRemovals = 0
-	}
 }
 
 // shadowQueueSnapshot returns a copy of what we have handed to Spotify and that

@@ -41,7 +41,7 @@ const (
 	defaultQueuePushLeadSecs              = 15
 	defaultQueueCheckIntervalSecs         = 45
 	defaultShadowQueueMaintenanceInterval = 5
-	defaultShadowQueueMaxAgeHours         = 2
+	defaultShadowQueueMaxAgeMinutes       = 30
 	defaultFloodLimitPerMinute            = 6
 	defaultNowPlayingIntervalSecs         = 10
 	defaultDedupStoreCapacity             = 10000
@@ -114,8 +114,8 @@ func init() {
 		"Queue check interval in seconds")
 	rootCmd.PersistentFlags().Int("shadow-queue-maintenance-interval-mins", defaultShadowQueueMaintenanceInterval,
 		"Shadow queue maintenance interval in minutes")
-	rootCmd.PersistentFlags().Int("shadow-queue-max-age-hours", defaultShadowQueueMaxAgeHours,
-		"Maximum age of shadow queue items in hours")
+	rootCmd.PersistentFlags().Int("shadow-queue-max-age-mins", defaultShadowQueueMaxAgeMinutes,
+		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
 		"Fallback language for a browser that asks for none of "+supportedLangs)
@@ -241,11 +241,11 @@ func configureApp(cfg *core.Config) {
 			cfg.App.ShadowQueueMaintenanceIntervalSecs, core.DefaultShadowQueueMaintenanceIntervalSecs)
 		cfg.App.ShadowQueueMaintenanceIntervalSecs = core.DefaultShadowQueueMaintenanceIntervalSecs
 	}
-	cfg.App.ShadowQueueMaxAgeHours = viper.GetInt("shadow-queue-max-age-hours")
-	if cfg.App.ShadowQueueMaxAgeHours <= 0 {
+	cfg.App.ShadowQueueMaxAgeMinutes = viper.GetInt("shadow-queue-max-age-mins")
+	if cfg.App.ShadowQueueMaxAgeMinutes <= 0 {
 		fmt.Printf("Warning: Invalid shadow queue max age (%d), using default (%d)\n",
-			cfg.App.ShadowQueueMaxAgeHours, core.DefaultShadowQueueMaxAgeHours)
-		cfg.App.ShadowQueueMaxAgeHours = core.DefaultShadowQueueMaxAgeHours
+			cfg.App.ShadowQueueMaxAgeMinutes, core.DefaultShadowQueueMaxAgeMinutes)
+		cfg.App.ShadowQueueMaxAgeMinutes = core.DefaultShadowQueueMaxAgeMinutes
 	}
 
 	// The language is only the fallback for a browser that asks for nothing we
@@ -790,16 +790,19 @@ func generateAppShadowQueueSection(content *strings.Builder, cmd *cobra.Command)
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Shadow Queue - Maintains reliable queue state tracking\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --shadow-queue-maintenance-interval-mins, --shadow-queue-max-age-hours\n")
+	content.WriteString("## CLI: --shadow-queue-maintenance-interval-mins, --shadow-queue-max-age-mins\n")
 
 	shadowMaintenanceDefault := getDefaultValueString(cmd, "shadow-queue-maintenance-interval-mins")
-	shadowMaxAgeDefault := getDefaultValueString(cmd, "shadow-queue-max-age-hours")
+	shadowMaxAgeDefault := getDefaultValueString(cmd, "shadow-queue-max-age-mins")
 
 	fmt.Fprintf(content, "## Maintenance interval in seconds (CLI uses minutes!) (default: from %s mins)\n",
 		shadowMaintenanceDefault)
 	fmt.Fprintf(content, "%s=30\n", flagToEnvVar("shadow-queue-maintenance-interval-secs"))
-	fmt.Fprintf(content, "## Max age of shadow queue items (default: %s)\n", shadowMaxAgeDefault)
-	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("shadow-queue-max-age-hours"), shadowMaxAgeDefault)
+	content.WriteString("## How long a track handed to Spotify may sit unreconciled before we assume\n")
+	content.WriteString("## it slipped past us and allow another to be queued. Also the longest the\n")
+	fmt.Fprintf(content, "## room can be left to Spotify's own autoplay if that happens (default: %s)\n",
+		shadowMaxAgeDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("shadow-queue-max-age-mins"), shadowMaxAgeDefault)
 	content.WriteString("\n")
 }
 
