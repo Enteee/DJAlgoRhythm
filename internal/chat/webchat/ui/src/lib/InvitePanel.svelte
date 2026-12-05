@@ -20,7 +20,7 @@
 
     // Rendered client-side, which keeps a QR dependency out of the Go binary.
     QRCode.toDataURL(link, {
-      width: 320,
+      width: 512,
       margin: 1,
       color: { dark: '#0f1115', light: '#ffffff' },
     })
@@ -39,21 +39,16 @@
   }
 </script>
 
-<div
-  class="backdrop"
-  role="button"
-  tabindex="-1"
-  aria-label="Close"
-  onclick={onclose}
-  onkeydown={(event) => event.key === 'Escape' && onclose()}
-></div>
+<!-- Layout (sidebar on wide screens, drawer on narrow) is owned by App.svelte;
+     this component is only the contents. -->
+<div class="grip" aria-hidden="true"></div>
 
-<div class="panel" role="dialog" aria-label="Invite people">
-  <header>
-    <h2>Invite people</h2>
-    <button type="button" class="close" aria-label="Close" onclick={onclose}>✕</button>
-  </header>
+<header>
+  <h2>Invite people</h2>
+  <button type="button" class="close" aria-label="Close invites" onclick={onclose}>✕</button>
+</header>
 
+<div class="body">
   {#if room.invites?.admin}
     <div class="tabs" role="tablist">
       <button
@@ -100,36 +95,24 @@
 </div>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgb(0 0 0 / 55%);
-    border: 0;
-    z-index: 10;
-  }
-
-  .panel {
-    position: fixed;
-    z-index: 11;
-    inset: auto 50% auto 50%;
-    top: 50%;
-    translate: 50% -50%;
-    width: min(22rem, calc(100vw - 2rem));
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
-    background: var(--panel-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 1rem;
-    text-align: center;
-    box-shadow: 0 1rem 3rem rgb(0 0 0 / 55%);
+  /* Drawer handle; only visible in the narrow-screen layout. */
+  .grip {
+    display: none;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--line);
+    margin: 0.5rem auto 0;
+    flex: none;
   }
 
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 0.5rem;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 0.5rem;
+    flex: none;
   }
 
   h2 {
@@ -142,6 +125,13 @@
     border: 0;
     color: var(--dim);
     font-size: 1rem;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .body {
+    padding: 0 1rem 1rem;
+    overflow-y: auto;
+    text-align: center;
   }
 
   .tabs {
@@ -152,10 +142,10 @@
 
   .tabs button {
     flex: 1;
-    background: var(--panel);
+    background: var(--panel-raised);
     border: 1px solid var(--line);
     border-radius: 0.5rem;
-    padding: 0.3rem;
+    padding: 0.35rem;
     font-size: 0.9em;
   }
 
@@ -165,8 +155,10 @@
   }
 
   .qr {
+    /* Shrinks with the container so it never overflows a narrow drawer. */
     width: 100%;
-    max-width: 16rem;
+    max-width: 15rem;
+    aspect-ratio: 1;
     height: auto;
     border-radius: 0.5rem;
     background: #fff;
@@ -203,8 +195,14 @@
     color: var(--accent-ink);
     border: 0;
     border-radius: 0.5rem;
-    padding: 0.45rem 1rem;
+    padding: 0.5rem 1rem;
     font-weight: 600;
     width: 100%;
+  }
+
+  @media (max-width: 48rem) {
+    .grip {
+      display: block;
+    }
   }
 </style>
