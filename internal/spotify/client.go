@@ -54,8 +54,10 @@ const (
 	// ReleaseDateYearLength is the expected length of a release date year string.
 	ReleaseDateYearLength = 4
 	// preferredArtworkSize is the album cover width we aim for, in pixels.
-	// Spotify typically offers 640, 300 and 64.
-	preferredArtworkSize = 300
+	// Spotify typically offers 640, 300 and 64; we take the largest, because the
+	// cover is stretched across the whole chat background and a 300px source
+	// visibly mushes when upscaled.
+	preferredArtworkSize = 640
 	// UnknownArtist is the default value when artist name is not available.
 	UnknownArtist = "Unknown"
 
@@ -1186,11 +1188,9 @@ func (c *Client) convertSpotifyTrack(track *spotify.FullTrack) core.Track {
 
 // pickArtwork chooses the album image closest to preferredArtworkSize.
 //
-// Spotify usually offers 640, 300 and 64 pixel variants. The middle one is the
-// useful compromise: large enough to look right as a heavily blurred backdrop,
-// small enough that a phone on party wifi is not downloading a 640px cover for
-// every track. Returns "" when a release has no images, which happens for
-// podcasts and local files.
+// The cost of the larger variant is paid once per track by the server, which
+// caches it and serves every guest from memory. Returns "" when a release has
+// no images, which happens for podcasts and local files.
 func pickArtwork(images []spotify.Image) string {
 	best := ""
 	bestDistance := math.MaxInt

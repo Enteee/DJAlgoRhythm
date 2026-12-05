@@ -13,9 +13,12 @@
 
   /* How soft the now-playing artwork behind the chat is. Message bubbles are
      opaque, so the artwork mainly shows through the gaps between them, the
-     typing line and the composer padding -- which is why this can be fairly
-     sharp without hurting legibility. Raise it if a busy cover distracts. */
-  --artwork-blur: 20px;
+     typing line and the composer padding -- which is why this can be this
+     sharp without hurting legibility. Raise it if a busy cover distracts.
+
+     Note the real sharpness ceiling is the source image: Spotify tops out at a
+     640px cover, stretched here across the whole chat width. */
+  --artwork-blur: 6px;
 
   font-family:
     system-ui,
