@@ -12,8 +12,6 @@ const (
 	thumbsDownReaction = chat.ReactionThumbsDown
 
 	// Track info fallback constants.
-	unknownArtist = "Unknown"
-	unknownTrack  = "Track"
 
 	// Shadow queue constants
 	// Track fetching constants.

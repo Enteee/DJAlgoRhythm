@@ -242,21 +242,6 @@ func (d *Dispatcher) GetQueueRemainingDurationWithShadow(ctx context.Context) (t
 	return currentTrackRemaining, nil
 }
 
-// GetShadowQueuePosition finds the position of a track in the shadow queue.
-// Returns -1 if track is not found.
-func (d *Dispatcher) GetShadowQueuePosition(trackID string) int {
-	d.shadowQueueMutex.RLock()
-	defer d.shadowQueueMutex.RUnlock()
-
-	for i := range d.shadowQueue {
-		if d.shadowQueue[i].TrackID == trackID {
-			return i
-		}
-	}
-
-	return -1 // Track not found in shadow queue
-}
-
 // checkQueueSyncStatus warns administrators when a track we handed to Spotify
 // appears to be stuck.
 //

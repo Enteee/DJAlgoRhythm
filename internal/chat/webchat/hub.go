@@ -155,8 +155,7 @@ type Hub struct {
 
 	// votes rate-limits the vote action, which is the only client action cheap
 	// enough to be worth spamming.
-	votes     *flood.Floodgate
-	votesStop sync.Once
+	votes *flood.Floodgate
 }
 
 // NewHub creates an empty room.

@@ -209,7 +209,7 @@ func (f *Frontend) takeAdminQuestion(origin *chat.Message) *pendingQuestion {
 // The prompt is private to that user and carries an inline reply box. Their
 // next ordinary message also answers it, so the reply never doubles as a new
 // request. An empty answer means the question timed out.
-func (f *Frontend) AskUser(_ context.Context, _, userID string, prompt i18n.Text,
+func (f *Frontend) AskUser(ctx context.Context, _, userID string, prompt i18n.Text,
 	timeoutSec int) (string, error) {
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionText,
@@ -227,5 +227,10 @@ func (f *Frontend) AskUser(_ context.Context, _, userID string, prompt i18n.Text
 		return answer, nil
 	case <-timeout.C:
 		return "", nil
+	case <-ctx.Done():
+		// Shutdown. Without this the caller's goroutine sat here for the whole
+		// timeout — up to an hour on the administrator path — holding the
+		// question open while the room was being torn down.
+		return "", ctx.Err()
 	}
 }

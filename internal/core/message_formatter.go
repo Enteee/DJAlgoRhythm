@@ -70,29 +70,17 @@ func (d *Dispatcher) reactAddedWithMessage(
 		d.logger.Error("Failed to react with thumbs up", zap.Error(reactErr))
 	}
 
-	// Check if we should include queue position in the message
-	// Use shadow queue to get the track position directly (much simpler!)
-	queuePosition := d.GetShadowQueuePosition(trackID)
-	if queuePosition >= 0 {
-		// Track found in playlist - use message with queue position
-		var queueMessageKey string
-		switch messageKey {
-		case "success.track_added":
-			queueMessageKey = "success.track_added_with_queue"
-		case "success.admin_approved_and_added":
-			queueMessageKey = "success.admin_approved_and_added_queue"
-		default:
-			// For other messages (like priority playing), fall back to original
-			queueMessageKey = messageKey
-		}
-
-		if queueMessageKey != messageKey {
-			// Use queue position message with 1-based indexing for user display
+	// Tell the requester where they are in the room's queue, which is the
+	// pending list: that is where an accepted request waits and where voting
+	// can still move it.
+	if queuePosition := d.pending.position(trackID); queuePosition > 0 {
+		if queueMessageKey := queuePositionMessageKey(messageKey); queueMessageKey != "" {
 			successMessage := d.withMention(originalMsg,
-				i18n.T(queueMessageKey, artist, title, track.URL, queuePosition+1))
+				i18n.T(queueMessageKey, artist, title, track.URL, queuePosition))
 			if _, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage); sendErr != nil {
 				d.logger.Error("Failed to send success message with queue position", zap.Error(sendErr))
 			}
+
 			return
 		}
 	}
@@ -321,4 +309,20 @@ func (d *Dispatcher) trackMoodText(mood string) any {
 	}
 
 	return mood
+}
+
+// queuePositionMessageKey returns the variant of a success message that carries
+// a queue position, or "" when that message has no such variant.
+//
+// A priority confirmation is one with none: it is not waiting in the room's
+// queue, so a position would be meaningless.
+func queuePositionMessageKey(messageKey string) string {
+	switch messageKey {
+	case "success.track_added":
+		return "success.track_added_with_queue"
+	case "success.admin_approved_and_added":
+		return "success.admin_approved_and_added_queue"
+	default:
+		return ""
+	}
 }

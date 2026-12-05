@@ -21,6 +21,11 @@ type Floodgate struct {
 	entries        map[string]*userEntry // Key: "chatID:userID"
 	mutex          sync.RWMutex
 	stopCleanup    chan struct{}
+	// stopOnce makes Stop idempotent. Closing a channel twice panics, and a
+	// floodgate can plausibly be stopped by both a shutdown path and a
+	// component teardown; the web chat hub carried its own sync.Once purely to
+	// work around that, which put the guarantee in the wrong place.
+	stopOnce sync.Once
 }
 
 // userEntry tracks message timestamps for a specific user in a specific chat.
@@ -44,9 +49,12 @@ func New(limitPerMinute int) *Floodgate {
 	return fg
 }
 
-// Stop stops the background cleanup goroutine.
+// Stop stops the background cleanup goroutine. It is safe to call more than
+// once and from more than one goroutine.
 func (fg *Floodgate) Stop() {
-	close(fg.stopCleanup)
+	fg.stopOnce.Do(func() {
+		close(fg.stopCleanup)
+	})
 }
 
 // CheckMessage checks if a message from the specified user in the specified chat should be allowed

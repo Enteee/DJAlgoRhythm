@@ -204,6 +204,29 @@ func (q *pendingQueue) tracks() []Track {
 }
 
 // snapshot returns a copy of the current order, safe to hand to a frontend.
+// position returns where a track sits in the room's queue, counting from one,
+// or zero when it is not waiting.
+//
+// Counted over the pending queue, which is where a freshly accepted request
+// is. The confirmation used to count over the shadow queue — what has already
+// been handed to Spotify — where a new request is not yet and usually never
+// will be, since it is promoted straight out of pending at that moment. So the
+// position was either absent or, if the filler happened to push the track
+// first, the number one. Either way it was not the answer to "where am I in the
+// queue?".
+func (q *pendingQueue) position(trackID string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	for i, entry := range q.entries {
+		if entry.Track.ID == trackID {
+			return i + 1
+		}
+	}
+
+	return 0
+}
+
 func (q *pendingQueue) snapshot() []PendingEntry {
 	q.mu.Lock()
 	defer q.mu.Unlock()

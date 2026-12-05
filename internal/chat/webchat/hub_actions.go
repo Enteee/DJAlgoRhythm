@@ -561,7 +561,8 @@ func (h *Hub) closeAll() {
 
 	// Guarded, because shutdown reaches this both through Listen returning and
 	// through the HTTP server's shutdown hook.
-	h.votesStop.Do(h.votes.Stop)
+	// Floodgate.Stop is idempotent, so the hub no longer needs its own guard.
+	h.votes.Stop()
 }
 
 // answerPendingQuestion routes text to an outstanding free-text question aimed

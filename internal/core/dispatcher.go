@@ -169,6 +169,11 @@ func (d *Dispatcher) Stop(ctx context.Context) error {
 	// Send shutdown message to the group
 	d.sendShutdownMessage(ctx)
 
+	// The floodgate runs a cleanup goroutine of its own, and nothing had ever
+	// told it to stop. Harmless at process exit, but it leaks in any test or
+	// embedding that builds a dispatcher and then discards it.
+	d.floodgate.Stop()
+
 	return nil
 }
 

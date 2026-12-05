@@ -256,3 +256,20 @@ func TestFloodgate_ConcurrentAccess(t *testing.T) {
 		t.Error("Stats should be valid after concurrent access")
 	}
 }
+
+// TestStopIsIdempotent guards against the panic that a second Stop used to
+// cause, which the web chat hub worked around with a sync.Once of its own —
+// putting the guarantee in the caller rather than where it belongs.
+func TestStopIsIdempotent(t *testing.T) {
+	gate := New(5)
+
+	gate.Stop()
+	gate.Stop()
+	gate.Stop()
+
+	// Stopping only ends the background cleanup, so the limit still applies to
+	// anything already in flight when shutdown began.
+	if !gate.CheckMessage("room", "ana") {
+		t.Fatal("a stopped floodgate refused the first message from a user")
+	}
+}
