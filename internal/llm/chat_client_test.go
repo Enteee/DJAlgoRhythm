@@ -494,6 +494,7 @@ func TestNewProviderPicksABackend(t *testing.T) {
 		wantErr  bool
 	}{
 		"openai":     {providerOpenAI, false},
+		"anthropic":  {providerAnthropic, false},
 		"ollama":     {providerOllama, true},
 		"unset":      {"", true},
 		"none":       {"none", true},

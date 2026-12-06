@@ -53,7 +53,7 @@ func NewProvider(config *core.LLMConfig, logger *zap.Logger) (*Provider, error) 
 	case providerOpenAI:
 		backend, err = newOpenAICompleter(config, logger)
 	case providerAnthropic:
-		return nil, errors.New("anthropic provider not yet implemented - please use openai or ollama")
+		backend, err = newAnthropicCompleter(config, logger)
 	case providerOllama:
 		return nil, errors.New("ollama provider not yet implemented - please use openai for now")
 	case "none", "":
