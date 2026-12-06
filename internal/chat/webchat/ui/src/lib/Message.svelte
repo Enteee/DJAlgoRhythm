@@ -1,6 +1,6 @@
 <script>
   import { room } from './room.svelte.js';
-  import { i18n, t } from './i18n.svelte.js';
+  import { i18n, linkify, t, unlink } from './i18n.svelte.js';
 
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
@@ -10,6 +10,12 @@
   let replyText = $state('');
 
   const isOwn = $derived(message.kind === 'user' && message.senderId === room.self?.id);
+
+  // Only the bot's own text is read for links. What a person typed is data and
+  // stays verbatim, so nobody can post a label pointing somewhere else.
+  const parts = $derived(
+    message.kind === 'bot' ? linkify(message.text) : [{ text: message.text }],
+  );
   const quoted = $derived(message.replyTo ? room.find(message.replyTo) : null);
   const canAnswer = $derived(room.mayAnswer(message.question));
   const replying = $derived(room.replyingTo === message.id);
@@ -37,13 +43,19 @@
   {#if quoted}
     <p class="quote">
       <span class="quote-who">{quoted.senderName}</span>
-      {quoted.text}
+      {quoted.kind === 'bot' ? unlink(quoted.text) : quoted.text}
     </p>
   {:else if message.replyTo}
     <p class="quote quote-gone">{t('message.quoteGone')}</p>
   {/if}
 
-  <p class="text">{message.text}</p>
+  <p class="text">
+    {#each parts as part, index (index)}{#if part.href}<a
+        href={part.href}
+        target="_blank"
+        rel="noopener noreferrer"
+      >{part.text}</a>{:else}{part.text}{/if}{/each}
+  </p>
 
   <footer>
     {#each message.reactions ?? [] as reaction (reaction.emoji)}
@@ -223,6 +235,18 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* Underlined rather than only recoloured: the bubble is already tinted, and
+     colour alone is not something everyone can see. */
+  .text a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+
+  .text a:hover {
+    text-decoration-thickness: 2px;
   }
 
   footer {

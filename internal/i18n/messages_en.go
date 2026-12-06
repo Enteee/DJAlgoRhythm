@@ -29,13 +29,13 @@ var englishMessages = map[string]string{
 	"format.unknown_artist":   "Unknown artist",
 	"format.unknown_title":    "Unknown track",
 	"format.unknown_mood":     "unknown style",
-	"format.track_line":       "• %[1]s - %[2]s 🔗 %[3]s\n",
+	"format.track_line":       "• [%[1]s - %[2]s](%[3]s)\n",
 	"format.unknown_track":    "• Unknown track (ID: %[1]s)\n",
 	"format.more_tracks":      "... and %[1]d more",
 	"format.no_tracks_queued": "No tracks currently queued",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 %[1]s",
+	"format.url":              "\n🔗 [Open in Spotify](%[1]s)",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n" +
@@ -44,26 +44,23 @@ var englishMessages = map[string]string{
 		"(%[7]d+ reactions needed for community approval).",
 	"admin.denied": "❌ Admin denied the song request.",
 	"admin.approval_prompt": "🎵 *Admin Approval Required*\n\n" +
-		"User: %[1]s\nSong: %[2]s\nLink: %[3]s\n\n🎯 Track mood: %[4]s\n\n" +
+		"User: %[1]s\nSong: [%[2]s](%[3]s)\n\n🎯 Track mood: %[4]s\n\n" +
 		"Do you approve adding this song to the playlist?",
 
 	// Success messages
-	"success.track_added":            "Added: %[1]s - %[2]s (%[3]s)",
-	"success.track_added_with_queue": "Added: %[1]s - %[2]s (%[3]s) - Queue position: %[4]d",
-	"success.admin_approved_and_added": "✅ Admin approved and added: %[1]s - %[2]s " +
-		"(%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Admin approved and added: %[1]s - %[2]s " +
-		"(%[3]s) - Queue position: %[4]d",
-	"success.community_approved_and_added": "✅ Community approved and added: %[1]s - %[2]s " +
-		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Up next: %[1]s - %[2]s (%[3]s)",
-	"success.track_priority_queued":  "🚀 Queued, right after what is already lined up: %[1]s - %[2]s (%[3]s)",
-	"success.duplicate":              "Already in playlist.",
+	"success.track_added":                    "Added: [%[1]s - %[2]s](%[3]s)",
+	"success.track_added_with_queue":         "Added: [%[1]s - %[2]s](%[3]s) - Queue position: %[4]d",
+	"success.admin_approved_and_added":       "✅ Admin approved and added: [%[1]s - %[2]s](%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Admin approved and added: [%[1]s - %[2]s](%[3]s) - Queue position: %[4]d",
+	"success.community_approved_and_added":   "✅ Community approved and added: [%[1]s - %[2]s](%[3]s)",
+	"success.track_priority_playing":         "🚀 Up next: [%[1]s - %[2]s](%[3]s)",
+	"success.track_priority_queued":          "🚀 Queued, right after what is already lined up: [%[1]s - %[2]s](%[3]s)",
+	"success.duplicate":                      "Already in playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 I am now online and ready to add music to your playlist!\n\n📀 Playlist: %[1]s",
-	"bot.shutdown": "🎵 I am going offline. See you later!\n\n📀 All songs from this session: %[1]s",
+	"bot.startup":  "🎵 I am now online and ready to add music to your playlist!\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 I am going offline. See you later!\n\n📀 [All songs from this session](%[1]s)",
 	"bot.help_message": "🎵 DJAlgoRhythm Music Bot Help\n\n" +
 		"I can help you add songs to the playlist! Here's how:\n\n" +
 		"📍 Send Spotify Links:\n" +
@@ -83,15 +80,15 @@ var englishMessages = map[string]string{
 		"Just send your request and I'll take care of the rest! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 Playlist is running low! Added: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_management": "🤖 Playlist is running low! Added: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
 		"Please add more songs to keep the music going!",
-	"bot.queue_management_auto": "🤖 Playlist is running low! Auto-adding: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_management_auto": "🤖 Playlist is running low! Auto-adding: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
 		"✅ Added automatically after multiple rejections.",
-	"bot.queue_replacement": "🔄 Replacement track suggested: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_replacement": "🔄 Replacement track suggested: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\nDo you approve this replacement?",
-	"bot.queue_replacement_auto": "🔄 Auto-adding replacement: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_replacement_auto": "🔄 Auto-adding replacement: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
 		"✅ Added automatically after multiple rejections.",
 

@@ -24,13 +24,13 @@ var italianMessages = map[string]string{
 	"format.unknown_artist":   "Artista sconosciuto",
 	"format.unknown_title":    "Brano sconosciuto",
 	"format.unknown_mood":     "stile sconosciuto",
-	"format.track_line":       "• %[2]s di %[1]s 🔗 %[3]s\n",
+	"format.track_line":       "• [%[2]s di %[1]s](%[3]s)\n",
 	"format.unknown_track":    "• Brano sconosciuto (ID: %[1]s)\n",
 	"format.more_tracks":      "... e altri %[1]d",
 	"format.no_tracks_queued": "Per ora non c'è niente in coda",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 %[1]s",
+	"format.url":              "\n🔗 [Apri in Spotify](%[1]s)",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Serve l'approvazione di un admin\n\n🎵 %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -39,26 +39,23 @@ var italianMessages = map[string]string{
 		"(con %[7]d reazioni o più passa per tutti).",
 	"admin.denied": "❌ Un admin ha rifiutato la richiesta.",
 	"admin.approval_prompt": "🎵 *Serve l'approvazione di un admin*\n\n" +
-		"Da: %[1]s\nBrano: %[2]s\nLink: %[3]s\n\n🎯 Atmosfera: %[4]s\n\n" +
+		"Da: %[1]s\nBrano: [%[2]s](%[3]s)\n\n🎯 Atmosfera: %[4]s\n\n" +
 		"Aggiungo questo brano alla playlist?",
 
 	// Success messages
-	"success.track_added":            "Aggiunto: %[2]s di %[1]s (%[3]s)",
-	"success.track_added_with_queue": "Aggiunto: %[2]s di %[1]s (%[3]s) — posizione %[4]d in coda",
-	"success.admin_approved_and_added": "✅ Approvato da un admin e aggiunto: %[2]s di %[1]s " +
-		"(%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Approvato da un admin e aggiunto: %[2]s di %[1]s " +
-		"(%[3]s) — posizione %[4]d in coda",
-	"success.community_approved_and_added": "✅ Approvato dalla sala e aggiunto: %[2]s di %[1]s " +
-		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Prossimo brano: %[2]s di %[1]s (%[3]s)",
-	"success.track_priority_queued":  "🚀 In coda, subito dopo quello che è già in programma: %[2]s di %[1]s (%[3]s)",
-	"success.duplicate":              "È già nella playlist.",
+	"success.track_added":                    "Aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.track_added_with_queue":         "Aggiunto: [%[2]s di %[1]s](%[3]s) — posizione %[4]d in coda",
+	"success.admin_approved_and_added":       "✅ Approvato da un admin e aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Approvato da un admin e aggiunto: [%[2]s di %[1]s](%[3]s) — posizione %[4]d in coda",
+	"success.community_approved_and_added":   "✅ Approvato dalla sala e aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.track_priority_playing":         "🚀 Prossimo brano: [%[2]s di %[1]s](%[3]s)",
+	"success.track_priority_queued":          "🚀 In coda, subito dopo quello che è già in programma: [%[2]s di %[1]s](%[3]s)",
+	"success.duplicate":                      "È già nella playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Sono online e pronto per la vostra musica!\n\n📀 Playlist: %[1]s",
-	"bot.shutdown": "🎵 Vado offline. A presto!\n\n📀 Tutti i brani di questa serata: %[1]s",
+	"bot.startup":  "🎵 Sono online e pronto per la vostra musica!\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 Vado offline. A presto!\n\n📀 [Tutti i brani di questa serata](%[1]s)",
 	"bot.help_message": "🎵 DJAlgoRhythm — guida\n\n" +
 		"Ti aiuto a mettere brani nella playlist. Ecco come:\n\n" +
 		"📍 Manda un link Spotify:\n" +
@@ -78,15 +75,15 @@ var italianMessages = map[string]string{
 		"Manda la tua richiesta, al resto penso io! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 La playlist sta finendo! Aggiunto: %[2]s di %[1]s\n%[3]s\n\n" +
+	"bot.queue_management": "🤖 La playlist sta finendo! Aggiunto: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
 		"Chiedetene altri, così la musica continua!",
-	"bot.queue_management_auto": "🤖 La playlist sta finendo! Aggiunto automaticamente: %[2]s di %[1]s\n%[3]s\n\n" +
+	"bot.queue_management_auto": "🤖 La playlist sta finendo! Aggiunto automaticamente: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
 		"✅ Aggiunto d'ufficio dopo diversi rifiuti.",
-	"bot.queue_replacement": "🔄 Proposto come sostituto: %[2]s di %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement": "🔄 Proposto come sostituto: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\nVa bene questo?",
-	"bot.queue_replacement_auto": "🔄 Sostituto aggiunto automaticamente: %[2]s di %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement_auto": "🔄 Sostituto aggiunto automaticamente: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
 		"✅ Aggiunto d'ufficio dopo diversi rifiuti.",
 

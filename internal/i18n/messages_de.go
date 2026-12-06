@@ -28,13 +28,13 @@ var germanMessages = map[string]string{
 	"format.unknown_artist":   "Unbekannter Künstler",
 	"format.unknown_title":    "Unbekannter Titel",
 	"format.unknown_mood":     "unbekannter Stil",
-	"format.track_line":       "• %[2]s von %[1]s 🔗 %[3]s\n",
+	"format.track_line":       "• [%[2]s von %[1]s](%[3]s)\n",
 	"format.unknown_track":    "• Unbekannter Titel (ID: %[1]s)\n",
 	"format.more_tracks":      "... und %[1]d weitere",
 	"format.no_tracks_queued": "Momentan ist nichts in der Warteschlange",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 %[1]s",
+	"format.url":              "\n🔗 [In Spotify öffnen](%[1]s)",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Admin-Freigabe nötig\n\n🎵 %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -43,26 +43,24 @@ var germanMessages = map[string]string{
 		"(%[7]d+ Reaktionen geben ihn für alle frei).",
 	"admin.denied": "❌ Der Admin hat den Songwunsch abgelehnt.",
 	"admin.approval_prompt": "🎵 *Admin-Freigabe nötig*\n\n" +
-		"Von: %[1]s\nSong: %[2]s\nLink: %[3]s\n\n🎯 Stimmung: %[4]s\n\n" +
+		"Von: %[1]s\nSong: [%[2]s](%[3]s)\n\n🎯 Stimmung: %[4]s\n\n" +
 		"Soll der Song in die Playlist?",
 
 	// Success messages
-	"success.track_added":            "Hinzugefügt: %[2]s von %[1]s (%[3]s)",
-	"success.track_added_with_queue": "Hinzugefügt: %[2]s von %[1]s (%[3]s) – Platz %[4]d in der Warteschlange",
-	"success.admin_approved_and_added": "✅ Vom Admin freigegeben und hinzugefügt: %[2]s von %[1]s " +
-		"(%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Vom Admin freigegeben und hinzugefügt: %[2]s von %[1]s " +
-		"(%[3]s) – Platz %[4]d in der Warteschlange",
-	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: %[2]s von %[1]s " +
-		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Als Nächstes: %[2]s von %[1]s (%[3]s)",
-	"success.track_priority_queued":  "🚀 In der Warteschlange, direkt nach dem, was schon dran ist: %[2]s von %[1]s (%[3]s)",
-	"success.duplicate":              "Ist schon in der Playlist.",
+	"success.track_added":              "Hinzugefügt: [%[2]s von %[1]s](%[3]s)",
+	"success.track_added_with_queue":   "Hinzugefügt: [%[2]s von %[1]s](%[3]s) – Platz %[4]d in der Warteschlange",
+	"success.admin_approved_and_added": "✅ Vom Admin freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Vom Admin freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s) – " +
+		"Platz %[4]d in der Warteschlange",
+	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 Als Nächstes: [%[2]s von %[1]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 In der Warteschlange, direkt nach dem, was schon dran ist: [%[2]s von %[1]s](%[3]s)",
+	"success.duplicate":                    "Ist schon in der Playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Ich bin online und bereit für deine Musikwünsche!\n\n📀 Playlist: %[1]s",
-	"bot.shutdown": "🎵 Ich gehe offline. Bis später!\n\n📀 Alle Songs dieser Session: %[1]s",
+	"bot.startup":  "🎵 Ich bin online und bereit für deine Musikwünsche!\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 Ich gehe offline. Bis später!\n\n📀 [Alle Songs dieser Session](%[1]s)",
 	"bot.help_message": "🎵 DJAlgoRhythm – Hilfe\n\n" +
 		"Ich helfe dir, Songs in die Playlist zu bekommen. So geht's:\n\n" +
 		"📍 Spotify-Links schicken:\n" +
@@ -82,15 +80,15 @@ var germanMessages = map[string]string{
 		"Schick einfach deinen Wunsch, um den Rest kümmere ich mich! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 Die Playlist geht zur Neige! Hinzugefügt: %[2]s von %[1]s\n%[3]s\n\n" +
+	"bot.queue_management": "🤖 Die Playlist geht zur Neige! Hinzugefügt: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
 		"Wünscht noch was, damit die Musik weiterläuft!",
-	"bot.queue_management_auto": "🤖 Die Playlist geht zur Neige! Automatisch hinzugefügt: %[2]s von %[1]s\n%[3]s\n\n" +
+	"bot.queue_management_auto": "🤖 Die Playlist geht zur Neige! Automatisch hinzugefügt: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
 		"✅ Nach mehreren Absagen automatisch übernommen.",
-	"bot.queue_replacement": "🔄 Vorschlag als Ersatz: %[2]s von %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement": "🔄 Vorschlag als Ersatz: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\nPasst der?",
-	"bot.queue_replacement_auto": "🔄 Ersatz automatisch übernommen: %[2]s von %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement_auto": "🔄 Ersatz automatisch übernommen: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
 		"✅ Nach mehreren Absagen automatisch übernommen.",
 

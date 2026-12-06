@@ -264,3 +264,51 @@ export function init() {
 
   document.documentElement.lang = i18n.tag;
 }
+
+/**
+ * Markdown-style links as the bot writes them: [visible text](https://…).
+ *
+ * The label is matched lazily but may itself contain brackets, because track
+ * titles routinely do — "Song [Radio Edit]" would otherwise fail to match and
+ * show the raw markup.
+ *
+ * The catalogs carry this rather than bare URLs so that a message reads
+ * "Added: Jorja Smith - Be Honest" with the name itself clickable, instead of
+ * trailing forty characters of open.spotify.com nobody wants to look at.
+ */
+const LINK = /\[([^\n]*?)\]\((https?:\/\/[^\s)]+)\)/g;
+
+/**
+ * Splits text into plain and linked runs, in order.
+ *
+ * Only http and https are matched, and the href never comes from anywhere but
+ * this pattern, so there is no javascript: to smuggle in. Applied to the bot's
+ * own messages only — what a person typed stays verbatim, brackets and all.
+ *
+ * @param {string} text
+ * @returns {Array<{text: string, href?: string}>}
+ */
+export function linkify(text) {
+  const parts = [];
+  let at = 0;
+
+  for (const match of String(text ?? '').matchAll(LINK)) {
+    if (match.index > at) {
+      parts.push({ text: text.slice(at, match.index) });
+    }
+
+    parts.push({ text: match[1], href: match[2] });
+    at = match.index + match[0].length;
+  }
+
+  if (at < text.length) {
+    parts.push({ text: text.slice(at) });
+  }
+
+  return parts;
+}
+
+/** The same text with its links flattened to their labels. */
+export function unlink(text) {
+  return String(text ?? '').replace(LINK, '$1');
+}

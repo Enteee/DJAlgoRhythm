@@ -23,30 +23,30 @@ var swissGermanMessages = map[string]string{
 	// Format helpers for prompts
 	"format.album": " (Album: %[1]s)",
 	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 %[1]s",
+	"format.url":   "\n🔗 [I Spotify ufmache](%[1]s)",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track-Stimmig: %[6]s\n\n" +
 		"Wart uf Admin-Freigab oder reagier mit 👍 we das o guet fingsch (%[7]d+ Reaktione für Community-Freigab nötig).",
 	"admin.denied": "❌ Admin het z'Lied abglehnt.",
-	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %[1]s\nLied: %[2]s\nLink: %[3]s\n\n🎯 Track-Stimmig: %[4]s\n\n" +
+	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %[1]s\nLied: [%[2]s](%[3]s)\n\n🎯 Track-Stimmig: %[4]s\n\n" +
 		"Wottsch das Lied zur Playlist hinzuefüege?",
 
 	// Success messages
-	"success.track_added":              "Hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
-	"success.track_added_with_queue":   "Hinzuegfüegt: %[1]s - %[2]s (%[3]s) - Warteschlange-Position: %[4]d",
-	"success.admin_approved_and_added": "✅ Admin hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s) - " +
+	"success.track_added":              "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
+	"success.track_added_with_queue":   "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s) - Warteschlange-Position: %[4]d",
+	"success.admin_approved_and_added": "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s) - " +
 		"Warteschlange-Position: %[4]d",
-	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: %[1]s - %[2]s (%[3]s)",
-	"success.track_priority_playing":       "🚀 As Nächschts: %[2]s vom %[1]s (%[3]s)",
-	"success.track_priority_queued":        "🚀 I de Warteschlange, grad nach dem wo scho dra isch: %[2]s vom %[1]s (%[3]s)",
+	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 As Nächschts: [%[2]s vom %[1]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 I de Warteschlange, grad nach dem wo scho dra isch: [%[2]s vom %[1]s](%[3]s)",
 	"success.duplicate":                    "Isch scho i dr Playliste.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 Playlist: %[1]s",
-	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 Aui Lieder vo dere Session: %[1]s",
+	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 [Aui Lieder vo dere Session](%[1]s)",
 	"bot.help_message": "🎵 DJAlgoRhythm Musig Bot Hiuf\n\n" +
 		"Ig cha dir häufe Lieder zur Playlist hinzuzfüege! So geit's:\n\n" +
 		"📍 Spotify Links schicke:\n" +
@@ -66,13 +66,13 @@ var swissGermanMessages = map[string]string{
 		"Schick eifach din Wunsch und ig kümmer mi drum! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nBitte füegt meh Lieder hinzu dass d Musig witer geit!",
-	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
-	"bot.queue_replacement": "🔄 Ersatz-Track vorgschlage: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_replacement": "🔄 Ersatz-Track vorgschlage: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nFindsch das guet?",
-	"bot.queue_replacement_auto": "🔄 Automatisch Ersatz hinzuegfüegt: %[1]s - %[2]s\n%[3]s\n\n" +
+	"bot.queue_replacement_auto": "🔄 Automatisch Ersatz hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
 
 	// Playlist monitoring messages

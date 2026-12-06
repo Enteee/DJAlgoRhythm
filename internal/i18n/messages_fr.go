@@ -29,13 +29,13 @@ var frenchMessages = map[string]string{
 	"format.unknown_artist":   "Artiste inconnu",
 	"format.unknown_title":    "Morceau inconnu",
 	"format.unknown_mood":     "style inconnu",
-	"format.track_line":       "• %[2]s de %[1]s 🔗 %[3]s\n",
+	"format.track_line":       "• [%[2]s de %[1]s](%[3]s)\n",
 	"format.unknown_track":    "• Morceau inconnu (ID : %[1]s)\n",
 	"format.more_tracks":      "... et %[1]d de plus",
 	"format.no_tracks_queued": "Rien en file pour le moment",
 	"format.album":            " (Album : %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 %[1]s",
+	"format.url":              "\n🔗 [Ouvrir dans Spotify](%[1]s)",
 
 	// Admin approval messages
 	"admin.approval_required_community": "⏳ Validation d'un admin requise\n\n🎵 %[2]s de %[1]s%[3]s%[4]s%[5]s\n\n" +
@@ -44,26 +44,23 @@ var frenchMessages = map[string]string{
 		"(%[7]d réactions et plus le valident pour tout le monde).",
 	"admin.denied": "❌ Un admin a refusé la demande.",
 	"admin.approval_prompt": "🎵 *Validation d'un admin requise*\n\n" +
-		"De : %[1]s\nMorceau : %[2]s\nLien : %[3]s\n\n🎯 Ambiance : %[4]s\n\n" +
+		"De : %[1]s\nMorceau : [%[2]s](%[3]s)\n\n🎯 Ambiance : %[4]s\n\n" +
 		"Tu ajoutes ce morceau à la playlist ?",
 
 	// Success messages
-	"success.track_added":            "Ajouté : %[2]s de %[1]s (%[3]s)",
-	"success.track_added_with_queue": "Ajouté : %[2]s de %[1]s (%[3]s) — position %[4]d dans la file",
-	"success.admin_approved_and_added": "✅ Validé par un admin et ajouté : %[2]s de %[1]s " +
-		"(%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Validé par un admin et ajouté : %[2]s de %[1]s " +
-		"(%[3]s) — position %[4]d dans la file",
-	"success.community_approved_and_added": "✅ Validé par la salle et ajouté : %[2]s de %[1]s " +
-		"(%[3]s)",
-	"success.track_priority_playing": "🚀 Prochain morceau : %[2]s de %[1]s (%[3]s)",
-	"success.track_priority_queued":  "🚀 En file, juste après ce qui est déjà prévu : %[2]s de %[1]s (%[3]s)",
-	"success.duplicate":              "Déjà dans la playlist.",
+	"success.track_added":                    "Ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.track_added_with_queue":         "Ajouté : [%[2]s de %[1]s](%[3]s) — position %[4]d dans la file",
+	"success.admin_approved_and_added":       "✅ Validé par un admin et ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.admin_approved_and_added_queue": "✅ Validé par un admin et ajouté : [%[2]s de %[1]s](%[3]s) — position %[4]d dans la file",
+	"success.community_approved_and_added":   "✅ Validé par la salle et ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.track_priority_playing":         "🚀 Prochain morceau : [%[2]s de %[1]s](%[3]s)",
+	"success.track_priority_queued":          "🚀 En file, juste après ce qui est déjà prévu : [%[2]s de %[1]s](%[3]s)",
+	"success.duplicate":                      "Déjà dans la playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Je suis en ligne, prêt pour vos morceaux !\n\n📀 Playlist : %[1]s",
-	"bot.shutdown": "🎵 Je me déconnecte. À bientôt !\n\n📀 Tous les morceaux de la soirée : %[1]s",
+	"bot.startup":  "🎵 Je suis en ligne, prêt pour vos morceaux !\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 Je me déconnecte. À bientôt !\n\n📀 [Tous les morceaux de la soirée](%[1]s)",
 	"bot.help_message": "🎵 DJAlgoRhythm — aide\n\n" +
 		"Je t'aide à mettre des morceaux dans la playlist. Voilà comment :\n\n" +
 		"📍 Envoie un lien Spotify :\n" +
@@ -83,15 +80,15 @@ var frenchMessages = map[string]string{
 		"Envoie ta demande, je m'occupe du reste ! 🎶",
 
 	// Queue management messages
-	"bot.queue_management": "🤖 La playlist s'épuise ! Ajouté : %[2]s de %[1]s\n%[3]s\n\n" +
+	"bot.queue_management": "🤖 La playlist s'épuise ! Ajouté : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"💭 Ambiance actuelle : %[4]s\n🎯 Ambiance du nouveau morceau : %[5]s\n\n" +
 		"Demandez-en d'autres pour que la musique continue !",
-	"bot.queue_management_auto": "🤖 La playlist s'épuise ! Ajouté automatiquement : %[2]s de %[1]s\n%[3]s\n\n" +
+	"bot.queue_management_auto": "🤖 La playlist s'épuise ! Ajouté automatiquement : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"💭 Ambiance actuelle : %[4]s\n🎯 Ambiance du nouveau morceau : %[5]s\n\n" +
 		"✅ Ajouté d'office après plusieurs refus.",
-	"bot.queue_replacement": "🔄 Remplacement proposé : %[2]s de %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement": "🔄 Remplacement proposé : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"💭 Ambiance actuelle : %[4]s\n🎯 Ambiance du nouveau morceau : %[5]s\n\nCelui-là te va ?",
-	"bot.queue_replacement_auto": "🔄 Remplacement ajouté automatiquement : %[2]s de %[1]s\n%[3]s\n\n" +
+	"bot.queue_replacement_auto": "🔄 Remplacement ajouté automatiquement : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"💭 Ambiance actuelle : %[4]s\n🎯 Ambiance du nouveau morceau : %[5]s\n\n" +
 		"✅ Ajouté d'office après plusieurs refus.",
 
