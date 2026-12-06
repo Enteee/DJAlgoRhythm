@@ -367,7 +367,7 @@ func initializeServices(ctx context.Context) (*services, error) {
 		return nil, err
 	}
 
-	llmProvider, err := createLLMProvider()
+	llmProvider, err := createLLMProvider(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -454,12 +454,18 @@ func createWebchatFrontend() (*chatFrontend, error) {
 	}, nil
 }
 
-func createLLMProvider() (core.LLMProvider, error) {
+func createLLMProvider(ctx context.Context) (core.LLMProvider, error) {
 	if config.LLM.Provider != noneProvider && config.LLM.Provider != "" {
 		provider, err := llm.NewProvider(&config.LLM, logger.Named("llm"))
 		if err != nil {
 			return nil, fmt.Errorf("failed to create LLM provider: %w", err)
 		}
+
+		// One cheap call now, so that a provider the bot cannot reach says so
+		// here rather than as six separate graceful degradations later. It does
+		// not stop startup: a blip at boot is no reason to keep the room silent.
+		provider.Probe(ctx)
+
 		return provider, nil
 	}
 	return nil, nil

@@ -28,6 +28,10 @@ type Provider struct {
 	config *core.LLMConfig
 	logger *zap.Logger
 	client Client
+
+	// backend is kept alongside the client for one reason: it is the only thing
+	// that knows the resolved model, which is what the probe below has to name.
+	backend completer
 }
 
 // Client defines the interface for LLM client implementations.
@@ -70,9 +74,10 @@ func NewProvider(config *core.LLMConfig, logger *zap.Logger) (*Provider, error) 
 	}
 
 	return &Provider{
-		config: config,
-		logger: logger,
-		client: newChatClient(backend, logger),
+		config:  config,
+		logger:  logger,
+		client:  newChatClient(backend, logger),
+		backend: backend,
 	}, nil
 }
 
@@ -139,4 +144,48 @@ func parseTrackRanking(rankingText string, originalTracks []core.Track, logger *
 	}
 
 	return rankedTracks
+}
+
+// probeMessage is the question the startup probe asks. Deliberately something a
+// real room would say, so the model is doing the job it will be doing.
+const probeMessage = "hey everyone"
+
+// Probe puts one cheap question to the model at startup and says loudly whether
+// it worked.
+//
+// This exists because of a failure that stayed invisible for an unknown length
+// of time. The configured default model had been retired, every AI call
+// returned 404, and the bot looked perfectly healthy throughout: all six call
+// sites degrade gracefully and independently, so the symptom was "priority
+// requests stopped existing" rather than any error an operator would connect to
+// a model name. The information was in the logs the whole time, as five
+// separate per-call failures, and the one field that would have named the cause
+// read `"model": ""` because it logged the unset config field rather than the
+// resolved default.
+//
+// It asks through the real client rather than the transport, so a failure
+// anywhere on the path -- authentication, the model name, the prompt, the JSON
+// reply -- is a failure here.
+//
+// It does not abort startup, and it returns nothing. A blip at boot is not a
+// reason to keep the room silent, and the caller has nothing useful to do with
+// the error that this log line does not already do better.
+func (p *Provider) Probe(ctx context.Context) {
+	fields := []zap.Field{
+		zap.String("provider", p.backend.provider()),
+		zap.String("model", p.backend.model()),
+	}
+
+	if _, err := p.client.IsNotMusicRequest(ctx, probeMessage); err != nil {
+		p.logger.Error("The AI provider could not be reached. The bot will still run, but every "+
+			"AI feature will quietly degrade: requests will be searched for exactly as typed, "+
+			"priority requests will not be recognized, help will not be answered and the autodj "+
+			"will only find generic recommendations. Check the provider, the model name and the "+
+			"API key.",
+			append(fields, zap.Error(err))...)
+
+		return
+	}
+
+	p.logger.Info("AI provider ready", fields...)
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"djalgorhythm/internal/core"
 )
@@ -578,5 +580,121 @@ func TestABackendUsesItsOwnKeyWhenItHasOne(t *testing.T) {
 				t.Errorf("the Anthropic backend refused the %s: %v", name, err)
 			}
 		})
+	}
+}
+
+// probeWith builds a provider over a backend and records what it logs.
+func probeWith(backend completer, at zapcore.Level) (*Provider, *observer.ObservedLogs) {
+	recorder, logs := observer.New(at)
+
+	return &Provider{
+		config: &core.LLMConfig{},
+		// The chatClient's own logging goes nowhere, so only the probe's line
+		// is observed.
+		logger:  zap.New(recorder),
+		client:  newChatClient(backend, zap.NewNop()),
+		backend: backend,
+	}, logs
+}
+
+// TestProbeNamesTheProviderTheModelAndTheError is the whole point of the probe.
+//
+// The information was in the logs during the last outage and still took an
+// evening to find, because it was five separate per-call failures and the one
+// field that would have named the cause read `"model": ""`. One line, at
+// startup, with all three facts in it.
+func TestProbeNamesTheProviderTheModelAndTheError(t *testing.T) {
+	provider, logs := probeWith(
+		&fakeCompleter{name: "pretend", err: errors.New("404 model not found")},
+		zapcore.ErrorLevel)
+
+	provider.Probe(context.Background())
+
+	entries := logs.All()
+	if len(entries) != 1 {
+		t.Fatalf("the probe logged %d lines, want exactly 1", len(entries))
+	}
+
+	// Error, not Fatal or DPanic: a zap.Fatal here would take the bot down over
+	// a blip at boot, and a silent room is worse than a degraded one.
+	if entries[0].Level != zapcore.ErrorLevel {
+		t.Errorf("the probe logged at %v", entries[0].Level)
+	}
+
+	fields := entries[0].ContextMap()
+	for key, want := range map[string]string{
+		"provider": "pretend",
+		"model":    "fake-model-1",
+		"error":    "404 model not found",
+	} {
+		if got, ok := fields[key]; !ok || got != want {
+			t.Errorf("the probe logged %s=%v, want %q", key, got, want)
+		}
+	}
+}
+
+// TestProbeDoesNotStopTheBotComingUp. A failed probe is information, not a
+// gate: the music matters more than the disambiguation, and every AI call has a
+// fallback for exactly this.
+func TestProbeDoesNotStopTheBotComingUp(t *testing.T) {
+	backend := &fakeCompleter{err: errors.New("the model is on fire")}
+	provider, _ := probeWith(backend, zapcore.ErrorLevel)
+
+	provider.Probe(context.Background())
+
+	// Still usable afterwards, degrading as designed rather than refusing.
+	mood, err := provider.GenerateTrackMood(context.Background(), sampleMoodTracks())
+	if err != nil {
+		t.Fatalf("the provider stopped working after a failed probe: %v", err)
+	}
+
+	if mood != fallbackSearchQuery {
+		t.Errorf("mood after a failed probe is %q", mood)
+	}
+}
+
+// TestProbeConfirmsTheModelItReached, so that a healthy start is also on the
+// record -- the absence of an error line is not evidence that anything was
+// asked.
+func TestProbeConfirmsTheModelItReached(t *testing.T) {
+	provider, logs := probeWith(
+		&fakeCompleter{name: "pretend", reply: `{"is_not_music_request": true}`},
+		zapcore.InfoLevel)
+
+	provider.Probe(context.Background())
+
+	entries := logs.All()
+	if len(entries) != 1 {
+		t.Fatalf("a successful probe logged %d lines, want exactly 1", len(entries))
+	}
+
+	if entries[0].Level != zapcore.InfoLevel {
+		t.Errorf("a successful probe logged at %v", entries[0].Level)
+	}
+
+	if got := entries[0].ContextMap()["model"]; got != "fake-model-1" {
+		t.Errorf("a successful probe logged model=%v", got)
+	}
+}
+
+// TestProbeAsksSomethingReal: a probe that skipped the prompt or the parsing
+// would pass while the thing it is probing is broken. It goes through the same
+// client the room does.
+func TestProbeAsksSomethingReal(t *testing.T) {
+	backend := &fakeCompleter{reply: `{"is_not_music_request": true}`}
+	provider, _ := probeWith(backend, zapcore.InfoLevel)
+
+	provider.Probe(context.Background())
+
+	if len(backend.asked) != 1 {
+		t.Fatalf("the probe put %d questions, want 1", len(backend.asked))
+	}
+
+	if backend.asked[0].system == "" {
+		t.Error("the probe sent no instruction, so it never exercised a prompt")
+	}
+
+	if strings.TrimSpace(backend.asked[0].user) == "" {
+		t.Error("the probe sent nothing to classify, which is answered without a call")
 	}
 }
