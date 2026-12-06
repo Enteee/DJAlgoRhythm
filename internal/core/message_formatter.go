@@ -71,7 +71,7 @@ func (d *Dispatcher) reactAddedWithMessage(
 	}
 
 	successMessage := d.withMention(originalMsg,
-		i18n.T(messageKey, artist, title, track.URL))
+		i18n.T(messageKey, artist, title, trackLinkTarget(track)))
 
 	replyID, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage)
 	if sendErr != nil {
@@ -178,12 +178,16 @@ func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood stri
 	// expressible without a sentinel.
 	return i18n.T("admin.approval_required_community",
 		artist, title,
-		d.trackAlbum(track), d.trackYear(track), d.trackURL(track),
+		d.trackAlbum(track), d.trackYear(track), trackLinkTarget(track),
 		trackMood, d.config.Chat.CommunityApproval)
 }
 
-// trackAlbum, trackYear and trackURL render the optional parts of a track
-// description, or nothing when the track has none.
+// trackAlbum and trackYear render the optional parts of a track description,
+// or nothing when the track has none.
+//
+// The URL is no longer one of them: it used to be appended as its own "🔗 Open
+// in Spotify" line, and now the track's name carries the link instead, which
+// means the prompts take the target rather than a rendered fragment.
 func (d *Dispatcher) trackAlbum(track *Track) i18n.Text {
 	if track.Album == "" {
 		return nil
@@ -198,14 +202,6 @@ func (d *Dispatcher) trackYear(track *Track) i18n.Text {
 	}
 
 	return i18n.T("format.year", track.Year)
-}
-
-func (d *Dispatcher) trackURL(track *Track) i18n.Text {
-	if track.URL == "" {
-		return nil
-	}
-
-	return i18n.T("format.url", track.URL)
 }
 
 // sendStartupMessage sends a startup notification to the group.
@@ -303,4 +299,25 @@ func (d *Dispatcher) replyPrivately(ctx context.Context, originalMsg *chat.Messa
 	if _, err := d.frontend.SendDirectMessage(ctx, originalMsg.SenderID, message); err != nil {
 		d.logger.Error("Failed to reply privately", zap.Error(err))
 	}
+}
+
+// spotifyTrackPrefix is the public URL a track ID hangs off.
+const spotifyTrackPrefix = "https://open.spotify.com/track/"
+
+// trackLinkTarget returns a URL for a track, deriving one from its ID when
+// Spotify did not give us the full details.
+//
+// Messages wrap the track's name in a link, so an empty target would render as
+// the literal brackets the link was meant to become. A track we could not look
+// up still has the ID somebody asked for, and that is all a Spotify URL is.
+func trackLinkTarget(track *Track) string {
+	if track.URL != "" {
+		return track.URL
+	}
+
+	if track.ID == "" {
+		return ""
+	}
+
+	return spotifyTrackPrefix + track.ID
 }

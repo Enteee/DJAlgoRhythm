@@ -21,7 +21,7 @@ var englishMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song": "Which song do you mean by that?",
-	"prompt.enhanced_approval": "🎵 Found: %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track mood: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Found: [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track mood: %[6]s\n\n" +
 		"Is this what you're looking for?",
 
 	// Format helpers composed into the prompts above
@@ -35,10 +35,9 @@ var englishMessages = map[string]string{
 	"format.no_tracks_queued": "No tracks currently queued",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 [Open in Spotify](%[1]s)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n" +
+	"admin.approval_required_community": "⏳ Admin Approval Required\n\n🎵 [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n" +
 		"🎯 Track mood: %[6]s\n\n" +
 		"Waiting for admin approval or react with 👍 below if you like this as well " +
 		"(%[7]d+ reactions needed for community approval).",

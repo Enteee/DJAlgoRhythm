@@ -18,15 +18,14 @@ var swissGermanMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song":        "Weles Lied meinsch de gnau?",
-	"prompt.enhanced_approval": "🎵 Gfunde: %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track-Stimmig: %[6]s\n\nIsch das z'richtige?",
+	"prompt.enhanced_approval": "🎵 Gfunde: [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track-Stimmig: %[6]s\n\nIsch das z'richtige?",
 
 	// Format helpers for prompts
 	"format.album": " (Album: %[1]s)",
 	"format.year":  " (%[1]d)",
-	"format.url":   "\n🔗 [I Spotify ufmache](%[1]s)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 %[1]s - %[2]s%[3]s%[4]s%[5]s\n\n🎯 Track-Stimmig: %[6]s\n\n" +
+	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track-Stimmig: %[6]s\n\n" +
 		"Wart uf Admin-Freigab oder reagier mit 👍 we das o guet fingsch (%[7]d+ Reaktione für Community-Freigab nötig).",
 	"admin.denied": "❌ Admin het z'Lied abglehnt.",
 	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %[1]s\nLied: [%[2]s](%[3]s)\n\n🎯 Track-Stimmig: %[4]s\n\n" +

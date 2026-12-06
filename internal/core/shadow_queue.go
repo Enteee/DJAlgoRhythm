@@ -356,7 +356,7 @@ func (d *Dispatcher) generateQueueSyncWarningMessage(ctx context.Context) i18n.T
 		}
 
 		artist, title := d.trackNames(track)
-		lines = append(lines, i18n.T("format.track_line", artist, title, track.URL))
+		lines = append(lines, i18n.T("format.track_line", artist, title, trackLinkTarget(track)))
 	}
 
 	return i18n.T("admin.queue_sync_warning", i18n.Concat(lines...))

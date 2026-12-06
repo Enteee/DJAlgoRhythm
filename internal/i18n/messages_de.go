@@ -20,7 +20,7 @@ var germanMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song": "Welchen Song meinst du damit?",
-	"prompt.enhanced_approval": "🎵 Gefunden: %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n🎯 Stimmung: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Gefunden: [%[2]s von %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Stimmung: %[6]s\n\n" +
 		"Ist das der Richtige?",
 
 	// Format helpers composed into the prompts above
@@ -34,10 +34,9 @@ var germanMessages = map[string]string{
 	"format.no_tracks_queued": "Momentan ist nichts in der Warteschlange",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 [In Spotify öffnen](%[1]s)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin-Freigabe nötig\n\n🎵 %[2]s von %[1]s%[3]s%[4]s%[5]s\n\n" +
+	"admin.approval_required_community": "⏳ Admin-Freigabe nötig\n\n🎵 [%[2]s von %[1]s](%[5]s)%[3]s%[4]s\n\n" +
 		"🎯 Stimmung: %[6]s\n\n" +
 		"Warte auf die Admin-Freigabe – oder reagiere unten mit 👍, wenn du den Song auch willst " +
 		"(%[7]d+ Reaktionen geben ihn für alle frei).",

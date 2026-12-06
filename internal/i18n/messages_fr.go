@@ -21,7 +21,7 @@ var frenchMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song": "De quel morceau tu parles ?",
-	"prompt.enhanced_approval": "🎵 Trouvé : %[2]s de %[1]s%[3]s%[4]s%[5]s\n\n🎯 Ambiance : %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Trouvé : [%[2]s de %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Ambiance : %[6]s\n\n" +
 		"C'est bien celui-là ?",
 
 	// Format helpers composed into the prompts above
@@ -35,10 +35,9 @@ var frenchMessages = map[string]string{
 	"format.no_tracks_queued": "Rien en file pour le moment",
 	"format.album":            " (Album : %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 [Ouvrir dans Spotify](%[1]s)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Validation d'un admin requise\n\n🎵 %[2]s de %[1]s%[3]s%[4]s%[5]s\n\n" +
+	"admin.approval_required_community": "⏳ Validation d'un admin requise\n\n🎵 [%[2]s de %[1]s](%[5]s)%[3]s%[4]s\n\n" +
 		"🎯 Ambiance : %[6]s\n\n" +
 		"J'attends la validation d'un admin — ou réagis avec 👍 ci-dessous si toi aussi tu le veux " +
 		"(%[7]d réactions et plus le valident pour tout le monde).",

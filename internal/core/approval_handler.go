@@ -58,7 +58,7 @@ func (d *Dispatcher) promptEnhancedApproval(ctx context.Context, msgCtx *Message
 	// thing stays unrendered until a viewer's language is known.
 	prompt := i18n.T("prompt.enhanced_approval",
 		artist, title,
-		d.trackAlbum(candidate), d.trackYear(candidate), d.trackURL(candidate),
+		d.trackAlbum(candidate), d.trackYear(candidate), trackLinkTarget(candidate),
 		d.trackMoodText(msgCtx.TrackMood))
 	promptWithMention := d.withMention(originalMsg, prompt)
 
@@ -462,7 +462,7 @@ func (d *Dispatcher) sendQueueTrackApprovalMessage(
 	}
 
 	artist, title := d.trackNames(track)
-	message := i18n.T(messageKey, artist, title, track.URL,
+	message := i18n.T(messageKey, artist, title, trackLinkTarget(track),
 		d.trackMoodText(mood), d.trackMoodText(newTrackMood))
 
 	if autoApprove {

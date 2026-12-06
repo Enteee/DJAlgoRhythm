@@ -645,10 +645,10 @@ func (d *Dispatcher) fillQueueToTargetDuration(ctx context.Context, targetDurati
 	track, trackErr := d.spotify.GetTrack(ctx, trackID)
 	if trackErr != nil {
 		d.logger.Warn("Could not get track info for queue-filling track approval", zap.Error(trackErr))
-		// Left empty on purpose: trackNames fills the gaps from the catalog, in
-		// each reader's own language. Putting English literals here froze
-		// "Unknown" and "Track" into a message everyone else reads translated.
-		track = &Track{}
+		// Names left empty on purpose: trackNames fills the gaps from the
+		// catalog, in each reader's own language. The ID is kept because it
+		// is enough to build a working link, and the message carries one.
+		track = &Track{ID: trackID}
 	}
 
 	// Track this queue-filling track for approval (DO NOT add to queue/playlist yet in auto-approve case)
@@ -884,7 +884,7 @@ func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *Q
 		// Left empty on purpose: trackNames fills the gaps from the catalog, in
 		// each reader's own language. Putting English literals here froze
 		// "Unknown" and "Track" into a message everyone else reads translated.
-		track = &Track{}
+		track = &Track{ID: newTrackID}
 	}
 
 	// Track this replacement for approval (DO NOT add to playlist yet)

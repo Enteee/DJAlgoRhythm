@@ -16,7 +16,7 @@ var italianMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.which_song": "Quale brano intendi?",
-	"prompt.enhanced_approval": "🎵 Trovato: %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n🎯 Atmosfera: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Trovato: [%[2]s di %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Atmosfera: %[6]s\n\n" +
 		"È questo che cercavi?",
 
 	// Format helpers composed into the prompts above
@@ -30,10 +30,9 @@ var italianMessages = map[string]string{
 	"format.no_tracks_queued": "Per ora non c'è niente in coda",
 	"format.album":            " (Album: %[1]s)",
 	"format.year":             " (%[1]d)",
-	"format.url":              "\n🔗 [Apri in Spotify](%[1]s)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Serve l'approvazione di un admin\n\n🎵 %[2]s di %[1]s%[3]s%[4]s%[5]s\n\n" +
+	"admin.approval_required_community": "⏳ Serve l'approvazione di un admin\n\n🎵 [%[2]s di %[1]s](%[5]s)%[3]s%[4]s\n\n" +
 		"🎯 Atmosfera: %[6]s\n\n" +
 		"Aspetto l'approvazione di un admin — oppure reagisci con 👍 qui sotto se lo vuoi anche tu " +
 		"(con %[7]d reazioni o più passa per tutti).",

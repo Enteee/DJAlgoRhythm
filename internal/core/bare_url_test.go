@@ -70,8 +70,6 @@ func TestNoBotMessageShowsABareURL(t *testing.T) {
 
 	for what, text := range map[string]i18n.Text{
 		// The track's own link, nested into the prompts.
-		"format.url": dispatcher.trackURL(track),
-
 		// Everything that confirms an addition.
 		"success.track_added": i18n.T("success.track_added", artist, title, track.URL),
 		"success.admin_approved_and_added": i18n.T(

@@ -138,7 +138,6 @@ func TestTrackDescriptionPartsRenderEverywhere(t *testing.T) {
 
 	assertRendersEverywhere(t, "trackAlbum", dispatcher.trackAlbum(track))
 	assertRendersEverywhere(t, "trackYear", dispatcher.trackYear(track))
-	assertRendersEverywhere(t, "trackURL", dispatcher.trackURL(track))
 }
 
 func TestTrackDescriptionPartsVanishWhenAbsent(t *testing.T) {
@@ -150,7 +149,6 @@ func TestTrackDescriptionPartsVanishWhenAbsent(t *testing.T) {
 	for name, part := range map[string]i18n.Text{
 		"trackAlbum": dispatcher.trackAlbum(bare),
 		"trackYear":  dispatcher.trackYear(bare),
-		"trackURL":   dispatcher.trackURL(bare),
 	} {
 		if !part.Empty() {
 			t.Errorf("%s on a bare track = %q, want nothing", name, part.String())
