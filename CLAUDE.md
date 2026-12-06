@@ -261,7 +261,8 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **`internal/chat/chattest/`** - `FakeFrontend` and `RunComplianceSuite`; use these to test
   anything that touches a frontend
 - **`internal/spotify/`** - Spotify Web API client for playlist management
-- **`internal/llm/`** - LLM provider abstraction (OpenAI primary, others experimental)
+- **`internal/llm/`** - LLM provider abstraction: shared behaviour in `completer.go`, one
+  transport per provider (OpenAI, Anthropic; Ollama still a stub)
 
 ### Message Processing Flow
 
@@ -296,16 +297,66 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 
 ### LLM Provider Support Status
 
-- **OpenAI**: Fully implemented (`internal/llm/openai.go`)
-- **Anthropic/Ollama**: Planned but not yet implemented (only interfaces exist)
-- **Current Reality**: Only OpenAI provider works; others will return "not implemented" errors
+- **OpenAI**: implemented (`internal/llm/openai.go`)
+- **Anthropic**: implemented (`internal/llm/anthropic.go`)
+- **Ollama**: not implemented; `NewProvider` returns an error for it
+
+A provider is a transport and nothing else. The prompts, the parsing and
+the fallbacks live once in `chatClient` (`internal/llm/completer.go`), and a
+backend implements only `completer`: answer a question, name your model,
+name yourself. Adding Ollama is about 60 lines of that interface; do not add
+a second copy of the six methods.
+
+What crosses the seam is a `callKind`, not a temperature and a token
+budget. Those do not mean the same thing to both providers and one of them
+rejects temperature outright — the Anthropic Messages API returns 400 for
+`temperature`, `top_p` or `top_k` at any value, and the Go SDK does not
+offer the fields. Each backend maps the six kinds to its own tuning in an
+exhaustive switch, so a seventh call site cannot be added without tuning it
+everywhere.
+
+Anthropic specifics worth knowing before touching `anthropic.go`: thinking
+is on by default and its tokens count against `max_tokens`, so the budgets
+there are much larger than the answers need, and a reply arrives as a
+thinking block plus a text block — `answerFrom` takes only the text. A reply
+with no text at all is an error rather than an empty string, because all six
+callers read an empty reply as a graceful failure.
+
+### Why the LLM layer is written defensively
+
+Every one of the six AI calls degrades gracefully and independently: the
+classifiers answer "no", the mood falls back to a generic search, ranking
+keeps Spotify's order, extraction searches for the text as typed. That is
+correct behaviour individually and a trap in aggregate — a retired default
+model once made every AI call 404 while the bot looked completely healthy,
+and the only visible symptom was that priority requests had silently stopped
+existing.
+
+Two things exist because of that, and should not be removed:
+
+- **The startup probe** (`Provider.Probe`) makes one real call and logs the
+  provider, the **resolved** model and the error. Always log the resolved
+  model, never `config.Model` — the configured field is usually empty, and
+  `"model": ""` is worse than no log line at all.
+- **Default models come from the SDK's own constants** where the SDK has
+  one, so a retirement is a compile error on the next dependency bump rather
+  than a 404 on every call.
 
 ### Configuration Validation
 
 - All configuration goes through **dual validation**: environment variables AND CLI flags
 - USE CLI flags in `cmd/djalgorhythm/main.go` as the authoritative source for configuration options
 - `.env.example` must match CLI flags.
-- **Required fields**: Spotify credentials, LLM provider
+- **Required fields**: Spotify credentials, LLM provider, and an API key for it
+- **API keys resolve through `core.LLMConfig.KeyFor`**, never by reading a field
+  directly: the provider's own key (`DJALGORHYTHM_LLM_OPENAI_API_KEY`,
+  `DJALGORHYTHM_LLM_ANTHROPIC_API_KEY`) first, then the shared
+  `DJALGORHYTHM_LLM_API_KEY`. One method so the validation that says a key is
+  present and the client that sends one cannot disagree about which key that
+  is. A key is never lent across providers — sending the wrong one would be
+  rejected on every call, which all six call sites read as a graceful failure.
+- **Provider names come from `core.Provider*`.** The name is load-bearing in the
+  selection switch, the validation and `KeyFor`, and all three have to agree.
 
 ### Message Processing Pipeline
 
