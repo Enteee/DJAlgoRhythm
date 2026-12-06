@@ -12,11 +12,13 @@ import (
 	"djalgorhythm/internal/core"
 )
 
-// The provider names accepted by --llm-provider.
+// The provider names, from core so that the switch below, the validation in
+// main and LLMConfig.KeyFor cannot spell them differently.
 const (
-	providerOpenAI    = "openai"
-	providerAnthropic = "anthropic"
-	providerOllama    = "ollama"
+	providerOpenAI    = core.ProviderOpenAI
+	providerAnthropic = core.ProviderAnthropic
+	providerOllama    = core.ProviderOllama
+	providerNone      = core.ProviderNone
 )
 
 const fallbackSearchQuery = "popular music"
@@ -56,7 +58,7 @@ func NewProvider(config *core.LLMConfig, logger *zap.Logger) (*Provider, error) 
 		backend, err = newAnthropicCompleter(config, logger)
 	case providerOllama:
 		return nil, errors.New("ollama provider not yet implemented - please use openai for now")
-	case "none", "":
+	case providerNone, "":
 		return nil, errors.New("AI provider is required - please configure one of: openai, anthropic, ollama")
 	default:
 		return nil, fmt.Errorf("unsupported AI provider '%s' - supported providers: openai, anthropic, ollama",

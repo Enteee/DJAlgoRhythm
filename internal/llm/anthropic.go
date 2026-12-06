@@ -56,7 +56,7 @@ type anthropicCompleter struct {
 
 // newAnthropicCompleter builds the Anthropic backend.
 func newAnthropicCompleter(config *core.LLMConfig, logger *zap.Logger) (*anthropicCompleter, error) {
-	key := config.APIKey
+	key := config.KeyFor(providerAnthropic)
 	if key == "" {
 		return nil, errors.New("an Anthropic API key is required")
 	}

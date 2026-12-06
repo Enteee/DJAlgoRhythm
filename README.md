@@ -50,8 +50,8 @@ accounts, no apps, nothing to install.
 
 ### 🤖 **AI-Powered Disambiguation**
 
-- **OpenAI GPT** for intelligent song matching (fully implemented)
-- **Anthropic Claude** (interface only - not yet implemented)
+- **OpenAI GPT** for intelligent song matching
+- **Anthropic Claude** for the same, over the Messages API
 - **Local Ollama** (interface only - not yet implemented)
 
 </td>
@@ -92,7 +92,7 @@ accounts, no apps, nothing to install.
 | ------------- | -------- | ------- |
 | 🐹 **Go 1.25+** | ✅ Required | For building from source |
 | 💚 **Spotify Premium** | ✅ Required | Free accounts can't control playback |
-| 🤖 **AI Provider** | ✅ Required | OpenAI GPT (fully supported), Anthropic and Ollama (stubs only) |
+| 🤖 **AI Provider** | ✅ Required | OpenAI or Anthropic; Ollama is a stub |
 
 ### ⚡ **Installation**
 
@@ -286,24 +286,36 @@ DJALGORHYTHM_SPOTIFY_PLAYLIST_ID=37i9dQZF1DXcBWIGoYBM5M  # Your playlist ID from
 
 Choose your AI provider for smart song disambiguation:
 
-##### OpenAI (Recommended - Fully Supported)
+##### OpenAI
 
 ```bash
 DJALGORHYTHM_LLM_PROVIDER=openai
-DJALGORHYTHM_LLM_API_KEY=sk-...
-DJALGORHYTHM_LLM_MODEL=gpt-4o-mini  # Cost-effective choice
+DJALGORHYTHM_LLM_OPENAI_API_KEY=sk-...
+DJALGORHYTHM_LLM_MODEL=gpt-4o-mini  # Optional; this is the default
 ```
 
-##### Anthropic Claude (Not Yet Implemented)
-
-**Note:** Anthropic provider is currently only a stub interface. Implementation coming soon!
+##### Anthropic Claude
 
 ```bash
-# NOT CURRENTLY WORKING - Interface only
 DJALGORHYTHM_LLM_PROVIDER=anthropic
-DJALGORHYTHM_LLM_API_KEY=sk-ant-...
-DJALGORHYTHM_LLM_MODEL=claude-3-haiku-20240307  # Fast & cheap
+DJALGORHYTHM_LLM_ANTHROPIC_API_KEY=sk-ant-...
+DJALGORHYTHM_LLM_MODEL=claude-haiku-5-5  # Optional; this is the default
 ```
+
+##### Keys
+
+`DJALGORHYTHM_LLM_API_KEY` is the shared key, and setting only it is enough
+if you use one provider. A provider's own key takes precedence over it, so
+both can stay configured and switching providers is a one-word change rather
+than an exchange of secrets. A key is never lent across providers: if only
+`DJALGORHYTHM_LLM_ANTHROPIC_API_KEY` is set and the provider is `openai`, the
+bot refuses to start rather than sending a key that would be rejected on
+every call.
+
+Leaving `DJALGORHYTHM_LLM_MODEL` unset is the safer choice. It applies to
+whichever provider is selected, so a `claude-*` model left behind while
+switching to OpenAI is a 404 on every AI call — and the bot stays up through
+that, because every AI call degrades gracefully on its own.
 
 ##### Local Ollama (Not Yet Implemented)
 
@@ -498,8 +510,10 @@ Flags:
       --generate-env-example                         Generate .env.example file from current configuration and exit
   -h, --help                                         help for djalgorhythm
       --language string                              Fallback language for a browser that asks for none of en, de, de-ch, fr, it (default "en")
-      --llm-api-key string                           LLM API key
+      --llm-anthropic-api-key string                 Anthropic API key (overrides --llm-api-key)
+      --llm-api-key string                           LLM API key for whichever provider has no key of its own
       --llm-model string                             LLM model name
+      --llm-openai-api-key string                    OpenAI API key (overrides --llm-api-key)
       --llm-provider string                          LLM provider (openai, anthropic, ollama) - REQUIRED
       --log-format string                            log format (json, text) (default "text")
       --log-level string                             log level (debug, info, warn, error) (default "info")
@@ -540,7 +554,7 @@ internal/
   │   └── webchat/    # Self-hosted web chat (WebSocket hub + Svelte UI in ui/)
   ├── core/           # Domain types and message dispatcher
   ├── spotify/        # Spotify Web API client (zmb3/spotify)
-  ├── llm/            # LLM providers (OpenAI, Anthropic stub, Ollama stub)
+  ├── llm/            # LLM providers (OpenAI, Anthropic; Ollama stub)
   ├── store/          # Dedup store (Bloom filter + LRU cache)
   ├── http/           # HTTP server, metrics, and service page
   ├── flood/          # Flood protection and rate limiting

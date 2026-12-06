@@ -94,7 +94,9 @@ func init() {
 		"Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)")
 	rootCmd.PersistentFlags().String("llm-provider", "", "LLM provider (openai, anthropic, ollama) - REQUIRED")
 	rootCmd.PersistentFlags().String("llm-model", "", "LLM model name")
-	rootCmd.PersistentFlags().String("llm-api-key", "", "LLM API key")
+	rootCmd.PersistentFlags().String("llm-api-key", "", "LLM API key for whichever provider has no key of its own")
+	rootCmd.PersistentFlags().String("llm-openai-api-key", "", "OpenAI API key (overrides --llm-api-key)")
+	rootCmd.PersistentFlags().String("llm-anthropic-api-key", "", "Anthropic API key (overrides --llm-api-key)")
 	rootCmd.PersistentFlags().String("server-host", defaultServerHost, "HTTP server host")
 	rootCmd.PersistentFlags().Int("server-port", defaultServerPort, "HTTP server port")
 	rootCmd.PersistentFlags().Int("confirm-timeout-secs", defaultConfirmTimeoutSecs, "Confirmation timeout in seconds")
@@ -213,6 +215,8 @@ func configureLLM(cfg *core.Config) {
 	cfg.LLM.Provider = viper.GetString("llm-provider")
 	cfg.LLM.Model = viper.GetString("llm-model")
 	cfg.LLM.APIKey = viper.GetString("llm-api-key")
+	cfg.LLM.OpenAIAPIKey = viper.GetString("llm-openai-api-key")
+	cfg.LLM.AnthropicAPIKey = viper.GetString("llm-anthropic-api-key")
 	cfg.LLM.BaseURL = viper.GetString("llm-base-url")
 }
 
@@ -315,10 +319,10 @@ func buildLogger(level, format string) *zap.Logger {
 	return builtLogger
 }
 
-const noneProvider = "none"
+const noneProvider = core.ProviderNone
 
 // ollamaProvider is the Ollama LLM provider; it is the one provider that needs no API key.
-const ollamaProvider = "ollama"
+const ollamaProvider = core.ProviderOllama
 
 func runDJAlgoRhythm(cmd *cobra.Command, _ []string) error {
 	// Handle generate-env-example flag
@@ -561,7 +565,7 @@ func validateLLMConfig() error {
 	}
 
 	// Validate supported providers
-	validProviders := []string{"openai", "anthropic", ollamaProvider}
+	validProviders := []string{core.ProviderOpenAI, core.ProviderAnthropic, ollamaProvider}
 	isValid := false
 	for _, provider := range validProviders {
 		if config.LLM.Provider == provider {
@@ -574,8 +578,10 @@ func validateLLMConfig() error {
 			config.LLM.Provider, strings.Join(validProviders, ", "))
 	}
 
-	// API key required for cloud providers
-	if config.LLM.APIKey == "" && config.LLM.Provider != ollamaProvider {
+	// A key is required for the cloud providers. Resolved through KeyFor rather
+	// than read off the shared field, so that a provider-specific key satisfies
+	// this check exactly when it is the one the client will send.
+	if config.LLM.KeyFor(config.LLM.Provider) == "" && config.LLM.Provider != ollamaProvider {
 		return fmt.Errorf("API key is required for %s provider", config.LLM.Provider)
 	}
 
@@ -720,23 +726,29 @@ func generateLLMSection(content *strings.Builder, _ *cobra.Command) {
 	content.WriteString("## Provider: openai, anthropic, ollama (REQUIRED)\n")
 	fmt.Fprintf(content, "%s=openai\n", flagToEnvVar("llm-provider"))
 	content.WriteString("\n")
+	content.WriteString("## API key for whichever provider has no key of its own set below.\n")
+	content.WriteString("## Setting just this one is enough if you only ever use one provider.\n")
+	fmt.Fprintf(content, "# %s=sk-...\n", flagToEnvVar("llm-api-key"))
+	content.WriteString("\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## OpenAI Configuration (Recommended for best results)\n")
+	content.WriteString("## OpenAI Configuration\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Uncomment these lines and set DJALGORHYTHM_LLM_PROVIDER=openai\n")
-	content.WriteString("## OpenAI API key\n")
-	fmt.Fprintf(content, "# %s=sk-...\n", flagToEnvVar("llm-api-key"))
-	content.WriteString("## Model name (gpt-4o-mini is cost-effective)\n")
+	content.WriteString("## OpenAI API key. Takes precedence over the shared key above, so both\n")
+	content.WriteString("## providers can stay configured and switching is a one-word change.\n")
+	fmt.Fprintf(content, "# %s=sk-...\n", flagToEnvVar("llm-openai-api-key"))
+	content.WriteString("## Model name (leave unset for gpt-4o-mini, which is cost-effective)\n")
 	fmt.Fprintf(content, "# %s=gpt-4o-mini\n", flagToEnvVar("llm-model"))
 	content.WriteString("\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Anthropic Configuration\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Uncomment these lines and set DJALGORHYTHM_LLM_PROVIDER=anthropic\n")
-	content.WriteString("## Anthropic API key\n")
-	fmt.Fprintf(content, "# %s=sk-ant-...\n", flagToEnvVar("llm-api-key"))
-	content.WriteString("## Model name (Haiku is fastest/cheapest)\n")
-	fmt.Fprintf(content, "# %s=claude-3-haiku-20240307\n", flagToEnvVar("llm-model"))
+	content.WriteString("## Anthropic API key. Takes precedence over the shared key above.\n")
+	fmt.Fprintf(content, "# %s=sk-ant-...\n", flagToEnvVar("llm-anthropic-api-key"))
+	content.WriteString("## Model name (leave unset for claude-haiku-5-5, which is what Anthropic\n")
+	content.WriteString("## recommends for classification and extraction, and the cheapest of them)\n")
+	fmt.Fprintf(content, "# %s=claude-haiku-5-5\n", flagToEnvVar("llm-model"))
 	content.WriteString("\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Ollama Configuration (Local/Self-hosted)\n")

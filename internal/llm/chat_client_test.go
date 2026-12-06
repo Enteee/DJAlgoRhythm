@@ -542,3 +542,41 @@ func sampleMoodTracks() []core.Track {
 		{ID: "t3", Artist: "Little Simz", Title: "Woman", Album: "Sometimes I Might Be Introvert"},
 	}
 }
+
+// TestABackendRefusesAnotherProvidersKey is the end of the resolution chain:
+// KeyFor declines to lend a key across providers, and the constructor has to
+// act on that rather than reaching for the shared field itself. Sending
+// Anthropic's key to OpenAI would be rejected on every call, and every caller
+// reads a rejection as a graceful failure.
+func TestABackendRefusesAnotherProvidersKey(t *testing.T) {
+	onlyAnthropic := &core.LLMConfig{
+		Provider:        providerOpenAI,
+		AnthropicAPIKey: "ant-key",
+	}
+	if _, err := newOpenAICompleter(onlyAnthropic, zap.NewNop()); err == nil {
+		t.Error("the OpenAI backend accepted an Anthropic key")
+	}
+
+	onlyOpenAI := &core.LLMConfig{
+		Provider:     providerAnthropic,
+		OpenAIAPIKey: "oai-key",
+	}
+	if _, err := newAnthropicCompleter(onlyOpenAI, zap.NewNop()); err == nil {
+		t.Error("the Anthropic backend accepted an OpenAI key")
+	}
+}
+
+// TestABackendUsesItsOwnKeyWhenItHasOne, and the shared one when it does not.
+func TestABackendUsesItsOwnKeyWhenItHasOne(t *testing.T) {
+	for name, config := range map[string]*core.LLMConfig{
+		"its own key":  {Provider: providerAnthropic, AnthropicAPIKey: "ant-key"},
+		"shared key":   {Provider: providerAnthropic, APIKey: "shared"},
+		"its own wins": {Provider: providerAnthropic, APIKey: "shared", AnthropicAPIKey: "ant-key"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := newAnthropicCompleter(config, zap.NewNop()); err != nil {
+				t.Errorf("the Anthropic backend refused the %s: %v", name, err)
+			}
+		})
+	}
+}

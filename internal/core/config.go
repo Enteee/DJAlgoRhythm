@@ -71,12 +71,62 @@ type SpotifyConfig struct {
 	TokenPath     string
 }
 
+// The AI provider names accepted by --llm-provider.
+//
+// Here rather than in internal/llm because the name is load-bearing in three
+// places that have to agree: the switch that builds a backend, the validation
+// that demands an API key, and KeyFor below that decides which key that is.
+// Three independent spellings of "anthropic" is one typo away from a key that
+// validates and is then not the one sent.
+const (
+	ProviderOpenAI    = "openai"
+	ProviderAnthropic = "anthropic"
+	ProviderOllama    = "ollama"
+	ProviderNone      = "none"
+)
+
 // LLMConfig holds LLM provider configuration settings.
 type LLMConfig struct {
 	Provider string
 	Model    string
-	APIKey   string
-	BaseURL  string
+
+	// APIKey is the shared key, used by whichever provider has no key of its
+	// own configured.
+	APIKey string
+
+	// OpenAIAPIKey and AnthropicAPIKey let both providers be configured at
+	// once, so switching between them is a one-word change rather than an
+	// exchange of secrets.
+	OpenAIAPIKey    string
+	AnthropicAPIKey string
+
+	BaseURL string
+}
+
+// KeyFor returns the API key the named provider should authenticate with.
+//
+// Provider-specific first, then the shared key. That order is what matters:
+// every existing deployment sets only DJALGORHYTHM_LLM_API_KEY, and all of them
+// keep working untouched. The provider-specific keys are an addition, not a
+// migration.
+//
+// One method rather than a lookup at each call site, so the validation that
+// says a key is present and the client that sends one cannot disagree about
+// which key is in play. An unauthenticated client fails on every call, and
+// every caller reads that as a graceful degradation.
+func (c *LLMConfig) KeyFor(provider string) string {
+	switch provider {
+	case ProviderOpenAI:
+		if c.OpenAIAPIKey != "" {
+			return c.OpenAIAPIKey
+		}
+	case ProviderAnthropic:
+		if c.AnthropicAPIKey != "" {
+			return c.AnthropicAPIKey
+		}
+	}
+
+	return c.APIKey
 }
 
 // ServerConfig holds HTTP server configuration settings.

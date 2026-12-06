@@ -50,11 +50,12 @@ type openaiCompleter struct {
 
 // newOpenAICompleter builds the OpenAI backend.
 func newOpenAICompleter(config *core.LLMConfig, logger *zap.Logger) (*openaiCompleter, error) {
-	if config.APIKey == "" {
-		return nil, errors.New("OpenAI API key is required")
+	key := config.KeyFor(providerOpenAI)
+	if key == "" {
+		return nil, errors.New("an OpenAI API key is required")
 	}
 
-	opts := []option.RequestOption{option.WithAPIKey(config.APIKey)}
+	opts := []option.RequestOption{option.WithAPIKey(key)}
 
 	if config.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(config.BaseURL))
