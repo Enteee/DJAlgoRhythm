@@ -12,6 +12,13 @@ import (
 	"djalgorhythm/internal/core"
 )
 
+// The provider names accepted by --llm-provider.
+const (
+	providerOpenAI    = "openai"
+	providerAnthropic = "anthropic"
+	providerOllama    = "ollama"
+)
+
 const fallbackSearchQuery = "popular music"
 
 // Provider wraps an LLM client and provides a unified interface for AI operations.
@@ -32,16 +39,22 @@ type Client interface {
 }
 
 // NewProvider creates a new LLM provider based on the configuration.
+//
+// Choosing a provider chooses a transport and nothing else. The prompts, the
+// parsing and the fallbacks are the same whichever one answers, so they live
+// once in chatClient rather than once per backend.
 func NewProvider(config *core.LLMConfig, logger *zap.Logger) (*Provider, error) {
-	var client Client
-	var err error
+	var (
+		backend completer
+		err     error
+	)
 
 	switch config.Provider {
-	case "openai":
-		client, err = NewOpenAIClient(config, logger)
-	case "anthropic":
+	case providerOpenAI:
+		backend, err = newOpenAICompleter(config, logger)
+	case providerAnthropic:
 		return nil, errors.New("anthropic provider not yet implemented - please use openai or ollama")
-	case "ollama":
+	case providerOllama:
 		return nil, errors.New("ollama provider not yet implemented - please use openai for now")
 	case "none", "":
 		return nil, errors.New("AI provider is required - please configure one of: openai, anthropic, ollama")
@@ -57,7 +70,7 @@ func NewProvider(config *core.LLMConfig, logger *zap.Logger) (*Provider, error) 
 	return &Provider{
 		config: config,
 		logger: logger,
-		client: client,
+		client: newChatClient(backend, logger),
 	}, nil
 }
 

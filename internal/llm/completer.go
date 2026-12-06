@@ -1,0 +1,350 @@
+package llm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+
+	"go.uber.org/zap"
+
+	"djalgorhythm/internal/core"
+)
+
+// callKind names the six questions the bot ever asks.
+//
+// The kind crosses the seam instead of a temperature and a token budget,
+// because those do not mean the same thing to every backend and one of them
+// is not accepted at all: from API version 2026-10-21 Anthropic returns 400
+// for any request carrying temperature, at any value, on every model. A
+// shared struct with a temperature in it compiles, passes every test against
+// a fake, and fails only in production.
+//
+// A switch rather than a map, so the exhaustive linter makes a seventh
+// question impossible to add without tuning it in every backend.
+type callKind uint8
+
+const (
+	callChatter callKind = iota
+	callPriority
+	callHelp
+	callMood
+	callRanking
+	callExtraction
+)
+
+// String names the call for logs.
+func (k callKind) String() string {
+	switch k {
+	case callChatter:
+		return "chatter detection"
+	case callPriority:
+		return "priority detection"
+	case callHelp:
+		return "help detection"
+	case callMood:
+		return "track mood"
+	case callRanking:
+		return "track ranking"
+	case callExtraction:
+		return "song extraction"
+	default:
+		return "unknown"
+	}
+}
+
+// completion is one question put to a model.
+type completion struct {
+	kind callKind
+	// system is the instruction; user is what the room actually said.
+	system string
+	user   string
+}
+
+// completer is the whole of what a backend has to do: answer a question with
+// text.
+//
+// Everything above this line — the prompts, the parsing, the fallbacks — is
+// the same whichever model answers, so it lives in one place and each backend
+// implements only the part that genuinely differs. Two copies of six methods
+// would be two sets of behavior pretending to be one, and the difference
+// would surface as "the bot acts strangely since I switched providers".
+type completer interface {
+	complete(ctx context.Context, req completion) (string, error)
+	// model is the model actually in use, resolved default and all. Logged on
+	// every call and named by the startup probe, because a wrong model is the
+	// failure that looks like no failure.
+	model() string
+	// provider names the backend, for the same reason.
+	provider() string
+}
+
+// chatClient answers the dispatcher's six questions through any completer.
+type chatClient struct {
+	llm    completer
+	logger *zap.Logger
+}
+
+// newChatClient wires a backend up to the shared behavior.
+func newChatClient(llm completer, logger *zap.Logger) *chatClient {
+	return &chatClient{llm: llm, logger: logger}
+}
+
+// ask puts one question to the model and returns the trimmed reply.
+func (c *chatClient) ask(ctx context.Context, req completion) (string, error) {
+	c.logger.Debug("Asking the model",
+		zap.Stringer("what", req.kind),
+		zap.String("provider", c.llm.provider()),
+		zap.String("model", c.llm.model()))
+
+	reply, err := c.llm.complete(ctx, req)
+	if err != nil {
+		// Logged with the resolved model rather than the configured one. The
+		// configured one is usually empty, and a log line reading `"model": ""`
+		// is how a retired default went unnoticed through every single call.
+		c.logger.Error("The model could not be reached",
+			zap.Stringer("what", req.kind),
+			zap.String("provider", c.llm.provider()),
+			zap.String("model", c.llm.model()),
+			zap.Error(err))
+
+		return "", err
+	}
+
+	return strings.TrimSpace(reply), nil
+}
+
+// classifierAnswer is how all three classifier prompts reply.
+//
+// One shape rather than three near-identical ones, because the three differ
+// only in what they call the verdict and each prompt fills in exactly the
+// field it was asked about. Three structs meant three methods that read
+// identically, which the duplication linter noticed and which the old code
+// answered with three suppressions.
+type classifierAnswer struct {
+	IsNotMusicRequest bool    `json:"is_not_music_request"`
+	IsPriorityRequest bool    `json:"is_priority_request"`
+	IsHelpRequest     bool    `json:"is_help_request"`
+	Confidence        float64 `json:"confidence"`
+	Reasoning         string  `json:"reasoning,omitempty"`
+}
+
+// classify asks a yes/no question whose answer comes back as a JSON object.
+func (c *chatClient) classify(ctx context.Context, kind callKind, system, text string) (classifierAnswer, error) {
+	var answer classifierAnswer
+
+	if strings.TrimSpace(text) == "" {
+		return answer, errors.New("empty text provided")
+	}
+
+	reply, err := c.ask(ctx, completion{kind: kind, system: system, user: text})
+	if err != nil {
+		return answer, err
+	}
+
+	if err := decodeJSONReply(reply, &answer); err != nil {
+		c.logger.Error("Could not read the model's answer",
+			zap.Stringer("what", kind),
+			zap.String("reply", reply),
+			zap.Error(err))
+
+		return answer, fmt.Errorf("failed to parse the model's reply: %w", err)
+	}
+
+	c.logger.Debug("Classified",
+		zap.Stringer("what", kind),
+		zap.Float64("confidence", answer.Confidence),
+		zap.String("reasoning", answer.Reasoning))
+
+	return answer, nil
+}
+
+// IsNotMusicRequest reports whether a message is conversation rather than a
+// request.
+func (c *chatClient) IsNotMusicRequest(ctx context.Context, text string) (bool, error) {
+	answer, err := c.classify(ctx, callChatter, buildChatterDetectionPrompt(), text)
+	if err != nil {
+		// An empty message is chatter and nothing else. Any other unanswerable
+		// question lets the message through, because discarding a real request is
+		// worse than processing a greeting.
+		return strings.TrimSpace(text) == "", err
+	}
+
+	return answer.IsNotMusicRequest, nil
+}
+
+// IsPriorityRequest reports whether an administrator asked for a song now.
+func (c *chatClient) IsPriorityRequest(ctx context.Context, text string) (bool, error) {
+	answer, err := c.classify(ctx, callPriority, buildPriorityDetectionPrompt(), text)
+	if err != nil {
+		return false, err
+	}
+
+	return answer.IsPriorityRequest, nil
+}
+
+// IsHelpRequest reports whether somebody asked how the bot works.
+func (c *chatClient) IsHelpRequest(ctx context.Context, text string) (bool, error) {
+	answer, err := c.classify(ctx, callHelp, buildHelpRequestPrompt(), text)
+	if err != nil {
+		return false, err
+	}
+
+	return answer.IsHelpRequest, nil
+}
+
+// GenerateTrackMood describes what the room has been playing, as a search
+// phrase for finding more of it.
+//
+// It never returns an error. Every failure yields the fallback phrase, because
+// the caller uses this to keep music coming and a missing mood is a reason to
+// pick something generic, not a reason to stop.
+func (c *chatClient) GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error) {
+	if len(tracks) == 0 {
+		return fallbackSearchQuery, nil
+	}
+
+	reply, err := c.ask(ctx, completion{
+		kind:   callMood,
+		system: buildTrackMoodPrompt(),
+		user:   describeTracksForMood(tracks),
+	})
+	if err != nil || reply == "" {
+		c.logger.Warn("No mood to go on, searching for something generic instead",
+			zap.String("fallback", fallbackSearchQuery),
+			zap.Error(err))
+
+		return fallbackSearchQuery, nil
+	}
+
+	c.logger.Debug("Track mood generation completed",
+		zap.String("mood", reply),
+		zap.Int("tracks", len(tracks)))
+
+	return reply, nil
+}
+
+// describeTracksForMood lists tracks for the mood prompt, in a shuffled order.
+//
+// Shuffled because the model weights what it reads first, and the caller hands
+// these over in playlist order — without this, the mood would describe the top
+// of the playlist rather than the room.
+func describeTracksForMood(tracks []core.Track) string {
+	shuffled := make([]core.Track, len(tracks))
+	copy(shuffled, tracks)
+
+	// Shuffling only de-biases the order tracks appear in the prompt; it carries
+	// no security weight, so math/rand is the right tool here.
+	// #nosec G404 -- de-biases prompt order only, no security weight.
+	rand.Shuffle(len(shuffled), func(i, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+
+	var out strings.Builder
+
+	out.WriteString("Based on all these songs:\n")
+
+	for i := range shuffled {
+		fmt.Fprintf(&out, "- %s by %s", shuffled[i].Title, shuffled[i].Artist)
+
+		if shuffled[i].Album != "" {
+			fmt.Fprintf(&out, " (from %s)", shuffled[i].Album)
+		}
+
+		out.WriteString("\n")
+	}
+
+	return out.String()
+}
+
+// RankTracks orders search results by how well they match what was asked for.
+//
+// It returns no error: a ranking we could not get is not a reason to drop the
+// results, only a reason to keep Spotify's own order.
+func (c *chatClient) RankTracks(ctx context.Context, searchQuery string, tracks []core.Track) []core.Track {
+	if len(tracks) <= 1 {
+		// Nothing to order.
+		return tracks
+	}
+
+	reply, err := c.ask(ctx, completion{
+		kind:   callRanking,
+		system: rankingSystemPrompt,
+		user:   buildRankingRequest(searchQuery, tracks),
+	})
+	if err != nil || reply == "" {
+		c.logger.Warn("Could not rank the results, using the order they came in",
+			zap.String("searchQuery", searchQuery))
+
+		return tracks
+	}
+
+	ranked := parseTrackRanking(reply, tracks, c.logger)
+
+	c.logger.Info("Ranked tracks",
+		zap.String("searchQuery", searchQuery),
+		zap.Int("originalCount", len(tracks)),
+		zap.Int("rankedCount", len(ranked)),
+		zap.String("ranking", reply))
+
+	return ranked
+}
+
+// rankingSystemPrompt is inline rather than in prompts.go because, unlike the
+// five there, it is one line and inseparable from the request built below it.
+const rankingSystemPrompt = "You are a music expert helping to rank tracks by relevance to a search query."
+
+// buildRankingRequest numbers the candidates for the model to reorder.
+func buildRankingRequest(searchQuery string, tracks []core.Track) string {
+	var out strings.Builder
+
+	fmt.Fprintf(&out, "You are a music expert. Given the search query %q, rank these tracks by "+
+		"how well they match the search intent.\n\nTracks to rank:\n", searchQuery)
+
+	for i := range tracks {
+		fmt.Fprintf(&out, "%d. %s by %s", i+1, tracks[i].Title, tracks[i].Artist)
+
+		if tracks[i].Album != "" {
+			fmt.Fprintf(&out, " (from %s)", tracks[i].Album)
+		}
+
+		out.WriteString("\n")
+	}
+
+	fmt.Fprintf(&out, "\nRespond with only the track numbers in order of best match first "+
+		"(e.g., \"3,1,5,2,4\"). Consider genre, mood, tempo, and lyrical themes that would "+
+		"match the search query %q.", searchQuery)
+
+	return out.String()
+}
+
+// ExtractSongQuery turns "play that Queen song about the bike" into something
+// worth searching for.
+//
+// A failure falls back to the raw text, which Spotify's own search often copes
+// with perfectly well.
+func (c *chatClient) ExtractSongQuery(ctx context.Context, userText string) (string, error) {
+	if strings.TrimSpace(userText) == "" {
+		return "", errors.New("empty text provided")
+	}
+
+	reply, err := c.ask(ctx, completion{
+		kind:   callExtraction,
+		system: buildSongExtractionPrompt(),
+		user:   userText,
+	})
+	if err != nil || reply == "" {
+		c.logger.Warn("Could not tidy the request, searching for it as written",
+			zap.String("fallback", userText),
+			zap.Error(err))
+
+		return userText, nil
+	}
+
+	c.logger.Debug("Song extraction completed",
+		zap.String("original_text", userText),
+		zap.String("extracted_query", reply))
+
+	return reply, nil
+}

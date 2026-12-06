@@ -3,6 +3,8 @@ package llm
 import (
 	"strings"
 	"testing"
+
+	"djalgorhythm/internal/core"
 )
 
 // TestPromptsCarryNoGoSyntax guards against a string-concatenation refactor
@@ -12,15 +14,19 @@ import (
 // two tabs and `"` in the middle of the sentence describing the task — leftover
 // Go syntax sent verbatim to the model, in the one prompt an administrator's
 // "play this next" depends on.
+//
+// The ranking prompts are in here too now. They were the two the bot sends
+// that no builder produced, and so the two this guard could not see — which is
+// exactly the shape of prompt the original bug hid in.
 func TestPromptsCarryNoGoSyntax(t *testing.T) {
-	client := &OpenAIClient{}
-
 	prompts := map[string]string{
-		"priority detection": client.buildPriorityDetectionPrompt(),
-		"chatter detection":  client.buildChatterDetectionPrompt(),
-		"song extraction":    client.buildSongExtractionPrompt(),
-		"track mood":         client.buildTrackMoodPrompt(),
-		"help request":       client.buildHelpRequestPrompt(),
+		"priority detection": buildPriorityDetectionPrompt(),
+		"chatter detection":  buildChatterDetectionPrompt(),
+		"song extraction":    buildSongExtractionPrompt(),
+		"track mood":         buildTrackMoodPrompt(),
+		"help request":       buildHelpRequestPrompt(),
+		"ranking system":     rankingSystemPrompt,
+		"ranking request":    buildRankingRequest("a query", []core.Track{{Title: "T", Artist: "A"}}),
 	}
 
 	// Fragments that only appear if Go source leaked into the text.
