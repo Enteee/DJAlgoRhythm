@@ -74,12 +74,8 @@ func TestNoBotMessageShowsABareURL(t *testing.T) {
 
 		// Everything that confirms an addition.
 		"success.track_added": i18n.T("success.track_added", artist, title, track.URL),
-		"success.track_added_with_queue": i18n.T(
-			"success.track_added_with_queue", artist, title, track.URL, 3),
 		"success.admin_approved_and_added": i18n.T(
 			"success.admin_approved_and_added", artist, title, track.URL),
-		"success.admin_approved_and_added_queue": i18n.T(
-			"success.admin_approved_and_added_queue", artist, title, track.URL, 3),
 		"success.community_approved_and_added": i18n.T(
 			"success.community_approved_and_added", artist, title, track.URL),
 		"success.track_priority_playing": i18n.T(

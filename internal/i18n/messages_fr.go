@@ -48,14 +48,12 @@ var frenchMessages = map[string]string{
 		"Tu ajoutes ce morceau à la playlist ?",
 
 	// Success messages
-	"success.track_added":                    "Ajouté : [%[2]s de %[1]s](%[3]s)",
-	"success.track_added_with_queue":         "Ajouté : [%[2]s de %[1]s](%[3]s) — position %[4]d dans la file",
-	"success.admin_approved_and_added":       "✅ Validé par un admin et ajouté : [%[2]s de %[1]s](%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Validé par un admin et ajouté : [%[2]s de %[1]s](%[3]s) — position %[4]d dans la file",
-	"success.community_approved_and_added":   "✅ Validé par la salle et ajouté : [%[2]s de %[1]s](%[3]s)",
-	"success.track_priority_playing":         "🚀 Prochain morceau : [%[2]s de %[1]s](%[3]s)",
-	"success.track_priority_queued":          "🚀 En file, juste après ce qui est déjà prévu : [%[2]s de %[1]s](%[3]s)",
-	"success.duplicate":                      "Déjà dans la playlist.",
+	"success.track_added":                  "Ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Validé par un admin et ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.community_approved_and_added": "✅ Validé par la salle et ajouté : [%[2]s de %[1]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 Prochain morceau : [%[2]s de %[1]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 En file, juste après ce qui est déjà prévu : [%[2]s de %[1]s](%[3]s)",
+	"success.duplicate":                    "Déjà dans la playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

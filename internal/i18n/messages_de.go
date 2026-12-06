@@ -47,11 +47,8 @@ var germanMessages = map[string]string{
 		"Soll der Song in die Playlist?",
 
 	// Success messages
-	"success.track_added":              "Hinzugefügt: [%[2]s von %[1]s](%[3]s)",
-	"success.track_added_with_queue":   "Hinzugefügt: [%[2]s von %[1]s](%[3]s) – Platz %[4]d in der Warteschlange",
-	"success.admin_approved_and_added": "✅ Vom Admin freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Vom Admin freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s) – " +
-		"Platz %[4]d in der Warteschlange",
+	"success.track_added":                  "Hinzugefügt: [%[2]s von %[1]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Vom Admin freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
 	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Als Nächstes: [%[2]s von %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 In der Warteschlange, direkt nach dem, was schon dran ist: [%[2]s von %[1]s](%[3]s)",

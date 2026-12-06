@@ -43,14 +43,12 @@ var italianMessages = map[string]string{
 		"Aggiungo questo brano alla playlist?",
 
 	// Success messages
-	"success.track_added":                    "Aggiunto: [%[2]s di %[1]s](%[3]s)",
-	"success.track_added_with_queue":         "Aggiunto: [%[2]s di %[1]s](%[3]s) — posizione %[4]d in coda",
-	"success.admin_approved_and_added":       "✅ Approvato da un admin e aggiunto: [%[2]s di %[1]s](%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Approvato da un admin e aggiunto: [%[2]s di %[1]s](%[3]s) — posizione %[4]d in coda",
-	"success.community_approved_and_added":   "✅ Approvato dalla sala e aggiunto: [%[2]s di %[1]s](%[3]s)",
-	"success.track_priority_playing":         "🚀 Prossimo brano: [%[2]s di %[1]s](%[3]s)",
-	"success.track_priority_queued":          "🚀 In coda, subito dopo quello che è già in programma: [%[2]s di %[1]s](%[3]s)",
-	"success.duplicate":                      "È già nella playlist.",
+	"success.track_added":                  "Aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Approvato da un admin e aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.community_approved_and_added": "✅ Approvato dalla sala e aggiunto: [%[2]s di %[1]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 Prossimo brano: [%[2]s di %[1]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 In coda, subito dopo quello che è già in programma: [%[2]s di %[1]s](%[3]s)",
+	"success.duplicate":                    "È già nella playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

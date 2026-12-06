@@ -33,11 +33,8 @@ var swissGermanMessages = map[string]string{
 		"Wottsch das Lied zur Playlist hinzuefüege?",
 
 	// Success messages
-	"success.track_added":              "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
-	"success.track_added_with_queue":   "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s) - Warteschlange-Position: %[4]d",
-	"success.admin_approved_and_added": "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s) - " +
-		"Warteschlange-Position: %[4]d",
+	"success.track_added":                  "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
 	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 As Nächschts: [%[2]s vom %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 I de Warteschlange, grad nach dem wo scho dra isch: [%[2]s vom %[1]s](%[3]s)",

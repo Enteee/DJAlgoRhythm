@@ -70,28 +70,6 @@ func (d *Dispatcher) reactAddedWithMessage(
 		d.logger.Error("Failed to react with thumbs up", zap.Error(reactErr))
 	}
 
-	// Tell the requester where they are in the room's queue, which is the
-	// pending list: that is where an accepted request waits and where voting
-	// can still move it.
-	if queuePosition := d.pending.position(trackID); queuePosition > 0 {
-		if queueMessageKey := queuePositionMessageKey(messageKey); queueMessageKey != "" {
-			successMessage := d.withMention(originalMsg,
-				i18n.T(queueMessageKey, artist, title, track.URL, queuePosition))
-
-			replyID, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage)
-			if sendErr != nil {
-				d.logger.Error("Failed to send success message with queue position", zap.Error(sendErr))
-			}
-
-			// The reply names the song, so it is as natural a thing to react
-			// to as the request was.
-			d.rememberTrackMessage(replyID, trackID)
-
-			return
-		}
-	}
-
-	// Use basic message format without queue position
 	successMessage := d.withMention(originalMsg,
 		i18n.T(messageKey, artist, title, track.URL))
 
@@ -311,22 +289,6 @@ func (d *Dispatcher) trackMoodText(mood string) any {
 	}
 
 	return mood
-}
-
-// queuePositionMessageKey returns the variant of a success message that carries
-// a queue position, or "" when that message has no such variant.
-//
-// A priority confirmation is one with none: it is not waiting in the room's
-// queue, so a position would be meaningless.
-func queuePositionMessageKey(messageKey string) string {
-	switch messageKey {
-	case "success.track_added":
-		return "success.track_added_with_queue"
-	case "success.admin_approved_and_added":
-		return "success.admin_approved_and_added_queue"
-	default:
-		return ""
-	}
 }
 
 // replyPrivately answers one person where only they can see it.

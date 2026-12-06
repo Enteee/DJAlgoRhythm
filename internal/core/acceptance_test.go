@@ -137,64 +137,6 @@ func TestARequestWeCannotDescribeIsRefused(t *testing.T) {
 	}
 }
 
-// TestQueuePositionCountsTheRoomsQueue covers a number that was always either
-// absent or wrong.
-//
-// It used to be counted over the shadow queue — what has already been handed to
-// Spotify — where a freshly accepted request is not, and usually never will be,
-// because it is promoted straight out of pending at that moment. So the
-// confirmation either carried no position or, if the filler happened to push the
-// track first, the number one.
-func TestQueuePositionCountsTheRoomsQueue(t *testing.T) {
-	queue := newPendingQueue()
-	queue.add(track("first", 3), "ana")
-	queue.add(track("second", 3), "ben")
-	queue.add(track("third", 3), "cal")
-
-	for trackID, want := range map[string]int{"first": 1, "second": 2, "third": 3} {
-		if got := queue.position(trackID); got != want {
-			t.Errorf("position(%q) = %d, want %d", trackID, got, want)
-		}
-	}
-
-	// Zero for a track nobody is waiting on, which is what suppresses the
-	// position from the message entirely.
-	if got := queue.position("never-asked-for"); got != 0 {
-		t.Errorf("position of an unrequested track = %d, want 0", got)
-	}
-}
-
-// TestQueuePositionFollowsTheVoting is the point of reporting it at all: the
-// number has to mean the same thing the queue panel shows.
-func TestQueuePositionFollowsTheVoting(t *testing.T) {
-	queue := newPendingQueue()
-	queue.add(track("first", 3), "ana")
-	second := queue.add(track("second", 3), "ben")
-
-	if err := queue.vote(second.ID, "cal", VoteUp); err != nil {
-		t.Fatalf("vote: %v", err)
-	}
-
-	if got := queue.position("second"); got != 1 {
-		t.Fatalf("position of a voted-up track = %d, want 1", got)
-	}
-}
-
-// TestAPriorityConfirmationCarriesNoQueuePosition keeps the number off a message
-// where it would be meaningless: a priority track is not waiting in the room's
-// queue at all.
-func TestAPriorityConfirmationCarriesNoQueuePosition(t *testing.T) {
-	for _, key := range []string{"success.track_priority_playing", "success.track_priority_queued"} {
-		if got := queuePositionMessageKey(key); got != "" {
-			t.Errorf("queuePositionMessageKey(%q) = %q, want no position variant", key, got)
-		}
-	}
-
-	if got := queuePositionMessageKey("success.track_added"); got != "success.track_added_with_queue" {
-		t.Errorf("queuePositionMessageKey for a plain add = %q", got)
-	}
-}
-
 // TestARemovalDuringAPushIsRefusedRatherThanIgnored covers the removal that
 // reported success and then played anyway.
 //
@@ -263,13 +205,13 @@ func TestPlayNextHandsTheTrackOverAndLocksIt(t *testing.T) {
 
 	// It left the pending list, so the panel shows it in the committed zone
 	// rather than twice.
-	if got := dispatcher.pending.position("chosen"); got != 0 {
-		t.Fatalf("chosen is still pending at position %d", got)
+	if _, waiting := dispatcher.pending.entryIDForTrack("chosen"); waiting {
+		t.Fatal("chosen is still waiting in the pending queue")
 	}
 
 	// The track somebody else asked for is untouched and still waiting.
-	if got := dispatcher.pending.position("first"); got != 1 {
-		t.Fatalf("the other request moved to position %d, want 1", got)
+	if remaining := dispatcher.pending.snapshot(); len(remaining) != 1 || remaining[0].Track.ID != "first" {
+		t.Fatalf("pending = %v, want only the other request", ids(remaining))
 	}
 
 	// And it must not be offered by the walk again, nor move the cursor: a

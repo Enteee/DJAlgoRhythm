@@ -48,14 +48,12 @@ var englishMessages = map[string]string{
 		"Do you approve adding this song to the playlist?",
 
 	// Success messages
-	"success.track_added":                    "Added: [%[1]s - %[2]s](%[3]s)",
-	"success.track_added_with_queue":         "Added: [%[1]s - %[2]s](%[3]s) - Queue position: %[4]d",
-	"success.admin_approved_and_added":       "✅ Admin approved and added: [%[1]s - %[2]s](%[3]s)",
-	"success.admin_approved_and_added_queue": "✅ Admin approved and added: [%[1]s - %[2]s](%[3]s) - Queue position: %[4]d",
-	"success.community_approved_and_added":   "✅ Community approved and added: [%[1]s - %[2]s](%[3]s)",
-	"success.track_priority_playing":         "🚀 Up next: [%[1]s - %[2]s](%[3]s)",
-	"success.track_priority_queued":          "🚀 Queued, right after what is already lined up: [%[1]s - %[2]s](%[3]s)",
-	"success.duplicate":                      "Already in playlist.",
+	"success.track_added":                  "Added: [%[1]s - %[2]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Admin approved and added: [%[1]s - %[2]s](%[3]s)",
+	"success.community_approved_and_added": "✅ Community approved and added: [%[1]s - %[2]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 Up next: [%[1]s - %[2]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 Queued, right after what is already lined up: [%[1]s - %[2]s](%[3]s)",
+	"success.duplicate":                    "Already in playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
