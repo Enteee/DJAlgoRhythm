@@ -25,6 +25,10 @@ export default {
   'chat.unreadOverflow': '99+',
   'chat.closePanel': 'Chiudi il pannello',
 
+  'loading.connecting': 'Connessione alla sala…',
+  'loading.stillTrying':
+    'Continuo a provare. I link di invito cambiano al riavvio: chiedine uno nuovo se non si risolve.',
+
   'message.privateTag': 'solo tu',
   'message.quoteGone': 'Il messaggio originale non c’è più',
   'message.reactionCount': { one: '{count} reazione', other: '{count} reazioni' },

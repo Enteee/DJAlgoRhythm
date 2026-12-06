@@ -348,3 +348,40 @@ func (f *Frontend) UpdateQueue(view *core.QueueView) {
 func (f *Frontend) SetReactionHandler(handler func(ctx context.Context, ev chat.ReactionEvent)) {
 	f.hub.setReactionHandler(handler)
 }
+
+// deliveryPollInterval is how often WaitForDelivery re-checks the queues.
+const deliveryPollInterval = 20 * time.Millisecond
+
+// WaitForDelivery blocks until everything already sent has reached the
+// sockets, or until within elapses.
+//
+// This exists for the goodbye. Sending is asynchronous — a message is put on
+// each connection's queue and written by that connection's own goroutine — so
+// a process that sends and then exits says goodbye to nobody. The room's last
+// message was reliably the one message it never delivered.
+//
+// It waits on the queues draining rather than sleeping a fixed time, so an
+// empty room shuts down immediately and a busy one gets as long as it needs up
+// to the cap. Draining means handed to the socket, not acknowledged by the
+// browser; there is no acknowledgement to wait for, which is why there is still
+// a short settle afterwards at the call site.
+func (f *Frontend) WaitForDelivery(ctx context.Context, within time.Duration) {
+	deadline := time.NewTimer(within)
+	defer deadline.Stop()
+
+	poll := time.NewTicker(deliveryPollInterval)
+	defer poll.Stop()
+
+	for f.hub.pendingDeliveries() > 0 {
+		select {
+		case <-poll.C:
+		case <-deadline.C:
+			f.logger.Warn("Gave up waiting for the last messages to go out",
+				zap.Int("stillQueued", f.hub.pendingDeliveries()))
+
+			return
+		case <-ctx.Done():
+			return
+		}
+	}
+}

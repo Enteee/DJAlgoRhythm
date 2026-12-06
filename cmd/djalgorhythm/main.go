@@ -464,12 +464,28 @@ func createLLMProvider() (core.LLMProvider, error) {
 func runServices(ctx context.Context, svcs *services) error {
 	g, gCtx := errgroup.WithContext(ctx)
 
+	// The web server is deliberately not stopped by gCtx. It outlives the
+	// shutdown signal just long enough for the goodbye to reach open browsers:
+	// stopping it first closes every socket, and the room's last message
+	// became the one message it never delivered.
+	httpCtx, stopHTTP := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopHTTP()
+
 	g.Go(func() error {
-		return svcs.httpServer.Start(gCtx)
+		return svcs.httpServer.Start(httpCtx)
 	})
 
 	g.Go(func() error {
 		return svcs.dispatcher.Start(gCtx)
+	})
+
+	g.Go(func() error {
+		<-gCtx.Done()
+
+		svcs.sayGoodbye(ctx)
+		stopHTTP()
+
+		return nil
 	})
 
 	logger.Info("DJAlgoRhythm started successfully",
@@ -477,24 +493,36 @@ func runServices(ctx context.Context, svcs *services) error {
 
 	if err := g.Wait(); err != nil {
 		logger.Error("DJAlgoRhythm stopped with error", zap.Error(err))
-		// Still call Stop to send shutdown message
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGracePeriod)
-		defer shutdownCancel()
-		if stopErr := svcs.dispatcher.Stop(shutdownCtx); stopErr != nil {
-			logger.Debug("Failed to stop dispatcher gracefully", zap.Error(stopErr))
-		}
+
 		return err
 	}
 
-	// Graceful shutdown - call Stop to send shutdown message
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGracePeriod)
-	defer shutdownCancel()
-	if err := svcs.dispatcher.Stop(shutdownCtx); err != nil {
+	logger.Info("DJAlgoRhythm stopped gracefully")
+
+	return nil
+}
+
+// sayGoodbye posts the shutdown message and waits for it to go out.
+//
+// Both halves matter. Sending is asynchronous, so a process that sends and
+// exits says goodbye to nobody; and the wait is bounded, because a browser
+// that has wandered off must not hold the shutdown open.
+func (s *services) sayGoodbye(ctx context.Context) {
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownGracePeriod)
+	defer cancel()
+
+	if err := s.dispatcher.Stop(shutdownCtx); err != nil {
 		logger.Debug("Failed to stop dispatcher gracefully", zap.Error(err))
 	}
 
-	logger.Info("DJAlgoRhythm stopped gracefully")
-	return nil
+	waiter, ok := s.frontend.(interface {
+		WaitForDelivery(ctx context.Context, within time.Duration)
+	})
+	if !ok {
+		return
+	}
+
+	waiter.WaitForDelivery(shutdownCtx, gracefulShutdownDelay*time.Second)
 }
 
 func validateConfig() error {

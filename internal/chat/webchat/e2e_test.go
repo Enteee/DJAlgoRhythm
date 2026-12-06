@@ -870,3 +870,57 @@ func TestPostingRequiresAChosenName(t *testing.T) {
 		t.Fatal("A named member's message never reached the dispatcher")
 	}
 }
+
+// TestTheGoodbyeReachesOpenBrowsers covers the message the room never saw.
+//
+// Sending is asynchronous: a message is queued per connection and written by
+// that connection's own goroutine. The process used to shut the web server
+// down and only then compose its farewell, so every socket was already closed
+// and the last thing the room was told was nothing at all.
+func TestTheGoodbyeReachesOpenBrowsers(t *testing.T) {
+	room := newTestRoom(t, nil)
+	listener := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	if _, err := room.frontend.SendText(
+		context.Background(), room.frontend.RoomID(), "", i18n.Raw("going offline"),
+	); err != nil {
+		t.Fatalf("SendText: %v", err)
+	}
+
+	// What shutdown now waits on before letting the server go.
+	room.frontend.WaitForDelivery(context.Background(), time.Second)
+
+	if queued := room.frontend.hub.pendingDeliveries(); queued != 0 {
+		t.Fatalf("%d message(s) still queued after waiting for delivery", queued)
+	}
+
+	got := listener.awaitMessage(t, func(m *wireMessage) bool { return m.Text == "going offline" })
+	if got == nil {
+		t.Fatal("the goodbye never arrived")
+	}
+}
+
+// TestWaitingForDeliveryGivesUp keeps a browser that has wandered off from
+// holding the shutdown open: the wait is bounded, not hopeful.
+func TestWaitingForDeliveryGivesUp(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	// A connection that never drains, which is what a frozen tab looks like.
+	stuck := newConnection("u_frozen", func() {})
+	stuck.out <- &serverEvent{Type: eventMessage}
+
+	room.frontend.hub.mu.Lock()
+	room.frontend.hub.conns[999] = stuck
+	room.frontend.hub.mu.Unlock()
+
+	started := time.Now()
+	room.frontend.WaitForDelivery(context.Background(), 150*time.Millisecond)
+
+	if waited := time.Since(started); waited > time.Second {
+		t.Fatalf("waited %v for a connection that never drains, want it bounded", waited)
+	}
+
+	if queued := room.frontend.hub.pendingDeliveries(); queued == 0 {
+		t.Fatal("the test did not actually leave anything queued")
+	}
+}

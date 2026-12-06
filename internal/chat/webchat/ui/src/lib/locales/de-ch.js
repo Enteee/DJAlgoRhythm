@@ -29,6 +29,10 @@ export default {
   'chat.jumpLatest': 'Zu de nöiste Nachrichte springe',
   'chat.closePanel': 'Zuemache',
 
+  'loading.connecting': 'Verbinde mit em Ruum…',
+  'loading.stillTrying':
+    'Probiers witer. Iladigs-Links ändered bim Neustart — frog nach eme neue, wenn das blibt.',
+
   'message.privateTag': 'nume du',
   'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktione' },

@@ -28,6 +28,10 @@ export default {
   'chat.unreadOverflow': '99+',
   'chat.closePanel': 'Bereich schliessen',
 
+  'loading.connecting': 'Verbinde mit dem Raum…',
+  'loading.stillTrying':
+    'Versuche es weiter. Einladungslinks ändern sich beim Neustart — hol dir einen neuen, falls das bleibt.',
+
   'message.privateTag': 'nur du',
   'message.quoteGone': 'Die ursprüngliche Nachricht ist nicht mehr da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktionen' },

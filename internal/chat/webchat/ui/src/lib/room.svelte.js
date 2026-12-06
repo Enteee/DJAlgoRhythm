@@ -47,6 +47,19 @@ class Room {
   sentCount = $state(0);
   connected = $state(false);
   /**
+   * Whether the room has ever finished loading — set by the first hello.
+   *
+   * Distinct from connected, which drops on every reconnect: a brief blip
+   * mid-party should not blank the room back to a loading screen.
+   */
+  ready = $state(false);
+  /**
+   * Consecutive failed attempts to open the socket. After a restart the
+   * invite tokens change, so a link from before it stops working and would
+   * otherwise retry silently for ever behind a spinner.
+   */
+  attempts = $state(0);
+  /**
    * The transient notice, as a catalog key plus its variables rather than a
    * finished sentence: a notice on screen has to follow a language switch, and
    * the server sends a stable code for exactly that reason.
@@ -93,6 +106,7 @@ class Room {
 
     socket.onopen = () => {
       this.connected = true;
+      this.attempts = 0;
       this.#reconnectDelay = RECONNECT_DELAY_MS;
     };
 
@@ -106,6 +120,7 @@ class Room {
 
     socket.onclose = () => {
       this.connected = false;
+      this.attempts++;
       setTimeout(() => this.connect(), this.#reconnectDelay);
       // Back off so a server that stays down is not hammered.
       this.#reconnectDelay = Math.min(this.#reconnectDelay * 2, RECONNECT_MAX_MS);
@@ -158,6 +173,8 @@ class Room {
   }
 
   #applyHello(event) {
+    this.ready = true;
+
     if (event.self) {
       this.self = event.self;
     }

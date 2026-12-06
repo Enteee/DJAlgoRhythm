@@ -15,6 +15,8 @@
   const BOTTOM_SLOP_PX = 48;
   /** Breathing room between the emoji picker and the button or screen edge. */
   const PICKER_GAP_PX = 8;
+  /** Failed connection attempts before the loading screen explains itself. */
+  const RETRY_HINT_AFTER = 3;
 
   let invitesOpen = $state(false);
   let queueOpen = $state(false);
@@ -460,7 +462,73 @@
   <NamePrompt />
 {/if}
 
+<!-- Shown until the first hello arrives, not whenever the socket is down: a
+     reconnect mid-party is a blip the bar reports, and blanking the whole room
+     back to a loading screen over it would be worse than the blip. -->
+{#if !room.ready}
+  <div class="loading" role="status" aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span>
+    <p>{t('loading.connecting')}</p>
+    {#if room.attempts >= RETRY_HINT_AFTER}
+      <!-- The invite tokens are minted fresh each run, so a link from before a
+           restart will retry for ever behind a spinner saying nothing. -->
+      <p class="hint">{t('loading.stillTrying')}</p>
+    {/if}
+  </div>
+{/if}
+
 <style>
+  /* Covers everything: until the first hello there is no room to look at,
+     and a half-drawn shell reads as broken rather than loading. */
+  .loading {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+    padding: 2rem;
+    text-align: center;
+    background: var(--bg);
+    color: var(--dim);
+  }
+
+  .loading p {
+    margin: 0;
+  }
+
+  .loading .hint {
+    max-width: 22rem;
+    font-size: 0.85em;
+    opacity: 0.8;
+  }
+
+  .spinner {
+    width: 2rem;
+    height: 2rem;
+    border: 2px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* A spinner is motion for its own sake; anyone who has asked for less of it
+     still gets the text, which is the part that carries the meaning. */
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+      border-top-color: var(--line);
+      opacity: 0.6;
+    }
+  }
   .bar {
     display: flex;
     align-items: center;

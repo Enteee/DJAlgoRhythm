@@ -739,3 +739,17 @@ func (h *Hub) notifyReaction(ctx context.Context, ev chat.ReactionEvent) {
 	// the queue if the person closes the tab a moment later.
 	go handler(context.WithoutCancel(ctx), ev)
 }
+
+// pendingDeliveries counts events queued for connections but not yet handed to
+// a socket.
+func (h *Hub) pendingDeliveries() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	queued := 0
+	for _, c := range h.conns {
+		queued += len(c.out)
+	}
+
+	return queued
+}
