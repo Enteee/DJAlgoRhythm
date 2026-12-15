@@ -384,12 +384,26 @@
 
   /* A portrait or small screen: stack instead of squeezing three columns. */
   @media (max-aspect-ratio: 1/1) {
+    /* Each row as tall as what is in it. With plain auto rows and the
+       sections' min-height: 0 the grid squeezed all three into one screen
+       height, and the chat slid up over the title and the cover. */
     .screen {
       grid-template-columns: 1fr;
-      grid-auto-rows: auto;
+      grid-auto-rows: max-content;
       height: auto;
       min-height: 100vh;
       overflow: visible;
+    }
+
+    section,
+    aside {
+      min-height: auto;
+    }
+
+    /* Stacked, there is no remaining height for the queue to fill. */
+    .queue {
+      flex: none;
+      max-height: 40vh;
     }
 
     .messages {
