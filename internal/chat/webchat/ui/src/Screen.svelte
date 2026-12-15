@@ -49,8 +49,8 @@
   });
 
   // One look per song, chosen by the song, so a reload keeps it.
-  // ?look=blobs or ?look=shader pins one, for trying them out on a beamer.
-  const LOOKS = ['blobs', 'shader'];
+  // ?look=blobs|shader|spectrum|particles pins one, for trying them on a beamer.
+  const LOOKS = ['blobs', 'shader', 'spectrum', 'particles'];
   const pinnedLook = new URLSearchParams(location.search).get('look');
   const look = $derived.by(() => {
     if (LOOKS.includes(pinnedLook)) return pinnedLook;

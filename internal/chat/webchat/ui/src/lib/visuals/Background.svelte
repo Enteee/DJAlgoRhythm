@@ -1,14 +1,20 @@
 <script>
   // The big screen's moving background: the cover's colours, moving with the
-  // music. Two looks (see renderers.js) chosen by the caller; this component
+  // music. Several looks (see renderers.js) chosen by the caller; this component
   // owns the canvas, the animation loop and the colour cross-fade.
-  import { blobRenderer, shaderRenderer } from './renderers.js';
+  import {
+    SPECTRUM_BANDS,
+    blobRenderer,
+    particleRenderer,
+    shaderRenderer,
+    spectrumRenderer,
+  } from './renderers.js';
   import { FALLBACK_PALETTE, loadPalette } from './palette.js';
 
   /**
    * @type {{
    *   cover: string,
-   *   look: 'blobs' | 'shader',
+   *   look: 'blobs' | 'shader' | 'spectrum' | 'particles',
    *   playing: boolean,
    *   audio: import('./audio.js').AudioLevels,
    * }}
@@ -49,7 +55,12 @@
   $effect(() => {
     if (!canvas) return;
 
-    const renderer = (look === 'shader' && shaderRenderer(canvas)) || blobRenderer(canvas);
+    const pick = {
+      shader: shaderRenderer,
+      spectrum: spectrumRenderer,
+      particles: particleRenderer,
+    }[look];
+    const renderer = pick?.(canvas) || blobRenderer(canvas);
     if (!renderer) return;
 
     const resize = () => {
@@ -81,7 +92,8 @@
         }
       }
 
-      renderer.draw({ palette: current, time, ...levels, pulse });
+      const spectrum = audio.spectrum(SPECTRUM_BANDS, now, playing);
+      renderer.draw({ palette: current, time, ...levels, pulse, spectrum });
 
       if (!reducedMotion) frame = requestAnimationFrame(draw);
     }

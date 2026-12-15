@@ -10,7 +10,15 @@
 /** The PipeWire node's description, which is what Chromium shows as its label. */
 const SOURCE_LABEL = 'DJAlgoRhythm visuals';
 
-const FFT_SIZE = 1024;
+// 2048 at 48 kHz is ~23 Hz per bin: enough to tell the bottom octaves of the
+// spectrum apart, where a kick and a bass line live.
+const FFT_SIZE = 2048;
+
+/** Range the spectrum looks spans, log-spaced like hearing. */
+const SPECTRUM_HZ = [40, 16000];
+/** Per-band smoothing for the spectrum: quick up, slow down, like a meter. */
+const SPECTRUM_ATTACK = 0.6;
+const SPECTRUM_RELEASE = 0.12;
 
 /** Band edges in Hz. */
 const BASS_HZ = [20, 150];
@@ -39,6 +47,31 @@ const BREATH_PERIOD_MS = 8000;
 /** Levels with nothing playing: still, rather than dead. */
 const IDLE = Object.freeze({ bass: 0, mid: 0, high: 0, beat: false });
 
+/**
+ * Splits [low, high] Hz into `count` log-spaced bands and returns each band's
+ * FFT bin range as [from, to] (inclusive). Every band gets at least one bin and
+ * the ranges never go backwards, so the bottom bands -- narrower than a bin --
+ * repeat a bin rather than reading nothing.
+ *
+ * @returns {Array<[number, number]>}
+ */
+export function bandEdges(count, sampleRate, fftSize, [low, high] = SPECTRUM_HZ) {
+  const hzPerBin = sampleRate / fftSize;
+  const lastBin = fftSize / 2 - 1;
+  const ratio = high / low;
+  const edges = [];
+
+  for (let i = 0; i < count; i++) {
+    const fromHz = low * ratio ** (i / count);
+    const toHz = low * ratio ** ((i + 1) / count);
+    const from = Math.min(lastBin, Math.max(1, Math.floor(fromHz / hzPerBin)));
+    const to = Math.min(lastBin, Math.max(from, Math.ceil(toHz / hzPerBin) - 1));
+    edges.push([from, to]);
+  }
+
+  return edges;
+}
+
 export class AudioLevels {
   /** Whether real audio is driving the levels. */
   active = false;
@@ -52,6 +85,9 @@ export class AudioLevels {
   #peak = { bass: PEAK_FLOOR, mid: PEAK_FLOOR, high: PEAK_FLOOR };
   #bassAverage = 0;
   #lastBeat = 0;
+  #edges = null;
+  #spectrum = null;
+  #spectrumPeak = PEAK_FLOOR;
 
   /**
    * Tries to attach to the visuals source. Resolves either way; `active` says
@@ -148,6 +184,50 @@ export class AudioLevels {
     return { bass, mid, high, beat };
   }
 
+  /**
+   * The spectrum as `count` log-spaced bands, each 0-1, from the frame the last
+   * levels() call read. One shared rolling peak normalises them, so the shape
+   * between bands survives (bass louder than treble stays visible).
+   *
+   * @param {number} count
+   * @param {number} now performance.now()
+   * @param {boolean} playing
+   * @returns {Float32Array}
+   */
+  spectrum(count, now, playing) {
+    if (this.#spectrum?.length !== count) {
+      this.#spectrum = new Float32Array(count);
+      this.#edges = null;
+    }
+
+    if (!this.active) {
+      fakeSpectrum(this.#spectrum, now, playing);
+      return this.#spectrum;
+    }
+
+    this.#edges ??= bandEdges(count, this.#context.sampleRate, FFT_SIZE);
+
+    let loudest = 0;
+    const raw = this.#edges.map(([from, to]) => {
+      let sum = 0;
+      for (let i = from; i <= to; i++) sum += this.#bins[i];
+      const level = sum / ((to - from + 1) * 255);
+      loudest = Math.max(loudest, level);
+      return level;
+    });
+
+    this.#spectrumPeak = Math.max(loudest, this.#spectrumPeak * PEAK_DECAY, PEAK_FLOOR);
+
+    for (let i = 0; i < count; i++) {
+      const level = Math.min(1, raw[i] / this.#spectrumPeak);
+      const previous = this.#spectrum[i];
+      const rate = level > previous ? SPECTRUM_ATTACK : SPECTRUM_RELEASE;
+      this.#spectrum[i] = previous + (level - previous) * rate;
+    }
+
+    return this.#spectrum;
+  }
+
   /** One band's level: mean magnitude, normalised by its peak, smoothed. */
   #band(name, [low, high]) {
     const hzPerBin = this.#context.sampleRate / FFT_SIZE;
@@ -177,4 +257,22 @@ function breathing(now) {
   const swell = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI);
 
   return { bass: 0.25 + 0.25 * swell, mid: 0.3, high: 0.15 + 0.1 * swell, beat: false };
+}
+
+/**
+ * A spectrum-shaped stand-in without audio: a gentle downward slope (music
+ * has more energy low than high) with slow waves running across it. Flat
+ * zero when nothing plays.
+ */
+function fakeSpectrum(out, now, playing) {
+  for (let i = 0; i < out.length; i++) {
+    if (!playing) {
+      out[i] = 0;
+      continue;
+    }
+
+    const x = i / out.length;
+    const wave = 0.5 + 0.5 * Math.sin(now / 1400 + x * 9) * Math.sin(now / 2300 - x * 4);
+    out[i] = (0.55 - 0.35 * x) * (0.4 + 0.6 * wave);
+  }
 }

@@ -20,8 +20,49 @@ const BACKGROUND = [15, 17, 21];
  *   mid: number,
  *   high: number,
  *   pulse: number,
+ *   spectrum: Float32Array,
  * }} Scene
  */
+
+/** How many bands the spectrum looks ask for. */
+export const SPECTRUM_BANDS = 64;
+
+/** CSS colour from a palette entry, at an alpha. */
+function rgba([r, g, b], alpha) {
+  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha})`;
+}
+
+/** Linear blend between two palette colours. */
+function mixColour(a, b, t) {
+  return [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t);
+}
+
+/** A colour at position t (0-1) along the palette, wrapping round. */
+function along(palette, t) {
+  const scaled = (((t % 1) + 1) % 1) * palette.length;
+  const i = Math.floor(scaled);
+  return mixColour(palette[i], palette[(i + 1) % palette.length], scaled - i);
+}
+
+/** Paints the dark ground plus a soft glow of the first colour that breathes with the bass. */
+function ground(context, width, height, palette, bass) {
+  context.globalCompositeOperation = 'source-over';
+  context.fillStyle = `rgb(${BACKGROUND.join()})`;
+  context.fillRect(0, 0, width, height);
+
+  const glow = context.createRadialGradient(
+    width / 2,
+    height / 2,
+    0,
+    width / 2,
+    height / 2,
+    Math.max(width, height) * 0.6,
+  );
+  glow.addColorStop(0, rgba(palette[0], 0.18 + 0.12 * bass));
+  glow.addColorStop(1, rgba(palette[0], 0));
+  context.fillStyle = glow;
+  context.fillRect(0, 0, width, height);
+}
 
 /** Soft colour blobs drifting on slow Lissajous paths. */
 export function blobRenderer(canvas) {
@@ -198,6 +239,147 @@ export function shaderRenderer(canvas) {
       gl.deleteProgram(program);
       gl.deleteShader(vertex);
       gl.deleteShader(fragment);
+    },
+  };
+}
+
+/** Fine enough for crisp bars, still well under full resolution. */
+export const SPECTRUM_SCALE = 0.75;
+
+/**
+ * A ring of frequency bars, low notes at the top running round both sides so
+ * the ring is symmetric. Each bar is coloured along the palette, and the ring
+ * turns slowly with the music's clock.
+ */
+export function spectrumRenderer(canvas) {
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  return {
+    scale: SPECTRUM_SCALE,
+
+    /** @param {Scene} scene */
+    draw({ palette, time, bass, pulse, spectrum }) {
+      const { width, height } = canvas;
+      const size = Math.min(width, height);
+      const cx = width / 2;
+      const cy = height / 2;
+      const inner = size * (0.24 + 0.03 * bass);
+      const reach = size * 0.2;
+      const bands = spectrum.length;
+      const step = Math.PI / bands;
+      const barWidth = Math.max(1, ((2 * Math.PI * inner) / (2 * bands)) * 0.6);
+
+      ground(context, width, height, palette, bass);
+      context.globalCompositeOperation = 'lighter';
+      context.lineCap = 'round';
+
+      // Two passes: a wide faint one for glow, a narrow bright one on top.
+      for (const [extra, alpha] of [
+        [barWidth * 2.5, 0.12],
+        [0, 0.55 + 0.1 * pulse],
+      ]) {
+        context.lineWidth = barWidth + extra;
+
+        for (let i = 0; i < bands; i++) {
+          const length = reach * (0.04 + spectrum[i]);
+          context.strokeStyle = rgba(along(palette, i / bands), alpha);
+
+          for (const side of [1, -1]) {
+            const angle = -Math.PI / 2 + side * (i + 0.5) * step + time * 0.15;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+
+            context.beginPath();
+            context.moveTo(cx + cos * inner, cy + sin * inner);
+            context.lineTo(cx + cos * (inner + length), cy + sin * (inner + length));
+            context.stroke();
+          }
+        }
+      }
+    },
+
+    destroy() {},
+  };
+}
+
+const PARTICLE_COUNT = 260;
+/** Extra particles a beat releases at once; beats come at most 4 a second. */
+const BURST = 18;
+
+/**
+ * Points of light rising like embers. Their speed follows the music's clock,
+ * their brightness the highs; each beat lets loose a small burst from the
+ * bottom. Positions are kept in 0-1 so a resize does not scatter them.
+ */
+export function particleRenderer(canvas) {
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  const particles = [];
+  let lastTime = null;
+
+  function spawn(fromBottom) {
+    return {
+      x: Math.random(),
+      y: fromBottom ? 1.02 + Math.random() * 0.05 : Math.random(),
+      speed: 0.04 + Math.random() * 0.1,
+      sway: Math.random() * Math.PI * 2,
+      size: 0.6 + Math.random() * 1.8,
+      hue: Math.random(),
+      life: 1,
+    };
+  }
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(spawn(false));
+
+  return {
+    scale: BLOB_SCALE,
+
+    /** @param {Scene} scene */
+    draw({ palette, time, bass, high, pulse }) {
+      const { width, height } = canvas;
+      const unit = Math.min(width, height) / 200;
+      // The scene's clock already runs faster with busier music.
+      const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.5, time - lastTime));
+      lastTime = time;
+
+      if (pulse === 1) {
+        for (let i = 0; i < BURST && particles.length < PARTICLE_COUNT * 2; i++) {
+          particles.push({ ...spawn(true), speed: 0.2 + Math.random() * 0.25, life: 0.9 });
+        }
+      }
+
+      ground(context, width, height, palette, bass);
+      context.globalCompositeOperation = 'lighter';
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.y -= p.speed * dt * 4;
+        p.x += Math.sin(time * 1.3 + p.sway) * 0.0006;
+
+        if (p.y < -0.05) {
+          // The extra burst particles retire; the base swarm comes back in.
+          if (particles.length > PARTICLE_COUNT) particles.splice(i, 1);
+          else Object.assign(p, spawn(true));
+          continue;
+        }
+
+        const x = p.x * width;
+        const y = p.y * height;
+        const radius = p.size * unit * (1 + 0.6 * bass);
+        const alpha = Math.min(0.9, (0.25 + 0.5 * high) * p.life * Math.min(1, (1.05 - p.y) * 3));
+
+        const glow = context.createRadialGradient(x, y, 0, x, y, radius * 3);
+        glow.addColorStop(0, rgba(along(palette, p.hue), alpha));
+        glow.addColorStop(1, rgba(along(palette, p.hue), 0));
+        context.fillStyle = glow;
+        context.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
+      }
+    },
+
+    destroy() {
+      particles.length = 0;
     },
   };
 }
