@@ -15,6 +15,7 @@ window#waybar {
 #custom-chat,
 #custom-spotify,
 #custom-terminal,
+#custom-displays,
 #custom-power,
 #network,
 #pulseaudio,
@@ -26,6 +27,7 @@ window#waybar {
 #custom-chat:hover,
 #custom-spotify:hover,
 #custom-terminal:hover,
+#custom-displays:hover,
 #custom-power:hover {
   background: #1f242e;
   color: #1db954;

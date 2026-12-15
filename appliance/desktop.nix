@@ -154,13 +154,14 @@ let
       "custom/screen"
       "custom/chat"
       "custom/spotify"
-      "custom/displays"
       "custom/terminal"
     ];
     modules-center = [ "clock" ];
+    # The system's own settings, together on the right.
     modules-right = [
       "network"
       "pulseaudio"
+      "custom/displays"
       "custom/power"
     ];
     "custom/screen" = {
@@ -183,7 +184,10 @@ let
     # them. Every enabled output beyond the first stays a mirror of it
     # (djalgorhythm-mirror); switching one off here ends its mirror.
     "custom/displays" = {
-      format = "🖥 Displays";
+      # With the emoji selector (U+FE0F), so it is drawn from the colour emoji
+      # font like the other buttons' icons; the bare character falls back to
+      # a text font with other metrics and sits off the line.
+      format = "🖥️ Displays";
       on-click = lib.getExe pkgs.wdisplays;
       tooltip = false;
     };

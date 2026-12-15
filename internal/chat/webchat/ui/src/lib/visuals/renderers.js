@@ -480,6 +480,8 @@ export function waterfallRenderer(canvas) {
   const rows = [];
   let owed = 0;
   let flash = 0;
+  // A beat's push, decaying like the particles' kick.
+  let kick = 0;
 
   function row(spectrum, beat) {
     const levels = new Float32Array(WATERFALL_STOPS);
@@ -500,7 +502,12 @@ export function waterfallRenderer(canvas) {
     draw({ palette, dt, bass, pulse, spectrum }) {
       const { width, height } = canvas;
 
-      if (pulse === 1) flash = 1;
+      if (pulse === 1) {
+        flash = 1;
+        kick = 1;
+      } else {
+        kick *= KICK_DECAY;
+      }
       owed += dt * WATERFALL_ROWS_PER_SECOND;
       while (owed >= 1) {
         owed -= 1;
@@ -514,14 +521,22 @@ export function waterfallRenderer(canvas) {
       // their shared edges summed into bright lines like a venetian blind.
       context.globalCompositeOperation = 'source-over';
 
-      const horizon = height * WATERFALL_HORIZON;
+      // The whole landscape breathes with the bass and jumps on a beat: wider,
+      // and the horizon lifts a little, then both settle back.
+      const swell = 1 + 0.12 * bass + 0.1 * kick;
+      const horizon = height * (WATERFALL_HORIZON - 0.04 * kick);
       const front = height * 1.02;
       // Depth 0 is the front row; `owed` slides everything back smoothly
       // between two new rows instead of in steps.
       const place = (depth) => {
         const d = Math.min(1, (depth + owed) / WATERFALL_ROWS);
         const near = (1 - d) ** 2.2;
-        return { y: horizon + (front - horizon) * near, half: width * (0.18 + 0.4 * near), fade: (1 - d) ** 0.8 };
+        return {
+          y: horizon + (front - horizon) * near,
+          half: width * (0.18 + 0.4 * near) * swell,
+          fade: (1 - d) ** 0.8,
+          near,
+        };
       };
 
       for (let k = rows.length - 1; k >= 0; k--) {
@@ -531,7 +546,8 @@ export function waterfallRenderer(canvas) {
         // Whole pixels, edge to edge: no gap and no overlap between rows.
         const top = Math.floor(here.y);
         const thickness = Math.max(1, Math.ceil(ahead.y) - top);
-        const boost = 1 + 0.6 * beat;
+        // A beat lights the near rows up most; the far ones barely notice.
+        const boost = (1 + 0.6 * beat) * (1 + 0.45 * kick * here.near);
 
         const gradient = context.createLinearGradient(width / 2 - here.half, 0, width / 2 + here.half, 0);
         for (let i = 0; i < WATERFALL_STOPS; i++) {
