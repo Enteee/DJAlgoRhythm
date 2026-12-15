@@ -30,6 +30,7 @@ let
     name = "djalgorhythm-config-check";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.gnused
       pkgs.xxd
     ];
     text = ''
@@ -59,6 +60,16 @@ let
 
       umask 022
       printf '%s\n' "''${missing[@]}" | sed '/^$/d' > ${configDir}/missing
+
+      # sshd reads this as root and wants it not writable by anyone else.
+      : > ${configDir}/authorized_keys
+      IFS=';' read -ra keys <<< "''${DJALGORHYTHM_SSH_AUTHORIZED_KEYS:-}"
+      for key in "''${keys[@]}"; do
+        key=$(printf '%s' "$key" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')
+        if [[ -n "$key" ]]; then
+          printf '%s\n' "$key" >> ${configDir}/authorized_keys
+        fi
+      done
 
       umask 077
       # hex, so an SSID with quotes, spaces or emoji needs no escaping in

@@ -9,14 +9,15 @@
     ./wifi.nix
     ./portal.nix
     ./djalgorhythm.nix
+    ./ssh.nix
     ./desktop.nix
   ];
 
-  # There is nobody to log in as: the kiosk user is logged in by greetd and
-  # has no password, root is locked and there is no sshd, so the other
-  # consoles show a prompt nobody can pass. The desktop's terminal (Super+T)
-  # runs as the kiosk user for looking at things; the box is reflashed, not
-  # repaired.
+  # There is no password to log in with: the kiosk user is logged in by
+  # greetd and has none, root is locked, so the other consoles show a prompt
+  # nobody can pass. The desktop's terminal (Super+T) runs as the kiosk user
+  # for looking at things; root is reachable only over SSH with a key from
+  # the env file (ssh.nix).
   users.mutableUsers = false;
   users.users.root.hashedPassword = "!";
   users.allowNoPasswordLogin = true;

@@ -740,9 +740,15 @@ you to type the device name before it overwrites anything.
 Keys on the box: Super+B big screen, Super+C chat as admin, Super+S Spotify, Super+T terminal,
 F11 leaves fullscreen to reveal the panel. The power button shuts down cleanly.
 
+**Remote access:** set `DJALGORHYTHM_SSH_AUTHORIZED_KEYS` to your public key (several are
+separated by `;`) and you can `ssh root@<box>` from the upstream network. It is key-only, root
+only, and never reachable from the party WiFi; without the setting there is no SSH server. The
+box generates its own host keys on first boot, so they differ per stick.
+
 If the env file is incomplete, the box shows what is missing instead of starting.
 `appliance-vm --env .env` boots the same image in QEMU (no WiFi there), and `appliance-test`
-runs the VM tests: a simulated phone joining the WiFi and landing in the chat, an incomplete
+runs the VM tests: a simulated phone joining the WiFi and landing in the chat, SSH from the
+upstream side only, an incomplete
 configuration, and the desktop.
 
 > [!NOTE]

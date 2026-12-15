@@ -24,6 +24,20 @@ let
     DJALGORHYTHM_LLM_BASE_URL=http://127.0.0.1:9
   '';
 
+  # A throwaway key pair for the SSH checks; the private half in the store is
+  # fine for a test and nowhere else.
+  sshKey = pkgs.runCommand "djalgorhythm-test-ssh-key" { nativeBuildInputs = [ pkgs.openssh ]; } ''
+    mkdir $out
+    ssh-keygen -q -t ed25519 -N "" -C test -f $out/id_ed25519
+  '';
+
+  # completeEnv plus remote access. Two keys, the first of them junk-padded,
+  # as someone pasting into the file might leave them.
+  sshEnv = pkgs.runCommand "djalgorhythm.env" { } ''
+    cat ${completeEnv} > $out
+    echo "DJALGORHYTHM_SSH_AUTHORIZED_KEYS=\"  ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherKeyNotUsedForLoginXXXXXXXXXXXXXXXXXXX other ;$(cat ${sshKey}/id_ed25519.pub)\"" >> $out
+  '';
+
   # What a stick flashed without --env carries, give or take a key.
   incompleteEnv = pkgs.writeText "djalgorhythm.env" ''
     DJALGORHYTHM_WIFI_SSID=${lib.strings.replicate 40 "x"}
@@ -77,9 +91,14 @@ in
 
     nodes.box = {
       imports = [
-        (box completeEnv)
+        (box sshEnv)
         headless
       ];
+
+      # The test network's eth1 has a static address of the driver's making;
+      # leave it to that rather than to the upstream DHCP client (whose "en*"
+      # would also catch it, by its alternative name).
+      systemd.network.networks."20-upstream".enable = false;
 
       # Two simulated radios in one VM: the box's access point on wlan0, and
       # a phone on wlan1 that the test moves into a network namespace of its
@@ -104,6 +123,11 @@ in
         pkgs.dnsutils
         pkgs.curl
       ];
+    };
+
+    # The owner's laptop, on the box's upstream side.
+    nodes.laptop = {
+      environment.systemPackages = [ pkgs.openssh ];
     };
 
     testScript = ''
@@ -171,6 +195,21 @@ in
           # drops the attempt.
           status, _ = box.execute(f"{phone} curl -s --max-time 3 http://10.42.0.1:8080/")
           assert status != 0, "port 8080 must not be reachable from the WiFi"
+          # Nor is SSH, though it is running.
+          status, _ = box.execute(f"{phone} curl -s --max-time 3 telnet://10.42.0.1:22 </dev/null")
+          assert status != 0, "SSH must not be reachable from the WiFi"
+
+      with subtest("the owner logs in over the upstream with a key from the env file"):
+          box.wait_for_unit("sshd.service")
+          laptop.start()
+          laptop.succeed("install -m 600 ${sshKey}/id_ed25519 /root/key")
+          upstream = box.succeed("ip -4 -o addr show eth1 | awk '{print $4}' | cut -d/ -f1").strip()
+          ssh = "ssh -i /root/key -o StrictHostKeyChecking=no -o BatchMode=yes"
+          assert laptop.wait_until_succeeds(f"{ssh} root@{upstream} whoami", timeout=60).strip() == "root"
+          # The kiosk user is not reachable with the same key, and nobody
+          # gets in with a password.
+          laptop.fail(f"{ssh} dj@{upstream} true")
+          laptop.fail("ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o PubkeyAuthentication=no root@{upstream} true")
     '';
   };
 
@@ -203,8 +242,9 @@ in
               assert expected in missing, f"{expected!r} not in {missing!r}"
           assert "DJALGORHYTHM_SPOTIFY_CLIENT_ID\n" not in missing
 
-      with subtest("nothing crash-loops on it: both services are skipped, not failed"):
-          for unit in ["djalgorhythm", "hostapd"]:
+      with subtest("nothing crash-loops on it: the services are skipped, not failed"):
+          # sshd because the file names no key.
+          for unit in ["djalgorhythm", "hostapd", "sshd"]:
               box.wait_until_succeeds(f"systemctl show -p Result --value {unit}.service | grep -qx exec-condition")
               box.succeed(f"! systemctl is-failed {unit}.service")
     '';

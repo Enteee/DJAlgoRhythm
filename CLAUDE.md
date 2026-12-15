@@ -353,6 +353,8 @@ Two things exist because of that, and should not be removed:
 - The box's secrets live in `djalgorhythm.env` on the stick's ESP, never in the store.
   `djalgorhythm-config` checks it at boot; units skip (`ExecCondition`) rather than
   crash-loop while it is incomplete, and the kiosk shows what is missing.
+- SSH (`ssh.nix`) runs only when the env file names `DJALGORHYTHM_SSH_AUTHORIZED_KEYS`; it is
+  root-only, key-only and firewalled off the party WiFi.
 - The appliance pins its own wiring (bind address, public URL, open join, invite file, token
   path, redirect URL) as flags or script exports so the env file cannot override them. A new
   config option the appliance depends on needs the same treatment in
