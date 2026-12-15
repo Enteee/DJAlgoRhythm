@@ -45,6 +45,7 @@ export default {
   'screen.joinHint': 'Scanne pour rejoindre le chat',
   'screen.wifiTitle': 'Rejoindre le WiFi',
   'screen.wifiAlt': 'Code QR du réseau WiFi {ssid}',
+  'screen.wifiHint': 'Scanne pour te connecter. Le chat s’ouvre tout seul, sinon touche « Se connecter au réseau ».',
 
   'message.privateTag': 'toi seul',
   'message.quoteGone': "Le message d'origine n'est plus là",

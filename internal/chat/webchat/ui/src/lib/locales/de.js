@@ -44,6 +44,7 @@ export default {
   'screen.joinHint': 'Scannen, um dem Chat beizutreten',
   'screen.wifiTitle': 'Ins WLAN',
   'screen.wifiAlt': 'QR-Code für das WLAN {ssid}',
+  'screen.wifiHint': 'Scannen und verbinden. Der Chat öffnet sich von selbst, sonst auf „Im Netzwerk anmelden“ tippen.',
 
   'message.privateTag': 'nur du',
   'message.quoteGone': 'Die ursprüngliche Nachricht ist nicht mehr da',

@@ -711,8 +711,8 @@ A party box you plug in: an Intel NUC that boots DJAlgoRhythm from a USB stick.
 - It opens its own **WPA2 WiFi**. Phones that join get the chat as a **captive portal**, the
   "sign in to network" sheet, with no invite link to share.
 - A **desktop** (labwc) logs in by itself and shows the big-screen view `/chat/screen` fullscreen:
-  now playing, the queue, the chat, and QR codes for the chat and the WiFi. **Every HDMI output
-  shows the same picture**, so a beamer can be plugged in at any time.
+  now playing, the queue, the chat, and a QR code for the WiFi, whose portal opens the chat.
+  **Every HDMI output shows the same picture**, so a beamer can be plugged in at any time.
 - The official **Spotify app** runs on the desktop as the playing device. Audio goes to HDMI when
   a beamer or TV with speakers is connected, otherwise to the headphone jack.
 - Only the box talks to the internet, through **Ethernet or USB tethering** from a phone.

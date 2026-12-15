@@ -56,6 +56,7 @@ export default {
   'screen.joinHint': 'Scan to join the chat',
   'screen.wifiTitle': 'Join the WiFi',
   'screen.wifiAlt': 'QR code for the WiFi network {ssid}',
+  'screen.wifiHint': 'Scan to join. The chat opens by itself, or tap “Sign in to network”.',
 
   // A single message.
   'message.privateTag': 'only you',

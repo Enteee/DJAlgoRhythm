@@ -2,7 +2,8 @@
   // The big-screen view at /chat/screen, meant for a beamer or a TV at the
   // party. It is the same room as /chat, made of the same components, but
   // nothing on it is interactive: what is playing, what is next, the chat as
-  // it happens, and the two QR codes that get a phone into it.
+  // it happens, and the QR code that gets a phone into it: the WiFi's when there
+  // is one, since its captive portal opens the chat, otherwise the chat's own.
   import Message from './lib/Message.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import Qr from './lib/Qr.svelte';
@@ -83,7 +84,9 @@
   </section>
 
   <aside class="codes">
-    {#if room.invites?.guest}
+    <!-- With a WiFi of its own (the appliance), joining it is the way in: the
+         captive portal opens the chat, so a second code would only compete. -->
+    {#if room.invites?.guest && !wifiText}
       <figure>
         <Qr text={room.invites.guest} alt={t('invite.qrAltGuest')} />
         <figcaption>
@@ -100,6 +103,7 @@
           <strong>{t('screen.wifiTitle')}</strong>
           <span>{room.wifi.ssid}</span>
           {#if room.wifi.psk}<span class="psk">{room.wifi.psk}</span>{/if}
+          <span class="hint">{t('screen.wifiHint')}</span>
         </figcaption>
       </figure>
     {/if}
@@ -238,6 +242,12 @@
     font-family: ui-monospace, monospace;
     color: var(--dim);
     word-break: break-all;
+  }
+
+  .hint {
+    margin-top: 0.4rem;
+    color: var(--dim);
+    font-size: 0.9rem;
   }
 
   .offline {
