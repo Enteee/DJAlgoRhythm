@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/openai/openai-go"
-	"github.com/openai/openai-go/option"
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/core"
@@ -37,8 +37,16 @@ const (
 	//
 	// Kept current deliberately: the previous default outlived its retirement
 	// and every call 404ed for an unknown length of time while the bot looked
-	// healthy, because all six callers degrade quietly and separately.
-	defaultOpenAIModel = "gpt-4o-mini"
+	// healthy, because all six callers degrade quietly and separately. Taken
+	// from the SDK's own constant, so a retirement shows up as a compile error
+	// on the next SDK bump rather than as a silent 404. (It was a string
+	// literal, "gpt-4o-mini", which OpenAI shuts down on 2027-01-14.)
+	//
+	// gpt-6-luna is a reasoning model: it rejects max_tokens (complete sends
+	// max_completion_tokens) and spends reasoning tokens out of that budget
+	// unless reasoning effort is "none" -- which every call here sets, because
+	// these are one-line classifications under budgets as small as 50 tokens.
+	defaultOpenAIModel = openai.ChatModelGPT6Luna
 )
 
 // openaiCompleter answers questions using OpenAI's chat models.
@@ -115,7 +123,14 @@ func (o *openaiCompleter) complete(ctx context.Context, req completion) (string,
 		},
 		Model:       o.model(),
 		Temperature: openai.Float(temperature),
-		MaxTokens:   openai.Int(int64(maxTokens)),
+		// max_tokens is refused by current models; max_completion_tokens is
+		// accepted by every chat model, old and new.
+		MaxCompletionTokens: openai.Int(int64(maxTokens)),
+		// No thinking: it would be paid for out of the budgets above and leave
+		// short answers empty. Not accepted by pre-reasoning models such as
+		// gpt-4o-mini, which are being retired anyway; a configured model that
+		// refuses it shows up in the startup probe.
+		ReasoningEffort: openai.ReasoningEffortNone,
 	})
 	if err != nil {
 		return "", fmt.Errorf("OpenAI API call failed: %w", err)

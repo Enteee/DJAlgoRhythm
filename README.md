@@ -304,7 +304,7 @@ Choose your AI provider for smart song disambiguation:
 ```bash
 DJALGORHYTHM_LLM_PROVIDER=openai
 DJALGORHYTHM_LLM_OPENAI_API_KEY=sk-...
-DJALGORHYTHM_LLM_MODEL=gpt-4o-mini  # Optional; this is the default
+DJALGORHYTHM_LLM_MODEL=gpt-6-luna  # Optional; this is the default
 ```
 
 ##### Anthropic Claude
