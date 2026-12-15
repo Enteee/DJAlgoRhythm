@@ -6,6 +6,7 @@
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
+  import PeoplePanel from './lib/PeoplePanel.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
@@ -21,6 +22,7 @@
 
   let invitesOpen = $state(false);
   let queueOpen = $state(false);
+  let peopleOpen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
   /** @type {HTMLElement | undefined} */
@@ -158,6 +160,7 @@
   function closePanels() {
     queueOpen = false;
     invitesOpen = false;
+    peopleOpen = false;
   }
 
   // Both panels sit beside the chat on a wide screen, so both can be open. On a
@@ -170,14 +173,27 @@
 
     if (queueOpen && narrow?.matches) {
       invitesOpen = false;
+      peopleOpen = false;
     }
   }
 
+  // People and invites share the right-hand column, so they replace each other
+  // on any screen.
   function toggleInvites() {
     invitesOpen = !invitesOpen;
 
-    if (invitesOpen && narrow?.matches) {
-      queueOpen = false;
+    if (invitesOpen) {
+      peopleOpen = false;
+      if (narrow?.matches) queueOpen = false;
+    }
+  }
+
+  function togglePeople() {
+    peopleOpen = !peopleOpen;
+
+    if (peopleOpen) {
+      invitesOpen = false;
+      if (narrow?.matches) queueOpen = false;
     }
   }
 
@@ -245,6 +261,7 @@
       if (event.key === 'Escape') {
         invitesOpen = false;
         queueOpen = false;
+        peopleOpen = false;
         picker = null;
       }
     }
@@ -291,9 +308,16 @@
 
   <NowPlaying />
 
-  <span class="present" title={room.presence.map((u) => u.name).join(', ')}>
+  <button
+    type="button"
+    class="present"
+    class:active={peopleOpen}
+    aria-expanded={peopleOpen}
+    title={t('people.open')}
+    onclick={togglePeople}
+  >
     {t('bar.online', { count: room.presence.length })}
-  </span>
+  </button>
 
   <div class="spacer"></div>
 
@@ -429,7 +453,13 @@
     </aside>
   {/if}
 
-  {#if queueOpen || invitesOpen}
+  {#if peopleOpen}
+    <aside class="side invites">
+      <PeoplePanel onclose={() => (peopleOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if queueOpen || invitesOpen || peopleOpen}
     <!-- Only rendered as a dimming layer in the drawer layout; see the media
          query. Shared by both panels, so tapping away closes whichever is open. -->
     <div
@@ -551,9 +581,22 @@
     flex: 1;
   }
 
+  /* Reads as the plain "N online" it always was; it opens the people list. */
   .present {
     font-size: 0.8em;
     color: var(--dim);
+    background: transparent;
+    border: 0;
+    padding: 0.2rem 0.3rem;
+    border-radius: 0.4rem;
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .present:hover,
+  .present.active {
+    color: var(--accent);
   }
 
   .status.offline {

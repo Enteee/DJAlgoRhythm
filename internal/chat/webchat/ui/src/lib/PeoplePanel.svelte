@@ -1,0 +1,204 @@
+<script>
+  // Who is in the room. Administrators can make someone an admin here, or take
+  // it back from someone they (or another admin) promoted. The server decides:
+  // these buttons only appear for admins, and the server refuses anyone else.
+  import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
+
+  let { onclose } = $props();
+
+  const ADMIN_ROLES = new Set(['owner', 'admin']);
+  /** How long an armed button waits for its second tap. */
+  const CONFIRM_MS = 4000;
+
+  const people = $derived(
+    [...room.presence].sort((a, b) => {
+      const byRole = Number(isAdmin(b)) - Number(isAdmin(a));
+      return byRole || a.name.localeCompare(b.name);
+    }),
+  );
+
+  /** The user ID whose button was tapped once and now asks to confirm. */
+  let armed = $state('');
+  let armedTimer;
+
+  function isAdmin(user) {
+    return ADMIN_ROLES.has(user.role);
+  }
+
+  /** What an admin viewer may do to this person, if anything. */
+  function actionFor(user) {
+    if (!room.isAdmin || user.id === room.self?.id) return null;
+    if (!isAdmin(user)) return 'promote';
+    // Admins who have the admin link could simply open it again.
+    return user.viaLink ? null : 'demote';
+  }
+
+  function tap(user, action) {
+    if (armed !== user.id) {
+      armed = user.id;
+      clearTimeout(armedTimer);
+      armedTimer = setTimeout(() => (armed = ''), CONFIRM_MS);
+      return;
+    }
+
+    armed = '';
+    clearTimeout(armedTimer);
+    room.setRole(user.id, action === 'promote');
+  }
+</script>
+
+<!-- Layout (sidebar on wide screens, drawer on narrow) is owned by App.svelte;
+     this component is only the contents. -->
+<div class="grip" aria-hidden="true"></div>
+
+<header>
+  <h2>{t('people.title', { count: people.length })}</h2>
+  <button type="button" class="close" aria-label={t('people.close')} onclick={onclose}>✕</button>
+</header>
+
+<ul class="body">
+  {#each people as user (user.id)}
+    {@const action = actionFor(user)}
+    <li>
+      <span class="name">
+        {user.name}
+        {#if user.id === room.self?.id}<span class="you">{t('people.you')}</span>{/if}
+      </span>
+
+      {#if isAdmin(user)}
+        <span class="badge" title={user.viaLink ? t('people.viaLink') : undefined}>
+          {t('bar.adminBadge')}
+        </span>
+      {/if}
+
+      {#if action}
+        <button
+          type="button"
+          class:armed={armed === user.id}
+          class:demote={action === 'demote'}
+          onclick={() => tap(user, action)}
+        >
+          {#if armed === user.id}
+            {t('people.confirm')}
+          {:else if action === 'promote'}
+            {t('people.makeAdmin')}
+          {:else}
+            {t('people.removeAdmin')}
+          {/if}
+        </button>
+      {/if}
+    </li>
+  {/each}
+</ul>
+
+{#if room.isAdmin}
+  <p class="hint">{t('people.hint')}</p>
+{/if}
+
+<style>
+  /* Drawer handle; only visible in the narrow-screen layout. */
+  .grip {
+    display: none;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--line);
+    margin: 0.5rem auto 0;
+    flex: none;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 0.5rem;
+    flex: none;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .close {
+    background: transparent;
+    border: 0;
+    color: var(--dim);
+    font-size: 1rem;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .body {
+    list-style: none;
+    margin: 0;
+    padding: 0 1rem 0.5rem;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .you {
+    color: var(--dim);
+    font-size: 0.85em;
+    margin-left: 0.25rem;
+  }
+
+  .badge {
+    font-size: 0.72em;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0 0.4rem;
+    flex: none;
+  }
+
+  li button {
+    flex: none;
+    background: var(--panel-raised);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.82em;
+  }
+
+  li button.demote {
+    color: var(--dim);
+  }
+
+  li button.armed {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .hint {
+    font-size: 0.78em;
+    color: var(--dim);
+    margin: 0;
+    padding: 0.5rem 1rem 1rem;
+    flex: none;
+  }
+
+  @media (max-width: 48rem) {
+    .grip {
+      display: block;
+    }
+  }
+</style>

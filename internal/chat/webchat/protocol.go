@@ -73,6 +73,9 @@ const (
 	actionSkipTrack = "skipTrack"
 	// actionSetLang changes the language the sender reads the room in.
 	actionSetLang = "setLang"
+	// actionSetRole makes another participant an administrator or takes it
+	// back. Administrators only.
+	actionSetRole = "setRole"
 )
 
 // wireUser is a participant as seen by clients.
@@ -87,6 +90,9 @@ type wireUser struct {
 	// Lang is the language this participant reads the room in, so a picker can
 	// show what is currently in force.
 	Lang string `json:"lang,omitempty"`
+	// ViaLink marks an administrator who joined with the admin link. They
+	// cannot be demoted from the people list; room admins can.
+	ViaLink bool `json:"viaLink,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The
@@ -252,4 +258,8 @@ type clientAction struct {
 	Vote int `json:"vote,omitempty"`
 	// Lang is the language code for setLang.
 	Lang string `json:"lang,omitempty"`
+
+	// UserID and Admin are the target and the new role of setRole.
+	UserID string `json:"userId,omitempty"`
+	Admin  bool   `json:"admin,omitempty"`
 }

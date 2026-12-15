@@ -244,6 +244,12 @@ poster needs. The admin link keeps its token. `--webchat-invite-file` writes bot
 appearing in a log. Both exist for the [appliance](#-appliance); `/join` also accepts
 `?next=/chat/...` to land on a specific room page.
 
+**Admins can promote people from the room.** Tap "N online" in the top bar for the people list;
+an admin sees "Make admin" next to everyone else. Someone promoted there gets every admin control
+but is never shown the admin link, so another admin can take it back with "Remove admin". Admins
+who joined with the admin link cannot be removed (they could open it again), and nobody can change
+their own role. Promotions are kept in memory and end when DJAlgoRhythm restarts.
+
 ### ⚙️ **Configuration**
 
 > **The fun part! Let's connect everything together** 🔗

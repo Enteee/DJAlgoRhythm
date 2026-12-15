@@ -188,6 +188,8 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.skipTrack(ctx, c.userID)
 	case actionSetLang:
 		return h.setLang(c.userID, action.Lang)
+	case actionSetRole:
+		return h.setRole(c.userID, action.UserID, action.Admin)
 	default:
 		return errUnknownAction
 	}

@@ -27,7 +27,9 @@ const REFERENCE = 'en';
 const DIALECTS = new Set(['de-ch']);
 
 // Keys built at runtime rather than written literally.
-const DYNAMIC_PREFIXES = ['error.'];
+// error.* are the server's refusal codes, notice.* what room.flash() is handed
+// for things that happen to a person without them asking.
+const DYNAMIC_PREFIXES = ['error.', 'notice.'];
 
 const problems = [];
 

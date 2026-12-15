@@ -193,7 +193,14 @@ class Room {
     this.ready = true;
 
     if (event.self) {
+      // Promoted or demoted by another admin while connected: say so, since
+      // controls appearing or vanishing on their own would be puzzling.
+      const was = this.self ? ADMIN_ROLES.has(this.self.role) : null;
+      const now = ADMIN_ROLES.has(event.self.role);
       this.self = event.self;
+      if (was !== null && was !== now) {
+        this.flash(now ? 'notice.nowAdmin' : 'notice.noLongerAdmin');
+      }
     }
     // A rename echoes a hello carrying only `self`; keep the rest intact.
     if (event.history) {
@@ -420,6 +427,17 @@ class Room {
   skipTrack() {
     this.#send({ type: 'skipTrack' });
   }
+  /**
+   * Makes another participant an admin, or a member again. Admins only; the
+   * server refuses anyone else.
+   *
+   * @param {string} userId
+   * @param {boolean} admin
+   */
+  setRole(userId, admin) {
+    this.#send({ type: 'setRole', userId, admin });
+  }
+
 }
 
 export const room = new Room();

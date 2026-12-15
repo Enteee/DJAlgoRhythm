@@ -59,6 +59,11 @@ type hubUser struct {
 	// named is true once the participant has chosen their own display name.
 	named bool
 	role  chat.Role
+	// viaLink is true for an administrator who joined with the admin link (or
+	// owns the room). Only they are shown that link, and only they cannot be
+	// demoted from the people list: someone who has seen the link could simply
+	// open it again, so demoting them would change nothing.
+	viaLink bool
 	// lang is the canonical code this person reads the room in. Per user
 	// rather than per connection: two tabs in two languages is not worth
 	// supporting, and name and role are already per user.
@@ -357,8 +362,10 @@ func (h *Hub) userLocked(userID string, role chat.Role) *hubUser {
 
 	// A later join with a stronger role upgrades the user; this is how someone
 	// who already joined as a guest becomes an admin by using the admin link.
+	// A session only ever carries an admin role because of that link.
 	if role.IsAdmin() {
 		user.role = role
+		user.viaLink = true
 	}
 
 	return user
@@ -450,11 +457,12 @@ func (h *Hub) deliverHandlerRegistered() bool {
 // toWireUser renders a participant for clients.
 func toWireUser(user *hubUser) *wireUser {
 	return &wireUser{
-		ID:    user.id,
-		Name:  user.name,
-		Role:  string(user.role),
-		Named: user.named,
-		Lang:  user.lang,
+		ID:      user.id,
+		Name:    user.name,
+		Role:    string(user.role),
+		Named:   user.named,
+		Lang:    user.lang,
+		ViaLink: user.viaLink,
 	}
 }
 
@@ -470,31 +478,29 @@ func (h *Hub) hasChosenName(userID string) bool {
 	return ok && user.named
 }
 
-// promote raises a participant to an administrator and tells their open
-// connections. It is a no-op for someone who has never connected; register
-// picks the role up when they do.
+// promote raises a participant to an administrator through the admin link and
+// tells their open connections. It is a no-op for someone who has never
+// connected; register picks the role up when they do.
 func (h *Hub) promote(userID string, role chat.Role) {
 	h.mu.Lock()
 
 	user, ok := h.users[userID]
-	// Only ever upwards: a role already at or above this one is left alone, so
-	// re-scanning a guest QR code cannot demote an administrator.
-	if !ok || user.role.IsAdmin() {
+	// Only ever upwards, so re-scanning a guest QR code cannot demote anyone.
+	// A room admin opening the link still goes on: they become a link admin
+	// and are shown the link from now on.
+	if !ok || user.viaLink {
 		h.mu.Unlock()
 
 		return
 	}
 
-	user.role = role
-	self := toWireUser(user)
-	// Now an administrator, so the admin invite and the Spotify login are no
-	// longer withheld.
-	invites := h.invites
-	login := spotifyStatus(h.spotifyLogin, true)
+	if !user.role.IsAdmin() {
+		user.role = role
+	}
+	user.viaLink = true
 	h.mu.Unlock()
 
-	h.deliver(&serverEvent{Type: eventHello, Self: self, Invites: &invites, Spotify: login}, userID)
-	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+	h.announceRole(userID)
 }
 
 // setQueueControl hands the hub the playback control its queue actions need.

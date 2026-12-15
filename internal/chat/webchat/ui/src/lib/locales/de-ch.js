@@ -132,4 +132,12 @@ export default {
   'error.noPlayback': 'Kei aktivs Spotify-Grät zum Stüüre.',
   'error.queueActionFailed': 'D Queue het sech nid ändere la. Probier s nomau.',
   'error.copyFailed': 'Kopiere het nid funktioniert; markier dr Link und kopier ne säuber.',
+  // The people list, where admins promote and demote.
+  'people.title': { one: '{count} Person da', other: '{count} Lüt da' },
+  'people.open': 'Wär isch da',
+  'people.you': '(du)',
+  'people.makeAdmin': 'Zum Admin mache',
+  'people.removeAdmin': 'Admin wägnä',
+  'notice.nowAdmin': 'Du bisch jitz Admin.',
+  'notice.noLongerAdmin': 'Du bisch nümm Admin.',
 };

@@ -15,6 +15,9 @@
 
   /** Only the tail of the conversation fits on a wall; older ones scroll off. */
   const FEED_LENGTH = 40;
+  /** Names that fit under the QR code; the rest become "+N". */
+  const PEOPLE_SHOWN = 12;
+  const ADMIN_ROLES = new Set(['owner', 'admin']);
   const CROSSFADE_MS = 600;
 
   /** @type {HTMLElement | undefined} */
@@ -24,6 +27,13 @@
   // Private messages are addressed to this browser's session, which on a
   // screen everyone can read would be the wrong audience.
   const messages = $derived(room.messages.filter((m) => !m.private).slice(-FEED_LENGTH));
+  // Read-only: promoting happens in the chat, never on the wall.
+  const people = $derived(
+    [...room.presence].sort((a, b) => {
+      const byRole = Number(ADMIN_ROLES.has(b.role)) - Number(ADMIN_ROLES.has(a.role));
+      return byRole || a.name.localeCompare(b.name);
+    }),
+  );
   const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
 
   room.connect();
@@ -112,6 +122,20 @@
           <span class="hint">{t('screen.wifiHint')}</span>
         </figcaption>
       </figure>
+    {/if}
+
+    {#if people.length > 0}
+      <section class="people" aria-label={t('screen.online', { count: people.length })}>
+        <strong>{t('screen.online', { count: people.length })}</strong>
+        <ul>
+          {#each people.slice(0, PEOPLE_SHOWN) as user (user.id)}
+            <li class:admin={ADMIN_ROLES.has(user.role)}>{user.name}</li>
+          {/each}
+          {#if people.length > PEOPLE_SHOWN}
+            <li class="more">{t('screen.onlineMore', { count: people.length - PEOPLE_SHOWN })}</li>
+          {/if}
+        </ul>
+      </section>
     {/if}
 
     {#if !room.connected}
@@ -272,6 +296,45 @@
     margin-top: 0.4rem;
     color: var(--dim);
     font-size: 0.9rem;
+  }
+
+  .people {
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .people strong {
+    color: var(--accent);
+  }
+
+  .people ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .people li {
+    background: var(--panel-raised);
+    border-radius: 999px;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.9rem;
+  }
+
+  .people li.admin {
+    color: var(--accent);
+  }
+
+  .people li.more {
+    color: var(--dim);
   }
 
   .offline {

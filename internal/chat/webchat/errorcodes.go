@@ -22,6 +22,9 @@ const (
 	codeNoPlayback         = "noPlayback"
 	codeUnsupportedLang    = "unsupportedLanguage"
 	codeQueueActionFailed  = "queueActionFailed"
+	codeUnknownUser        = "unknownUser"
+	codeOwnRole            = "ownRole"
+	codeLinkAdmin          = "linkAdmin"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -40,6 +43,9 @@ var errorCodes = map[error]string{
 	errNoPlayback:        codeNoPlayback,
 	errUnknownLanguage:   codeUnsupportedLang,
 	errQueueActionFailed: codeQueueActionFailed,
+	errUnknownUser:       codeUnknownUser,
+	errOwnRole:           codeOwnRole,
+	errLinkAdmin:         codeLinkAdmin,
 }
 
 // errorEvent renders a refused action for the client that attempted it.

@@ -32,11 +32,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 	h.nextConnID++
 	h.conns[c.id] = c
 
-	// Guests must never learn the admin link.
-	invites := h.invites
-	if !user.role.IsAdmin() {
-		invites.Admin = ""
-	}
+	invites := h.invitesForLocked(user)
 
 	return &serverEvent{
 		Type:     eventHello,
