@@ -241,7 +241,7 @@ restarts.
 admits a guest, so the guest link is the same on every start — what a captive portal or a printed
 poster needs. The admin link keeps its token. `--webchat-invite-file` writes both links to a file
 (mode 0640) at startup, so a local kiosk browser can open the room as admin without the token ever
-appearing in a log. Both exist for the appliance; `/join` also accepts
+appearing in a log. Both exist for the [appliance](#-appliance); `/join` also accepts
 `?next=/chat/...` to land on a specific room page.
 
 ### ⚙️ **Configuration**
@@ -578,6 +578,9 @@ pkg/
   ├── text/           # Message parsing and URL detection
   ├── fuzzy/          # String similarity and normalization
   └── musiclink/      # Cross-platform music link resolvers
+nix/package.nix       # Nix package (pnpm-built UI embedded in the Go binary)
+appliance/            # NixOS USB-stick appliance for an Intel NUC (+ VM tests)
+scripts/              # build-appliance, appliance-vm, update-nix-hashes
 ```
 
 ### Development Environment
@@ -700,6 +703,52 @@ docker run --env-file .env -p 8080:8080 enteee/djalgorhythm:latest
   `--public-url` so cookies are marked `Secure` and the QR code is reachable.
 - **Web chat sessions**: Set `--webchat-session-secret` in production; without it, a fresh
   random secret each run signs everyone out on restart.
+
+### 📦 Appliance
+
+A party box you plug in: an Intel NUC that boots DJAlgoRhythm from a USB stick.
+
+- It opens its own **WPA2 WiFi**. Phones that join get the chat as a **captive portal**, the
+  "sign in to network" sheet, with no invite link to share.
+- A **desktop** (labwc) logs in by itself and shows the big-screen view `/chat/screen` fullscreen:
+  now playing, the queue, the chat, and QR codes for the chat and the WiFi. **Every HDMI output
+  shows the same picture**, so a beamer can be plugged in at any time.
+- The official **Spotify app** runs on the desktop as the playing device. Audio goes to HDMI when
+  a beamer or TV with speakers is connected, otherwise to the headphone jack.
+- Only the box talks to the internet, through **Ethernet or USB tethering** from a phone.
+  Guests on its WiFi reach the chat and nothing else.
+
+**Build and flash** from the devenv shell:
+
+```bash
+build-appliance --env .env --device /dev/sdX   # or --output djalgorhythm.img
+```
+
+The `.env` needs `DJALGORHYTHM_WIFI_SSID` and `DJALGORHYTHM_WIFI_PSK` in addition to the
+Spotify and LLM settings (see the Appliance section of `.env.example`). It is copied onto the
+stick's FAT partition as `djalgorhythm.env`, never into the Nix store, so it can be edited there
+later from any computer. The script refuses devices that are not removable or USB, and asks
+you to type the device name before it overwrites anything.
+
+**First boot:**
+
+1. In your Spotify developer app, register `http://127.0.0.1:8080/callback` as a redirect URI.
+2. Connect Ethernet or tether a phone over USB, and boot the NUC from the stick (UEFI).
+3. Log into the Spotify app (Super+S) and start playing something; DJAlgoRhythm only queues.
+4. On the big screen, press **Connect Spotify** and log in. The token is kept on the stick.
+
+Keys on the box: Super+B big screen, Super+C chat as admin, Super+S Spotify, Super+T terminal,
+F11 leaves fullscreen to reveal the panel. The power button shuts down cleanly.
+
+If the env file is incomplete, the box shows what is missing instead of starting.
+`appliance-vm --env .env` boots the same image in QEMU (no WiFi there), and `appliance-test`
+runs the VM tests: a simulated phone joining the WiFi and landing in the chat, an incomplete
+configuration, and the desktop.
+
+> [!NOTE]
+> iOS and Android open the chat inside their captive-portal sheet. It works there, but the sheet
+> closes when you tap **Done**. Reopen `http://10.42.0.1` in the real browser if you want it
+> in a tab.
 
 ## Troubleshooting
 

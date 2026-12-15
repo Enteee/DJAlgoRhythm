@@ -11,3 +11,5 @@ als = "als"
 maintenant = "maintenant"
 jetz = "jetz"
 "nächts" = "nächts"
+# QEMU's Intel HD Audio devices (intel-hda, hda-duplex) in scripts/appliance-vm.sh.
+hda = "hda"

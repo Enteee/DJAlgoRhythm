@@ -342,6 +342,25 @@ Two things exist because of that, and should not be removed:
   one, so a retirement is a compile error on the next dependency bump rather
   than a 404 on every call.
 
+### Appliance and Nix packaging
+
+- **`nix/package.nix`** builds the binary with the pnpm-built UI embedded. Its two
+  fixed-output hashes move with `go.sum` and `pnpm-lock.yaml`: after any dependency bump run
+  `update-nix-hashes`, or the appliance stops building.
+- **`appliance/`** is a non-flake NixOS configuration (devenv hands it the one pinned
+  nixpkgs) for an Intel NUC booted from a USB stick: `image.nix` is the disk layout,
+  `configuration.nix` everything else, `tests/` the VM tests (`appliance-test`).
+- The box's secrets live in `djalgorhythm.env` on the stick's ESP, never in the store.
+  `djalgorhythm-config` checks it at boot; units skip (`ExecCondition`) rather than
+  crash-loop while it is incomplete, and the kiosk shows what is missing.
+- The appliance pins its own wiring (bind address, public URL, open join, invite file, token
+  path, redirect URL) as flags or script exports so the env file cannot override them. A new
+  config option the appliance depends on needs the same treatment in
+  `appliance/djalgorhythm.nix`.
+- Guests reach the chat through nginx on `10.42.0.1:80`; DJAlgoRhythm itself listens on
+  loopback only, and the kiosk browser talks to `127.0.0.1:8080` directly, which is also where
+  the Spotify login returns.
+
 ### Configuration Validation
 
 - All configuration goes through **dual validation**: environment variables AND CLI flags

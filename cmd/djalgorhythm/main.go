@@ -1006,7 +1006,27 @@ func generateLoggingSection(content *strings.Builder, cmd *cobra.Command) {
 func generateQuickSetupGuide(content *strings.Builder) {
 	generateSetupGuideHeader(content)
 	generateSetupSteps(content)
+	generateApplianceGuide(content)
 	generateTroubleshootingSection(content)
+}
+
+// generateApplianceGuide explains the parts of this file the appliance reads.
+func generateApplianceGuide(content *strings.Builder) {
+	content.WriteString("## =============================================================================\n")
+	content.WriteString("## APPLIANCE (NixOS USB stick for an Intel NUC, see README \"Appliance\")\n")
+	content.WriteString("## =============================================================================\n")
+	content.WriteString("\n")
+	content.WriteString("## `build-appliance --env .env --device /dev/sdX` copies this file onto the stick's\n")
+	content.WriteString("## FAT partition as djalgorhythm.env; edit it there later from any computer.\n")
+	content.WriteString("## The appliance needs, beyond Spotify and the LLM:\n")
+	content.WriteString("##   DJALGORHYTHM_WIFI_SSID  the party WiFi's name (at most 32 bytes)\n")
+	content.WriteString("##   DJALGORHYTHM_WIFI_PSK   its WPA2 password (8 to 63 characters)\n")
+	content.WriteString("## The box sets the server address, public URL, open join, invite file, token\n")
+	content.WriteString("## path and redirect URL itself; values for those here are overridden or unused.\n")
+	content.WriteString("## Register http://127.0.0.1:8080/callback as the redirect URI of your Spotify app,\n")
+	content.WriteString("## and do the Spotify login on the box (the Connect Spotify button on its screen).\n")
+	content.WriteString("## Plain KEY=value lines only: systemd reads this file, and `export` is not allowed.\n")
+	content.WriteString("\n")
 }
 
 func generateSetupGuideHeader(content *strings.Builder) {

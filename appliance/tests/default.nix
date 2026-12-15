@@ -1,0 +1,241 @@
+# VM tests for the appliance. Each boots the same configuration the stick
+# does (configuration.nix, without the disk layout) with a test env file in
+# place of the one build-appliance writes to the ESP.
+#
+#   nix-build appliance -A tests.wifi-portal --arg nixpkgs <path>
+{ pkgs, baseModules }:
+let
+  inherit (pkgs) lib;
+
+  ssid = "Party Test";
+  psk = "dance-all-night";
+
+  # Fake credentials: nothing here may reach the internet. The LLM points at
+  # a closed local port and no Spotify token exists, so the bot sits waiting
+  # for its owner to log in -- which is exactly when the chat must already work.
+  completeEnv = pkgs.writeText "djalgorhythm.env" ''
+    DJALGORHYTHM_WIFI_SSID="${ssid}"
+    DJALGORHYTHM_WIFI_PSK=${psk}
+    DJALGORHYTHM_SPOTIFY_CLIENT_ID=test-client
+    DJALGORHYTHM_SPOTIFY_CLIENT_SECRET=test-secret
+    DJALGORHYTHM_SPOTIFY_PLAYLIST_ID=test-playlist
+    DJALGORHYTHM_LLM_PROVIDER=openai
+    DJALGORHYTHM_LLM_API_KEY=test-key
+    DJALGORHYTHM_LLM_BASE_URL=http://127.0.0.1:9
+  '';
+
+  # What a stick flashed without --env carries, give or take a key.
+  incompleteEnv = pkgs.writeText "djalgorhythm.env" ''
+    DJALGORHYTHM_WIFI_SSID=${lib.strings.replicate 40 "x"}
+    DJALGORHYTHM_WIFI_PSK=short
+    DJALGORHYTHM_SPOTIFY_CLIENT_ID=test-client
+  '';
+
+  # A box node: the appliance with the given env file on "the ESP".
+  box =
+    env:
+    { lib, ... }:
+    {
+      imports = baseModules;
+      virtualisation = {
+        memorySize = 3072;
+        cores = 2;
+      };
+      systemd.tmpfiles.rules = [ "L+ /boot/djalgorhythm.env - - - - ${env}" ];
+    };
+
+  headless = {
+    # The desktop has its own test; the others need no compositor.
+    services.greetd.enable = lib.mkForce false;
+  };
+
+  # A udhcpc hook that configures the phone the way a phone would, without
+  # touching the host's resolv.conf (ip netns exec supplies the phone's own).
+  dhcpHook = pkgs.writeShellScript "udhcpc-hook" ''
+    case "$1" in
+      bound|renew)
+        ${pkgs.iproute2}/bin/ip addr flush dev "$interface"
+        ${pkgs.iproute2}/bin/ip addr add "$ip/$mask" dev "$interface"
+        ${pkgs.iproute2}/bin/ip route replace default via "$router" dev "$interface"
+        ;;
+    esac
+  '';
+
+  test =
+    args:
+    pkgs.testers.runNixOSTest (
+      args
+      // {
+        # desktop.nix allows the Spotify app through nixpkgs.config.
+        node.pkgsReadOnly = false;
+      }
+    );
+in
+{
+  wifi-portal = test {
+    name = "djalgorhythm-appliance-wifi-portal";
+
+    nodes.box = {
+      imports = [
+        (box completeEnv)
+        headless
+      ];
+
+      # Two simulated radios in one VM: the box's access point on wlan0, and
+      # a phone on wlan1 that the test moves into a network namespace of its
+      # own, so it can only reach the box over the air.
+      boot.kernelModules = [ "mac80211_hwsim" ];
+      boot.extraModprobeConfig = "options mac80211_hwsim radios=2";
+      # The phone's wlan1 matches no .network file, so networkd leaves it be.
+      djalgorhythm.appliance.wifiMatch = lib.mkForce { OriginalName = "wlan0"; };
+
+      environment.etc."netns/phone/resolv.conf".text = "nameserver 10.42.0.1\n";
+      environment.etc."phone-wpa.conf".text = ''
+        network={
+          ssid="${ssid}"
+          psk="${psk}"
+          key_mgmt=WPA-PSK
+        }
+      '';
+      environment.systemPackages = [
+        pkgs.iw
+        pkgs.wpa_supplicant
+        pkgs.busybox
+        pkgs.dnsutils
+        pkgs.curl
+      ];
+    };
+
+    testScript = ''
+      phone = "ip netns exec phone"
+
+      def phone_curl(host, args):
+          # glibc in the namespace would still ask the host's nscd and
+          # resolved (they share /run), so resolve the way the phone does --
+          # through the DNS server its lease named -- and hand curl the answer.
+          ip = box.succeed(f"{phone} dig +short {host}").strip()
+          return f"{phone} curl --resolve {host}:80:{ip} {args}"
+
+      box.start()
+
+      with subtest("the box comes up waiting for its Spotify login"):
+          for unit in ["djalgorhythm-config", "hostapd", "dnsmasq", "nginx", "djalgorhythm"]:
+              box.wait_for_unit(f"{unit}.service")
+          box.wait_until_succeeds("curl -sf http://127.0.0.1:8080/healthz")
+          box.succeed("test ! -s /run/djalgorhythm-config/missing")
+          box.succeed("test -s /run/djalgorhythm/invites.json")
+          box.succeed("journalctl -u djalgorhythm | grep -q 'Spotify login required'")
+
+      with subtest("a phone joins the WiFi with the passphrase from the env file"):
+          box.succeed("ip netns add phone")
+          phy = box.succeed("cat /sys/class/net/wlan1/phy80211/name").strip()
+          box.succeed(f"iw phy {phy} set netns name phone")
+          box.succeed(f"{phone} ip link set wlan1 up")
+          box.succeed(f"{phone} wpa_supplicant -B -i wlan1 -c /etc/phone-wpa.conf")
+          box.wait_until_succeeds(f"{phone} iw dev wlan1 link | grep -q 'SSID: ${ssid}'", timeout=60)
+
+      with subtest("it gets a lease, and every name resolves to the box"):
+          box.succeed(f"{phone} busybox udhcpc -i wlan1 -n -q -f -s ${dhcpHook}")
+          box.succeed(f"{phone} ip -4 addr show wlan1 | grep -E 'inet 10\\.42\\.0\\.(1[0-9][0-9]|200)/'")
+          assert box.succeed(f"{phone} dig +short captive.apple.com").strip() == "10.42.0.1"
+          # A hardcoded resolver is answered by the box too.
+          assert box.succeed(f"{phone} dig +short @8.8.8.8 example.com").strip() == "10.42.0.1"
+
+      with subtest("the captive-portal probe is sent to the chat"):
+          out = box.succeed(phone_curl(
+              "connectivitycheck.gstatic.com",
+              "-s -o /dev/null -w '%{http_code} %{redirect_url}' http://connectivitycheck.gstatic.com/generate_204",
+          ))
+          assert out == "302 http://10.42.0.1/join?next=/chat", out
+
+      with subtest("joining without a token opens the room"):
+          box.succeed(f"{phone} curl -sf -c /tmp/jar -L http://10.42.0.1/join?next=/chat -o /tmp/chat.html")
+          box.succeed("grep -q 'id=\"app\"' /tmp/chat.html")
+          upgrade = box.succeed(
+              f"{phone} curl -s -i -N -b /tmp/jar --max-time 3 "
+              "-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' "
+              # RFC 6455's own sample nonce, not a credential.
+              "-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: http://10.42.0.1' "  # pragma: allowlist secret
+              "http://10.42.0.1/chat/ws || true"
+          )
+          assert "101 Switching Protocols" in upgrade, upgrade
+
+      with subtest("guests reach nothing but the chat"):
+          assert box.succeed(f"{phone} curl -s -o /dev/null -w '%{{http_code}}' http://10.42.0.1/metrics") == "404"
+          assert box.succeed(f"{phone} curl -s -o /dev/null -w '%{{http_code}}' http://10.42.0.1/callback") == "404"
+          # The internet is refused at once (curl exit 7), not left to time
+          # out (28), so phones fall back to mobile data without a wait.
+          status, _ = box.execute(f"{phone} curl -s --max-time 10 https://1.1.1.1")
+          assert status == 7, f"internet: curl exited {status}, want 7 (connection refused)"
+          # DJAlgoRhythm itself listens on loopback only; the box's firewall
+          # drops the attempt.
+          status, _ = box.execute(f"{phone} curl -s --max-time 3 http://10.42.0.1:8080/")
+          assert status != 0, "port 8080 must not be reachable from the WiFi"
+    '';
+  };
+
+  setup = test {
+    name = "djalgorhythm-appliance-setup";
+
+    nodes.box = {
+      imports = [
+        (box incompleteEnv)
+        headless
+      ];
+      # A radio, so hostapd gets as far as deciding not to start.
+      boot.kernelModules = [ "mac80211_hwsim" ];
+      boot.extraModprobeConfig = "options mac80211_hwsim radios=1";
+    };
+
+    testScript = ''
+      box.start()
+      box.wait_for_unit("djalgorhythm-config.service")
+
+      with subtest("every problem with the env file is listed"):
+          missing = box.succeed("cat /run/djalgorhythm-config/missing")
+          for expected in [
+              "DJALGORHYTHM_SPOTIFY_CLIENT_SECRET",
+              "DJALGORHYTHM_SPOTIFY_PLAYLIST_ID",
+              "DJALGORHYTHM_LLM_PROVIDER",
+              "DJALGORHYTHM_WIFI_PSK must be 8 to 63 characters",
+              "DJALGORHYTHM_WIFI_SSID must be at most 32 bytes",
+          ]:
+              assert expected in missing, f"{expected!r} not in {missing!r}"
+          assert "DJALGORHYTHM_SPOTIFY_CLIENT_ID\n" not in missing
+
+      with subtest("nothing crash-loops on it: both services are skipped, not failed"):
+          for unit in ["djalgorhythm", "hostapd"]:
+              box.wait_until_succeeds(f"systemctl show -p Result --value {unit}.service | grep -qx exec-condition")
+              box.succeed(f"! systemctl is-failed {unit}.service")
+    '';
+  };
+
+  desktop = test {
+    name = "djalgorhythm-appliance-desktop";
+
+    nodes.box = {
+      imports = [ (box completeEnv) ];
+      virtualisation.resolution = {
+        x = 1920;
+        y = 1080;
+      };
+      # No GPU in the VM; wlroots renders in software.
+      environment.sessionVariables.WLR_RENDERER = "pixman";
+    };
+
+    testScript = ''
+      box.start()
+
+      with subtest("the kiosk user is logged into labwc"):
+          box.wait_for_unit("greetd.service")
+          box.wait_until_succeeds("pgrep -u dj -x labwc", timeout=120)
+
+      with subtest("the big screen opens as admin"):
+          box.wait_until_succeeds("pgrep -u dj -f 'chromium.*chat/screen'", timeout=180)
+          box.wait_until_succeeds("pgrep -u dj -f waybar")
+          # Chromium needs a moment to paint the room.
+          box.sleep(15)
+          box.screenshot("big-screen")
+    '';
+  };
+}

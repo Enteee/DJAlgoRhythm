@@ -119,6 +119,11 @@ in
       # AI
       claude-code
 
+      # Appliance image: build-appliance and appliance-vm
+      mtools
+      util-linux
+      qemu
+
       # IDE
       (vscode-with-extensions.override {
         vscodeExtensions =
@@ -254,6 +259,30 @@ in
     exec = ''
       cd '${config.devenv.root}'
       exec ./scripts/update-nix-hashes.sh --nixpkgs '${inputs.nixpkgs}' "$@"
+    '';
+  };
+
+  scripts.build-appliance = {
+    description = "Build the appliance image and flash it: build-appliance --env .env --device /dev/sdX";
+    exec = ''
+      cd '${config.devenv.root}'
+      exec ./scripts/build-appliance.sh --nixpkgs '${inputs.nixpkgs}' "$@"
+    '';
+  };
+
+  scripts.appliance-vm = {
+    description = "Boot the appliance image in QEMU with UEFI: appliance-vm --env .env";
+    exec = ''
+      cd '${config.devenv.root}'
+      exec ./scripts/appliance-vm.sh --nixpkgs '${inputs.nixpkgs}' --ovmf '${pkgs.OVMF.fd}' "$@"
+    '';
+  };
+
+  scripts.appliance-test = {
+    description = "Run the appliance VM tests (wifi-portal, setup, desktop); pass a name to run one";
+    exec = ''
+      cd '${config.devenv.root}'
+      exec nix-build appliance --no-out-link --arg nixpkgs '${inputs.nixpkgs}' -A "tests''${1:+.$1}"
     '';
   };
 

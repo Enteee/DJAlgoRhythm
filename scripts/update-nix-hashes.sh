@@ -44,8 +44,9 @@ refresh() {
 
 	if output=$(nix-build --no-out-link -E "(import ${nixpkgs} { }).callPackage ./${package_file} { }" \
 		${attr:+-A "${attr}"} 2>&1); then
-		echo "${key}: unchanged (already correct)"
-		return
+		# A placeholder can never match, so a success means the hash is unused.
+		echo "Building with a placeholder ${key} succeeded; is it still referenced?" >&2
+		exit 1
 	fi
 
 	got=$(grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' <<<"${output}" | awk 'NR == 1 {print $2}' || true)

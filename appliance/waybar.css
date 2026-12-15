@@ -1,0 +1,36 @@
+/* The DJAlgoRhythm panel: the web chat's own palette, big enough to hit with
+   a mouse from the sofa. */
+* {
+  font-family: "Noto Sans", sans-serif;
+  font-size: 15px;
+}
+
+window#waybar {
+  background: #171a21;
+  color: #e7e9ee;
+  border-top: 1px solid #262b36;
+}
+
+#custom-screen,
+#custom-chat,
+#custom-spotify,
+#custom-terminal,
+#custom-power,
+#network,
+#pulseaudio,
+#clock {
+  padding: 0 12px;
+}
+
+#custom-screen:hover,
+#custom-chat:hover,
+#custom-spotify:hover,
+#custom-terminal:hover,
+#custom-power:hover {
+  background: #1f242e;
+  color: #1db954;
+}
+
+#network.disconnected {
+  color: #f0d9a8;
+}
