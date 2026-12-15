@@ -92,6 +92,8 @@ export default {
   'invite.qrPending': 'Preparazione del codice QR…',
   'invite.copy': 'Copia il link',
   'invite.copied': 'Copiato',
+  'invite.wifiHint': 'Gli amici scansionano questo per entrare nel WiFi; la chat si apre da sola.',
+  'invite.copyPassword': 'Copia password',
 
   'queue.title': 'A seguire',
   'queue.skip': 'Salta',

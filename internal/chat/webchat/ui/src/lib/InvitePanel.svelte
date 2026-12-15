@@ -2,6 +2,7 @@
   import QRCode from 'qrcode';
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
+  import { wifiPayload } from './wifi.js';
 
   let { onclose } = $props();
 
@@ -10,17 +11,23 @@
 
   const link = $derived(showing === 'admin' ? room.invites?.admin : room.invites?.guest);
 
+  // With a WiFi of its own (the appliance) a guest is invited by the network,
+  // not a link: its captive portal opens the chat, and the link names an
+  // address that only works from inside that WiFi anyway.
+  const wifi = $derived(showing === 'guest' && room.wifi?.ssid ? room.wifi : null);
+  const qrText = $derived(wifi ? wifiPayload(wifi) : link);
+
   let qr = $state('');
   let copied = $state(false);
 
   $effect(() => {
-    if (!link) {
+    if (!qrText) {
       qr = '';
       return;
     }
 
     // Rendered client-side, which keeps a QR dependency out of the Go binary.
-    QRCode.toDataURL(link, {
+    QRCode.toDataURL(qrText, {
       width: 512,
       margin: 1,
       color: { dark: '#0f1115', light: '#ffffff' },
@@ -31,7 +38,7 @@
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(wifi ? wifi.psk : link);
       copied = true;
       setTimeout(() => (copied = false), 1500);
     } catch {
@@ -75,6 +82,8 @@
 
   {#if showing === 'admin'}
     <p class="warn">{t('invite.adminWarning')}</p>
+  {:else if wifi}
+    <p class="hint">{t('invite.wifiHint')}</p>
   {:else}
     <p class="hint">{t('invite.guestHint')}</p>
   {/if}
@@ -83,17 +92,28 @@
     <img
       class="qr"
       src={qr}
-      alt={showing === 'admin' ? t('invite.qrAltAdmin') : t('invite.qrAltGuest')}
+      alt={showing === 'admin'
+        ? t('invite.qrAltAdmin')
+        : wifi
+          ? t('screen.wifiAlt', { ssid: wifi.ssid })
+          : t('invite.qrAltGuest')}
     />
   {:else}
     <p class="hint">{t('invite.qrPending')}</p>
   {/if}
 
-  <p class="link">{link}</p>
+  {#if wifi}
+    <p class="ssid">{wifi.ssid}</p>
+    {#if wifi.psk}<p class="link">{wifi.psk}</p>{/if}
+  {:else}
+    <p class="link">{link}</p>
+  {/if}
 
-  <button type="button" class="primary" onclick={copy}>
-    {copied ? t('invite.copied') : t('invite.copy')}
-  </button>
+  {#if !wifi || wifi.psk}
+    <button type="button" class="primary" onclick={copy}>
+      {copied ? t('invite.copied') : wifi ? t('invite.copyPassword') : t('invite.copy')}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -174,6 +194,11 @@
     overflow-wrap: anywhere;
     margin: 0.5rem 0;
     user-select: all;
+  }
+
+  .ssid {
+    font-weight: 600;
+    margin: 0.5rem 0 0;
   }
 
   .hint {

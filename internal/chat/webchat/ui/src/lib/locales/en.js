@@ -114,6 +114,8 @@ export default {
   'invite.qrPending': 'Preparing the QR code…',
   'invite.copy': 'Copy link',
   'invite.copied': 'Copied',
+  'invite.wifiHint': 'Friends scan this to join the WiFi; the chat opens by itself.',
+  'invite.copyPassword': 'Copy password',
 
   // The queue panel. queue.skip stays a bare verb: a full phrase overflows the
   // panel header in German and French.

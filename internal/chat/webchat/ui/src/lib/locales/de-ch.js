@@ -94,6 +94,8 @@ export default {
   'invite.qrPending': 'QR-Code wird vorbereitet…',
   'invite.copy': 'Link kopiere',
   'invite.copied': 'Kopiert',
+  'invite.wifiHint': 'Fründe scanned das, zum is WLAN cho; de Chat gaht vo sälber uf.',
+  'invite.copyPassword': 'Passwort kopiere',
 
   'queue.title': 'Als Nächts',
   'queue.skip': 'Überspringe',
