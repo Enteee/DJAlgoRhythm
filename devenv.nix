@@ -2,6 +2,7 @@
   pkgs,
   lib,
   config,
+  inputs,
   ...
 }:
 
@@ -245,6 +246,16 @@ in
       exit 1
     fi
   '';
+
+  # The pinned nixpkgs from devenv.lock, handed to every script that builds
+  # with Nix so there is exactly one nixpkgs in play (see devenv.yaml).
+  scripts.update-nix-hashes = {
+    description = "Refresh the pnpm and Go hashes in nix/package.nix after a dependency bump";
+    exec = ''
+      cd '${config.devenv.root}'
+      exec ./scripts/update-nix-hashes.sh --nixpkgs '${inputs.nixpkgs}' "$@"
+    '';
+  };
 
   scripts.devenv-help = {
     description = "Print this help";
