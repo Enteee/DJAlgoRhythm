@@ -440,78 +440,129 @@ export function particleRenderer(canvas) {
   };
 }
 
-/** Seconds of history the waterfall holds, top to bottom. */
-const WATERFALL_SECONDS = 20;
+/** Rows of history the waterfall keeps, and how many it adds per second. */
+const WATERFALL_ROWS = 120;
+const WATERFALL_ROWS_PER_SECOND = 8;
+/** Where the horizon sits, as a fraction of the height. */
+const WATERFALL_HORIZON = 0.22;
+/** Frequency stops per row gradient; every other band is plenty for a blur. */
+const WATERFALL_STOPS = 32;
 
-/**
- * The colour a loudness (0-1) gets in the history looks: dark when quiet,
- * through the palette, to a pale version of the first colour when loud.
- */
-function heat(palette, level) {
-  if (level < 0.5) return mixColour(palette[2], palette[1], level * 2);
-  if (level < 0.85) return mixColour(palette[1], palette[0], (level - 0.5) / 0.35);
-  return mixColour(palette[0], [235, 235, 235], (level - 0.85) / 0.6);
+/** Pushes a colour away from grey, so pale covers still give a vivid wall. */
+function vivid([r, g, b], amount = 1.8) {
+  const mean = (r + g + b) / 3;
+  return [r, g, b].map((c) => Math.max(0, Math.min(255, mean + (c - mean) * amount)));
 }
 
 /**
- * A spectrogram: every frame a new row at the bottom, the past scrolling up
- * and off the top over WATERFALL_SECONDS. Low notes on the left, high on the
- * right. The canvas keeps its own history, so each frame is one copy and one
- * row, not a redraw.
+ * The waterfall's colour for one frequency (0 = bass, 1 = highs) at one
+ * loudness: the frequency picks the hue along the palette, the loudness the
+ * brightness, and the loudest parts burn white-hot.
+ */
+function heat(palette, position, level) {
+  const base = vivid(along(palette, 0.1 + 0.75 * position));
+  if (level < 0.8) return base.map((c) => c * (0.35 + 0.65 * (level / 0.8)));
+  return mixColour(base, [255, 250, 240], (level - 0.8) / 0.2);
+}
+
+/**
+ * A spectrogram seen in perspective: the newest row of the spectrum lies at
+ * the front, wide and bright, and the last fifteen seconds recede towards a
+ * horizon, narrowing and fading like a landscape. Each row is mirrored -- bass
+ * in the middle, highs out to both edges -- and drawn as one smooth gradient.
+ * A row written on a beat flashes, so the kicks march off into the distance.
  */
 export function waterfallRenderer(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return null;
 
-  // Fractional pixels owed to the scroll; it only moves in whole pixels so the
-  // copy stays sharp.
+  /** @type {{levels: Float32Array, beat: number}[]} newest first */
+  const rows = [];
   let owed = 0;
-  let lastWidth = 0;
-  let lastHeight = 0;
+  let flash = 0;
+
+  function row(spectrum, beat) {
+    const levels = new Float32Array(WATERFALL_STOPS);
+    const per = spectrum.length / WATERFALL_STOPS;
+    for (let i = 0; i < WATERFALL_STOPS; i++) {
+      let peak = 0;
+      for (let j = Math.floor(i * per); j < Math.floor((i + 1) * per); j++) peak = Math.max(peak, spectrum[j]);
+      levels[i] = peak;
+    }
+
+    return { levels, beat };
+  }
 
   return {
     scale: BLOB_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, dt, spectrum }) {
+    draw({ palette, dt, bass, pulse, spectrum }) {
       const { width, height } = canvas;
 
-      if (width !== lastWidth || height !== lastHeight) {
-        // A resize wipes the canvas; start the history over on dark ground.
-        context.fillStyle = `rgb(${BACKGROUND.join()})`;
-        context.fillRect(0, 0, width, height);
-        lastWidth = width;
-        lastHeight = height;
+      if (pulse === 1) flash = 1;
+      owed += dt * WATERFALL_ROWS_PER_SECOND;
+      while (owed >= 1) {
+        owed -= 1;
+        rows.unshift(row(spectrum, flash));
+        flash = 0;
+        if (rows.length > WATERFALL_ROWS) rows.pop();
       }
 
-      owed += (height / WATERFALL_SECONDS) * dt;
-      const shift = Math.floor(owed);
-      if (shift < 1) return;
-      owed -= shift;
-
-      context.globalCompositeOperation = 'copy';
-      context.drawImage(canvas, 0, -shift);
+      ground(context, width, height, palette, bass);
+      // Rows paint over each other, nearer over farther: added together,
+      // their shared edges summed into bright lines like a venetian blind.
       context.globalCompositeOperation = 'source-over';
 
-      const bands = spectrum.length;
-      const cell = width / bands;
+      const horizon = height * WATERFALL_HORIZON;
+      const front = height * 1.02;
+      // Depth 0 is the front row; `owed` slides everything back smoothly
+      // between two new rows instead of in steps.
+      const place = (depth) => {
+        const d = Math.min(1, (depth + owed) / WATERFALL_ROWS);
+        const near = (1 - d) ** 2.2;
+        return { y: horizon + (front - horizon) * near, half: width * (0.18 + 0.4 * near), fade: (1 - d) ** 0.8 };
+      };
 
-      for (let i = 0; i < bands; i++) {
-        const level = spectrum[i];
-        // Quiet stays nearly black, so the wall is dark behind the text.
-        context.fillStyle = rgba(heat(palette, level), 0.22 + 0.78 * level);
-        context.fillRect(Math.floor(i * cell), height - shift, Math.ceil(cell), shift);
+      for (let k = rows.length - 1; k >= 0; k--) {
+        const { levels, beat } = rows[k];
+        const here = place(k);
+        const ahead = place(k - 1);
+        // Whole pixels, edge to edge: no gap and no overlap between rows.
+        const top = Math.floor(here.y);
+        const thickness = Math.max(1, Math.ceil(ahead.y) - top);
+        const boost = 1 + 0.6 * beat;
+
+        const gradient = context.createLinearGradient(width / 2 - here.half, 0, width / 2 + here.half, 0);
+        for (let i = 0; i < WATERFALL_STOPS; i++) {
+          const position = i / (WATERFALL_STOPS - 1);
+          const level = Math.min(1, levels[i] * boost);
+          // Each row fades out towards its ends, so the narrowing rows give a
+          // soft edge instead of a staircase.
+          const feather = Math.min(1, (1 - position) / 0.18);
+          const alpha = here.fade * feather * Math.min(1, 0.2 + 0.95 * level);
+          const colour = rgba(heat(palette, position, level), alpha);
+          // Mirrored: bass at the centre, highs towards both edges.
+          gradient.addColorStop(0.5 + 0.5 * position, colour);
+          gradient.addColorStop(0.5 - 0.5 * position, colour);
+        }
+
+        context.fillStyle = gradient;
+        context.fillRect(width / 2 - here.half, top, here.half * 2, thickness);
       }
 
-      // The ground under the new row, so translucent cells do not stack up
-      // with whatever the copy left there.
-      context.globalCompositeOperation = 'destination-over';
-      context.fillStyle = `rgb(${BACKGROUND.join()})`;
-      context.fillRect(0, height - shift, width, shift);
-      context.globalCompositeOperation = 'source-over';
+      // The front edge glows with the bass, and flares on a beat.
+      context.globalCompositeOperation = 'lighter';
+      const edge = context.createLinearGradient(0, front - height * 0.08, 0, front);
+      edge.addColorStop(0, rgba(palette[0], 0));
+      edge.addColorStop(1, rgba(palette[0], 0.15 + 0.35 * bass + 0.25 * pulse));
+      context.fillStyle = edge;
+      context.fillRect(0, front - height * 0.08, width, height * 0.08);
     },
 
-    destroy() {},
+    destroy() {
+      rows.length = 0;
+    },
   };
 }
 
