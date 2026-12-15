@@ -261,6 +261,8 @@ in
       };
       # No GPU in the VM; wlroots renders in software.
       environment.sessionVariables.WLR_RENDERER = "pixman";
+      # pactl: the PulseAudio view of PipeWire is what Chromium asks.
+      environment.systemPackages = [ pkgs.pulseaudio ];
     };
 
     testScript = ''
@@ -278,10 +280,13 @@ in
           box.screenshot("big-screen")
 
       with subtest("the big screen can hear the music, and only it"):
-          # The virtual microphone the background listens to exists in the
-          # kiosk's own PipeWire session...
+          # The virtual microphone the background listens to is offered as a
+          # source where Chromium looks for one: PipeWire's PulseAudio side.
+          # (Without a fixed channel layout PipeWire has the node but
+          # pipewire-pulse does not list it.)
           box.wait_until_succeeds(
-              "sudo -u dj XDG_RUNTIME_DIR=/run/user/$(id -u dj) pw-cli ls Node | grep -q djalgorhythm-visuals",
+              "sudo -u dj XDG_RUNTIME_DIR=/run/user/$(id -u dj) pactl list sources short"
+              " | grep -q djalgorhythm-visuals",
               timeout=60,
           )
           # ...and Chromium may grant it to the room's origin alone.

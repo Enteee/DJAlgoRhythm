@@ -334,6 +334,13 @@ in
             "node.description" = "DJAlgoRhythm visuals";
             "capture.props" = {
               "node.name" = "djalgorhythm-visuals-capture";
+              # A fixed layout on both ends: without one the source has no
+              # format until something links to it, and pipewire-pulse (which
+              # is what Chromium asks) does not list it at all.
+              "audio.position" = [
+                "FL"
+                "FR"
+              ];
               "stream.capture.sink" = true;
               "node.passive" = true;
             };
@@ -341,6 +348,10 @@ in
               "node.name" = "djalgorhythm-visuals";
               "node.description" = "DJAlgoRhythm visuals";
               "media.class" = "Audio/Source";
+              "audio.position" = [
+                "FL"
+                "FR"
+              ];
             };
           };
         }
