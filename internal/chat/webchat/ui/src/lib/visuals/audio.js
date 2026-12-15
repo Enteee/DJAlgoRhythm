@@ -43,6 +43,7 @@ export class AudioLevels {
   /** Whether real audio is driving the levels. */
   active = false;
 
+  #starting = false;
   #context = null;
   #stream = null;
   #analyser = null;
@@ -58,6 +59,9 @@ export class AudioLevels {
    * would make the wall react to the crowd, not the music.
    */
   async start() {
+    if (this.#starting) return;
+    this.#starting = true;
+
     if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices) {
       return;
     }
@@ -83,7 +87,21 @@ export class AudioLevels {
         },
       });
 
-      this.#context = new AudioContext();
+      // Listening only: an ordinary AudioContext also opens an output to the
+      // speakers, and on the appliance that output carried the captured music
+      // back out, a few hundred milliseconds late -- the room sounded like a
+      // hall. sinkId 'none' (Chrome 110+) gives a context with no output at
+      // all. Where it is not supported, no visuals beat an echo.
+      try {
+        this.#context = new AudioContext({ sinkId: { type: 'none' } });
+      } catch {
+        this.stop();
+        return;
+      }
+      if (!this.#context.sinkId || this.#context.sinkId.type !== 'none') {
+        this.stop();
+        return;
+      }
       this.#analyser = this.#context.createAnalyser();
       this.#analyser.fftSize = FFT_SIZE;
       this.#analyser.smoothingTimeConstant = 0;
@@ -96,6 +114,7 @@ export class AudioLevels {
   }
 
   stop() {
+    this.#starting = false;
     this.#stream?.getTracks().forEach((track) => track.stop());
     this.#context?.close().catch(() => {});
     this.#stream = null;
