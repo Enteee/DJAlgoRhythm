@@ -67,7 +67,8 @@ class I18n {
 
   /**
    * Where `lang` came from: 'user' (the switcher), 'stored' (an earlier
-   * switcher choice), 'browser' (negotiated from navigator) or 'default'.
+   * switcher choice), 'browser' (negotiated from navigator), 'screen' (the big
+   * screen's rotation, never stored) or 'default'.
    * Only 'default' lets the server's answer win, because a stored choice or a
    * browser hint is better information about this person than the DJ's config.
    */
