@@ -549,6 +549,7 @@ Flags:
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)
       --spotify-playlist-id string                   Spotify playlist ID
+      --webchat-devices-socket string                Unix socket of the appliance's network helper; enables the admins' Devices panel
       --webchat-history-size int                     Number of recent web chat messages replayed to joining clients (default 200)
       --webchat-invite-file string                   Write the guest and admin invite links to this file as JSON at startup
       --webchat-open-join                            Let anyone who opens /join without a token in as a guest (for captive portals)

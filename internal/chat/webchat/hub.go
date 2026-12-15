@@ -160,6 +160,9 @@ type Hub struct {
 	watchers   map[string][]chan struct{}
 
 	handler func(*chat.Message)
+	// devices is the appliance's network helper, or nil where there is none.
+	// Set once at construction and never changed, so it needs no lock.
+	devices DeviceController
 	// control is nil until main.go hands the hub the dispatcher, and stays nil
 	// in tests that only exercise chat.
 	control QueueController

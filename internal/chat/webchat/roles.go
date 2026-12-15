@@ -95,9 +95,16 @@ func (h *Hub) announceRole(userID string) {
 	self := toWireUser(user)
 	invites := h.invitesForLocked(user)
 	login := spotifyStatus(h.spotifyLogin, user.role.IsAdmin())
+	deviceControl := h.devices != nil && user.role.IsAdmin()
 	h.mu.Unlock()
 
-	h.deliver(&serverEvent{Type: eventHello, Self: self, Invites: &invites, Spotify: login}, userID)
+	h.deliver(&serverEvent{
+		Type:          eventHello,
+		Self:          self,
+		Invites:       &invites,
+		Spotify:       login,
+		DeviceControl: deviceControl,
+	}, userID)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
 }
 

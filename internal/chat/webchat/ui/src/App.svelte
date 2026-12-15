@@ -7,6 +7,7 @@
   import NamePrompt from './lib/NamePrompt.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
   import PeoplePanel from './lib/PeoplePanel.svelte';
+  import DevicesPanel from './lib/DevicesPanel.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
@@ -23,6 +24,7 @@
   let invitesOpen = $state(false);
   let queueOpen = $state(false);
   let peopleOpen = $state(false);
+  let devicesOpen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
   /** @type {HTMLElement | undefined} */
@@ -161,6 +163,7 @@
     queueOpen = false;
     invitesOpen = false;
     peopleOpen = false;
+    devicesOpen = false;
   }
 
   // Both panels sit beside the chat on a wide screen, so both can be open. On a
@@ -174,16 +177,18 @@
     if (queueOpen && narrow?.matches) {
       invitesOpen = false;
       peopleOpen = false;
+      devicesOpen = false;
     }
   }
 
-  // People and invites share the right-hand column, so they replace each other
-  // on any screen.
+  // People, invites and devices share the right-hand column, so they replace
+  // each other on any screen.
   function toggleInvites() {
     invitesOpen = !invitesOpen;
 
     if (invitesOpen) {
       peopleOpen = false;
+      devicesOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -193,9 +198,26 @@
 
     if (peopleOpen) {
       invitesOpen = false;
+      devicesOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
+
+  function toggleDevices() {
+    devicesOpen = !devicesOpen;
+
+    if (devicesOpen) {
+      invitesOpen = false;
+      peopleOpen = false;
+      if (narrow?.matches) queueOpen = false;
+    }
+  }
+
+  // Losing admin (or the feature) closes the panel rather than leaving it
+  // showing a list that can no longer be refreshed.
+  $effect(() => {
+    if (!room.isAdmin || !room.deviceControl) devicesOpen = false;
+  });
 
   /**
    * Whether the Fullscreen API is usable at all.
@@ -262,6 +284,7 @@
         invitesOpen = false;
         queueOpen = false;
         peopleOpen = false;
+        devicesOpen = false;
         picker = null;
       }
     }
@@ -362,6 +385,18 @@
     {t('bar.invite')}
   </button>
 
+  {#if room.isAdmin && room.deviceControl}
+    <button
+      type="button"
+      class="chip"
+      class:active={devicesOpen}
+      aria-expanded={devicesOpen}
+      onclick={toggleDevices}
+    >
+      {t('bar.devices')}
+    </button>
+  {/if}
+
   {#if canFullscreen}
     <button
       type="button"
@@ -459,7 +494,13 @@
     </aside>
   {/if}
 
-  {#if queueOpen || invitesOpen || peopleOpen}
+  {#if devicesOpen}
+    <aside class="side invites">
+      <DevicesPanel onclose={() => (devicesOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if queueOpen || invitesOpen || peopleOpen || devicesOpen}
     <!-- Only rendered as a dimming layer in the drawer layout; see the media
          query. Shared by both panels, so tapping away closes whichever is open. -->
     <div

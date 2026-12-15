@@ -52,6 +52,12 @@ type Config struct {
 	// the big screen can show a QR code that joins it. Empty SSID offers none.
 	WifiSSID string
 	WifiPSK  string
+	// DevicesSocket is the appliance network helper's Unix socket. When set,
+	// admins get a Devices panel to grant WiFi devices internet; empty means
+	// there is no such panel.
+	DevicesSocket string
+	// Devices overrides DevicesSocket with a controller of its own; for tests.
+	Devices DeviceController
 }
 
 // Frontend is a self-hosted web chat that implements chat.Frontend.
@@ -101,6 +107,13 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 	hub := NewHub(logger, RoomID, historyLimit, bot, language)
 	hub.setInvites(invites.links)
 	hub.setWifi(config.WifiSSID, config.WifiPSK)
+
+	switch {
+	case config.Devices != nil:
+		hub.devices = config.Devices
+	case config.DevicesSocket != "":
+		hub.devices = newSocketDevices(config.DevicesSocket)
+	}
 	art := newArtStore(logger)
 
 	return &Frontend{

@@ -140,4 +140,10 @@ export default {
   'people.removeAdmin': 'Admin wägnä',
   'notice.nowAdmin': 'Du bisch jitz Admin.',
   'notice.noLongerAdmin': 'Du bisch nümm Admin.',
+  // The Devices panel (appliance only).
+  'bar.devices': 'Grät',
+  'devices.title': 'Grät im WLAN',
+  'devices.empty': 'No niemer im WLAN.',
+  'devices.confirmGrant': 'Internet gä?',
+  'devices.confirmRevoke': 'Wägnä?',
 };

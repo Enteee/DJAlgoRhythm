@@ -3,6 +3,8 @@
 // invite link grants administrator privileges.
 package webchat
 
+import "djalgorhythm/internal/netd"
+
 // Message kinds carried on the wire.
 const (
 	// kindUser is a message typed by a human participant.
@@ -48,6 +50,8 @@ const (
 	eventQueue = "queue"
 	// eventSpotify says whether the bot's Spotify account is connected.
 	eventSpotify = "spotify"
+	// eventDevices answers an admin's listDevices with the WiFi's devices.
+	eventDevices = "devices"
 )
 
 // Client-to-server envelope types.
@@ -76,6 +80,11 @@ const (
 	// actionSetRole makes another participant an administrator or takes it
 	// back. Administrators only.
 	actionSetRole = "setRole"
+	// actionListDevices asks for the party WiFi's devices. Administrators only.
+	actionListDevices = "listDevices"
+	// actionSetDeviceInternet grants or revokes a device's internet access.
+	// Administrators only.
+	actionSetDeviceInternet = "setDeviceInternet"
 )
 
 // wireUser is a participant as seen by clients.
@@ -224,6 +233,10 @@ type serverEvent struct {
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.
 	Wifi *wireWifi `json:"wifi,omitempty"`
+	// DeviceControl tells an admin's hello that the Devices panel works here.
+	DeviceControl bool `json:"deviceControl,omitempty"`
+	// Devices answers listDevices; a pointer so an empty list still arrives.
+	Devices *[]netd.Device `json:"devices,omitempty"`
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`
@@ -262,4 +275,8 @@ type clientAction struct {
 	// UserID and Admin are the target and the new role of setRole.
 	UserID string `json:"userId,omitempty"`
 	Admin  bool   `json:"admin,omitempty"`
+
+	// MAC and Allow are the device and the new access of setDeviceInternet.
+	MAC   string `json:"mac,omitempty"`
+	Allow bool   `json:"allow,omitempty"`
 }

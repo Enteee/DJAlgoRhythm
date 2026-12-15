@@ -25,27 +25,31 @@ const (
 	codeUnknownUser        = "unknownUser"
 	codeOwnRole            = "ownRole"
 	codeLinkAdmin          = "linkAdmin"
+	codeNoDeviceControl    = "noDeviceControl"
+	codeDevicesUnavailable = "devicesUnavailable"
 	codeSomethingWentWrong = "generic"
 )
 
 // errorCodes maps each refusal to its wire code. Anything unmapped is reported
 // as generic rather than leaking an internal message to a guest.
 var errorCodes = map[error]string{
-	errUnknownAction:     codeUnknownAction,
-	errUnknownQuestion:   codeUnknownQuestion,
-	errNotYourQuestion:   codeNotYourQuestion,
-	errAdminOnly:         codeAdminOnly,
-	errEmptyMessage:      codeEmptyMessage,
-	errNameRequired:      codeNameRequired,
-	errNoQueueControl:    codeNoQueueControl,
-	errVotingTooFast:     codeVotingTooFast,
-	errQueueEntryGone:    codeQueueEntryGone,
-	errNoPlayback:        codeNoPlayback,
-	errUnknownLanguage:   codeUnsupportedLang,
-	errQueueActionFailed: codeQueueActionFailed,
-	errUnknownUser:       codeUnknownUser,
-	errOwnRole:           codeOwnRole,
-	errLinkAdmin:         codeLinkAdmin,
+	errUnknownAction:      codeUnknownAction,
+	errUnknownQuestion:    codeUnknownQuestion,
+	errNotYourQuestion:    codeNotYourQuestion,
+	errAdminOnly:          codeAdminOnly,
+	errEmptyMessage:       codeEmptyMessage,
+	errNameRequired:       codeNameRequired,
+	errNoQueueControl:     codeNoQueueControl,
+	errVotingTooFast:      codeVotingTooFast,
+	errQueueEntryGone:     codeQueueEntryGone,
+	errNoPlayback:         codeNoPlayback,
+	errUnknownLanguage:    codeUnsupportedLang,
+	errQueueActionFailed:  codeQueueActionFailed,
+	errUnknownUser:        codeUnknownUser,
+	errOwnRole:            codeOwnRole,
+	errLinkAdmin:          codeLinkAdmin,
+	errNoDeviceControl:    codeNoDeviceControl,
+	errDevicesUnavailable: codeDevicesUnavailable,
 }
 
 // errorEvent renders a refused action for the client that attempted it.

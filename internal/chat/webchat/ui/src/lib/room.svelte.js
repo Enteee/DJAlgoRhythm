@@ -22,6 +22,10 @@ class Room {
   messages = $state([]);
   /** @type {Array<{id: string, name: string, role: string}>} */
   presence = $state([]);
+  /** Whether this admin may manage WiFi devices here (appliance only). */
+  deviceControl = $state(false);
+  /** The WiFi's devices, while the Devices panel asks for them. */
+  devices = $state([]);
   /** @type {{guest: string, admin?: string} | null} */
   invites = $state(null);
   /** @type {Array<string>} */
@@ -181,6 +185,9 @@ class Room {
       case 'spotify':
         this.spotify = event.spotify ?? { connected: true };
         break;
+      case 'devices':
+        this.devices = event.devices ?? [];
+        break;
       case 'error':
         this.flash(`error.${event.code || 'generic'}`);
         break;
@@ -211,6 +218,10 @@ class Room {
     }
     if (event.invites) {
       this.invites = event.invites;
+      // Every hello that carries invites is about this person's role, so it
+      // also settles whether they get the Devices panel; a rename's hello
+      // carries neither and must not switch it off.
+      this.deviceControl = !!event.deviceControl;
     }
     // nowPlayingKnown separates "nothing is playing" from "this hello is not
     // about playback", since a null track is itself meaningful.
@@ -436,6 +447,21 @@ class Room {
    */
   setRole(userId, admin) {
     this.#send({ type: 'setRole', userId, admin });
+  }
+
+  /** Asks for the WiFi's devices; the answer arrives as `devices`. Admins only. */
+  listDevices() {
+    this.#send({ type: 'listDevices' });
+  }
+
+  /**
+   * Grants or revokes a device's internet access. Admins only.
+   *
+   * @param {string} mac
+   * @param {boolean} allow
+   */
+  setDeviceInternet(mac, allow) {
+    this.#send({ type: 'setDeviceInternet', mac, allow });
   }
 
 }

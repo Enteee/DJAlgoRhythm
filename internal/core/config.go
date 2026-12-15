@@ -65,6 +65,9 @@ type WebchatConfig struct {
 	// InviteFile, when set, is where the guest and admin links are written as
 	// JSON at startup, for a local kiosk browser to read.
 	InviteFile string
+	// DevicesSocket, when set, is the appliance network helper's Unix socket,
+	// and admins get a Devices panel to grant WiFi devices internet.
+	DevicesSocket string
 	// WifiSSID and WifiPSK describe the network guests join, shown as a QR
 	// code on the big screen. Empty SSID shows none. Everyone in the room can
 	// read them, so only set them for a network the room may share.

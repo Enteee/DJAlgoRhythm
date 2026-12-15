@@ -190,6 +190,10 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.setLang(c.userID, action.Lang)
 	case actionSetRole:
 		return h.setRole(c.userID, action.UserID, action.Admin)
+	case actionListDevices:
+		return h.sendDevices(ctx, c.userID)
+	case actionSetDeviceInternet:
+		return h.setDeviceInternet(ctx, c.userID, action.MAC, action.Allow)
 	default:
 		return errUnknownAction
 	}
