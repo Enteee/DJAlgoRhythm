@@ -276,6 +276,17 @@ in
           # Chromium needs a moment to paint the room.
           box.sleep(15)
           box.screenshot("big-screen")
+
+      with subtest("the big screen can hear the music, and only it"):
+          # The virtual microphone the background listens to exists in the
+          # kiosk's own PipeWire session...
+          box.wait_until_succeeds(
+              "sudo -u dj XDG_RUNTIME_DIR=/run/user/$(id -u dj) pw-cli ls Node | grep -q djalgorhythm-visuals",
+              timeout=60,
+          )
+          # ...and Chromium may grant it to the room's origin alone.
+          policy = box.succeed("cat /etc/chromium/policies/managed/extra.json")
+          assert '"AudioCaptureAllowedUrls":["http://127.0.0.1:8080"]' in policy, policy
     '';
   };
 }

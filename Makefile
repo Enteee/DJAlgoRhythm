@@ -1,5 +1,5 @@
 # DJAlgoRhythm Makefile
-.PHONY: help build build-all test clean lint fmt vet staticcheck check check-env-example check-help-sync update-env-example run dev snapshot-release docker-run deps audit security lint-config goreleaser-check test-ci audit-sarif release
+.PHONY: help build build-all test test-ui clean lint fmt vet staticcheck check check-env-example check-help-sync update-env-example run dev snapshot-release docker-run deps audit security lint-config goreleaser-check test-ci audit-sarif release
 
 # Variables
 BINARY_NAME := djalgorhythm
@@ -144,6 +144,15 @@ update-env-example: ## Update .env.example with current configuration
 	@go run $(MAIN_PATH) --generate-env-example
 	@echo "✅ .env.example updated"
 
+test-ui: ## Run the web chat UI's unit tests (node:test, no dependencies)
+	@echo "Running web chat UI tests..."
+	@if command -v node > /dev/null; then \
+		node --test "$(FRONTEND_DIR)/src/**/*.test.js"; \
+	else \
+		echo "❌ node not found. Run: devenv shell"; \
+		exit 1; \
+	fi
+
 check-locales: ## Verify the web chat UI translation catalogs cover every key
 	@echo "Checking web chat translation catalogs..."
 	@if command -v node > /dev/null; then \
@@ -184,7 +193,7 @@ pre-commit: ## Run all pre-commit hooks (devenv git-hooks)
 		exit 1; \
 	fi
 
-check: fmt vet lint-config lint staticcheck security check-env-example check-locales check-help-sync pre-commit test build goreleaser-check ## Run all code quality checks, security scans, and build
+check: fmt vet lint-config lint staticcheck security check-env-example check-locales check-help-sync pre-commit test test-ui build goreleaser-check ## Run all code quality checks, security scans, and build
 
 # Security targets
 security: ## Run security checks

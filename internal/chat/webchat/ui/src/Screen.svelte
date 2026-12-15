@@ -8,6 +8,8 @@
   import QueuePanel from './lib/QueuePanel.svelte';
   import Qr from './lib/Qr.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
+  import Background from './lib/visuals/Background.svelte';
+  import { AudioLevels } from './lib/visuals/audio.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { wifiPayload } from './lib/wifi.js';
@@ -38,6 +40,28 @@
 
   room.connect();
 
+  // The music itself, where the appliance offers it; a calm stand-in elsewhere.
+  const audio = new AudioLevels();
+  $effect(() => {
+    audio.start();
+
+    return () => audio.stop();
+  });
+
+  // One look per song, chosen by the song, so a reload keeps it.
+  // ?look=blobs or ?look=shader pins one, for trying them out on a beamer.
+  const LOOKS = ['blobs', 'shader'];
+  const pinnedLook = new URLSearchParams(location.search).get('look');
+  const look = $derived.by(() => {
+    if (LOOKS.includes(pinnedLook)) return pinnedLook;
+
+    const key = track?.artPath || track?.title || '';
+    let hash = 0;
+    for (const char of key) hash = (hash * 31 + char.codePointAt(0)) | 0;
+
+    return LOOKS[Math.abs(hash) % LOOKS.length];
+  });
+
   // Always follow: there is nobody to scroll back on a wall.
   $effect(() => {
     void messages.length;
@@ -51,6 +75,8 @@
     document.documentElement.lang = i18n.tag;
   });
 </script>
+
+<Background cover={track?.artPath ?? ''} {look} playing={!!track} {audio} />
 
 <div class="screen">
   <section class="now" aria-label={t('screen.nowPlaying')}>
@@ -158,7 +184,13 @@
     height: 100vh;
     padding: 1.25rem;
     overflow: hidden;
-    background: var(--bg);
+    /* The moving background shows through; see lib/visuals. */
+    position: relative;
+    z-index: 1;
+    /* Panels a little see-through, so the motion shows at their edges while
+       their text keeps a calm backing. No backdrop-filter: at 4K it costs more
+       than the whole background. */
+    --veil: rgb(18 20 26 / 50%);
   }
 
   section,
@@ -173,6 +205,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    /* It sits straight on the moving background, so it brings its own shadow. */
+    text-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 70%);
   }
 
   .cover {
@@ -221,14 +255,14 @@
     min-height: 0;
     overflow: hidden;
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--veil);
     display: flex;
     flex-direction: column;
   }
 
   .feed {
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--veil);
     overflow: hidden;
   }
 
@@ -250,7 +284,7 @@
     margin: 0;
     padding: 1rem;
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--veil);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -301,7 +335,7 @@
   .people {
     padding: 1rem;
     border-radius: var(--radius);
-    background: var(--panel);
+    background: var(--veil);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;

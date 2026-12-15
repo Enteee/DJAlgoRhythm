@@ -6,6 +6,11 @@
 # fullscreen on every output but the first and keeps that true as a beamer is
 # plugged in or out.
 #
+# The big screen's background moves with the music (lib/visuals in the web
+# UI). PipeWire offers it a virtual microphone carrying whatever the speakers
+# play, and a Chromium policy grants that microphone to the room's loopback
+# origin only, without a prompt. Nothing is recorded or leaves the box.
+#
 # Keys: Super+B big screen, Super+C chat (admin), Super+S Spotify,
 # Super+T terminal, F11 toggles fullscreen. The panel at the bottom has the
 # same launchers; it is hidden while a window is fullscreen.
@@ -267,6 +272,14 @@ in
   };
 
   programs.labwc.enable = true;
+
+  # Only writes the policy file: the kiosk's microphone (the visuals source
+  # below) is granted to the room's own pages and nothing else -- not the
+  # Spotify login, not any page a guest could get the kiosk to open.
+  programs.chromium = {
+    enable = true;
+    extraOpts.AudioCaptureAllowedUrls = [ local ];
+  };
   programs.xwayland.enable = true;
 
   environment.etc = {
@@ -308,6 +321,32 @@ in
     pulse.enable = true;
     # A beamer or TV with speakers takes over playback when it is plugged in;
     # the headphone jack is the fallback.
+    # What the speakers play, offered as a microphone named "DJAlgoRhythm
+    # visuals" for the big screen's background to listen to. It follows the
+    # default output, so it keeps working when a beamer takes the audio, and it
+    # is passive: it never keeps an output awake on its own, and it plays
+    # nothing.
+    extraConfig.pipewire."60-djalgorhythm-visuals" = {
+      "context.modules" = [
+        {
+          name = "libpipewire-module-loopback";
+          args = {
+            "node.description" = "DJAlgoRhythm visuals";
+            "capture.props" = {
+              "node.name" = "djalgorhythm-visuals-capture";
+              "stream.capture.sink" = true;
+              "node.passive" = true;
+            };
+            "playback.props" = {
+              "node.name" = "djalgorhythm-visuals";
+              "node.description" = "DJAlgoRhythm visuals";
+              "media.class" = "Audio/Source";
+            };
+          };
+        }
+      ];
+    };
+
     wireplumber.extraConfig."50-prefer-hdmi" = {
       "monitor.alsa.rules" = [
         {
