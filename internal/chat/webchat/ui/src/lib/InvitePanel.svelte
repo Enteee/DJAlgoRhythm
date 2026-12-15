@@ -103,8 +103,14 @@
   {/if}
 
   {#if wifi}
-    <p class="ssid">{wifi.ssid}</p>
-    {#if wifi.psk}<p class="link">{wifi.psk}</p>{/if}
+    <dl class="creds">
+      <dt>{t('wifi.name')}</dt>
+      <dd>{wifi.ssid}</dd>
+      {#if wifi.psk}
+        <dt>{t('wifi.password')}</dt>
+        <dd class="psk">{wifi.psk}</dd>
+      {/if}
+    </dl>
   {:else}
     <p class="link">{link}</p>
   {/if}
@@ -196,9 +202,28 @@
     user-select: all;
   }
 
-  .ssid {
+  /* Label above value, so nobody types the network name as the password. */
+  .creds {
+    margin: 0.5rem 0;
+  }
+
+  .creds dt {
+    font-size: 0.72em;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--dim);
+    margin-top: 0.35rem;
+  }
+
+  .creds dd {
+    margin: 0;
     font-weight: 600;
-    margin: 0.5rem 0 0;
+  }
+
+  .psk {
+    font-family: ui-monospace, monospace;
+    user-select: all;
+    overflow-wrap: anywhere;
   }
 
   .hint {

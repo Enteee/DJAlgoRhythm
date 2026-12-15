@@ -57,6 +57,8 @@ export default {
   'screen.wifiTitle': 'Join the WiFi',
   'screen.wifiAlt': 'QR code for the WiFi network {ssid}',
   'screen.wifiHint': 'Scan to join. The chat opens by itself, or tap “Sign in to network”.',
+  'wifi.name': 'Network',
+  'wifi.password': 'Password',
 
   // A single message.
   'message.privateTag': 'only you',

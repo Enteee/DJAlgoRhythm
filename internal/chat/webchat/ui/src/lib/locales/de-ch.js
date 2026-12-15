@@ -46,6 +46,8 @@ export default {
   'screen.wifiTitle': 'Is WLAN',
   'screen.wifiAlt': 'QR-Code fürs WLAN {ssid}',
   'screen.wifiHint': 'Scanne und verbinde. De Chat gaht vo sälber uf, susch uf „Im Netzwerk aamälde“ tippe.',
+  'wifi.name': 'Netzwerk',
+  'wifi.password': 'Passwort',
 
   'message.privateTag': 'nume du',
   'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',

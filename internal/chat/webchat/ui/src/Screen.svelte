@@ -101,8 +101,14 @@
         <Qr text={wifiText} alt={t('screen.wifiAlt', { ssid: room.wifi.ssid })} />
         <figcaption>
           <strong>{t('screen.wifiTitle')}</strong>
-          <span>{room.wifi.ssid}</span>
-          {#if room.wifi.psk}<span class="psk">{room.wifi.psk}</span>{/if}
+          <dl class="creds">
+            <dt>{t('wifi.name')}</dt>
+            <dd>{room.wifi.ssid}</dd>
+            {#if room.wifi.psk}
+              <dt>{t('wifi.password')}</dt>
+              <dd class="psk">{room.wifi.psk}</dd>
+            {/if}
+          </dl>
           <span class="hint">{t('screen.wifiHint')}</span>
         </figcaption>
       </figure>
@@ -238,9 +244,27 @@
     color: var(--accent);
   }
 
+  /* Label above value, so nobody types the network name as the password. */
+  .creds {
+    margin: 0.4rem 0 0;
+  }
+
+  .creds dt {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--dim);
+    margin-top: 0.4rem;
+  }
+
+  .creds dd {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+
   .psk {
     font-family: ui-monospace, monospace;
-    color: var(--dim);
     word-break: break-all;
   }
 
