@@ -346,12 +346,16 @@ export function spectrumRenderer(canvas) {
 
 const PARTICLE_COUNT = 260;
 /** Extra particles a beat releases at once; beats come at most 4 a second. */
-const BURST = 18;
+const BURST = 40;
+/** How fast a beat's push dies away, per frame. */
+const KICK_DECAY = 0.9;
 
 /**
- * Points of light rising like embers. Their speed follows the music's clock,
- * their brightness the highs; each beat lets loose a small burst from the
- * bottom. Positions are kept in 0-1 so a resize does not scatter them.
+ * Points of light rising like embers. Each listens to its own part of the
+ * spectrum: it grows (up to three times) and brightens with it, so the swarm
+ * flickers with the music rather than all at once. Every beat kicks the whole
+ * swarm upwards and outwards and lets loose a burst from the bottom.
+ * Positions are kept in 0-1 so a resize does not scatter them.
  */
 export function particleRenderer(canvas) {
   const context = canvas.getContext('2d');
@@ -359,6 +363,7 @@ export function particleRenderer(canvas) {
 
   const particles = [];
   let lastTime = null;
+  let kick = 0;
 
   function spawn(fromBottom) {
     return {
@@ -366,8 +371,10 @@ export function particleRenderer(canvas) {
       y: fromBottom ? 1.02 + Math.random() * 0.05 : Math.random(),
       speed: 0.04 + Math.random() * 0.1,
       sway: Math.random() * Math.PI * 2,
-      size: 0.6 + Math.random() * 1.8,
-      hue: Math.random(),
+      size: 0.6 + Math.random() * 1.6,
+      // Which part of the spectrum this one listens to (0 = bass, 1 = highs),
+      // also where along the palette its colour sits.
+      band: Math.random(),
       life: 1,
     };
   }
@@ -378,7 +385,7 @@ export function particleRenderer(canvas) {
     scale: BLOB_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, time, bass, high, pulse }) {
+    draw({ palette, time, bass, pulse, spectrum }) {
       const { width, height } = canvas;
       const unit = Math.min(width, height) / 200;
       // The scene's clock already runs faster with busier music.
@@ -386,9 +393,12 @@ export function particleRenderer(canvas) {
       lastTime = time;
 
       if (pulse === 1) {
+        kick = 1;
         for (let i = 0; i < BURST && particles.length < PARTICLE_COUNT * 2; i++) {
-          particles.push({ ...spawn(true), speed: 0.2 + Math.random() * 0.25, life: 0.9 });
+          particles.push({ ...spawn(true), speed: 0.3 + Math.random() * 0.35, life: 1 });
         }
+      } else {
+        kick *= KICK_DECAY;
       }
 
       ground(context, width, height, palette, bass);
@@ -396,10 +406,13 @@ export function particleRenderer(canvas) {
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.y -= p.speed * dt * 4;
-        p.x += Math.sin(time * 1.3 + p.sway) * 0.0006;
+        const level = spectrum[Math.min(spectrum.length - 1, Math.floor(p.band * spectrum.length))] ?? 0;
 
-        if (p.y < -0.05) {
+        // A beat shoots everything up and pushes it away from the middle.
+        p.y -= p.speed * dt * 4 * (1 + 4 * kick);
+        p.x += Math.sin(time * 1.3 + p.sway) * 0.0006 + (p.x - 0.5) * 0.01 * kick;
+
+        if (p.y < -0.05 || p.x < -0.05 || p.x > 1.05) {
           // The extra burst particles retire; the base swarm comes back in.
           if (particles.length > PARTICLE_COUNT) particles.splice(i, 1);
           else Object.assign(p, spawn(true));
@@ -408,12 +421,14 @@ export function particleRenderer(canvas) {
 
         const x = p.x * width;
         const y = p.y * height;
-        const radius = p.size * unit * (1 + 0.6 * bass);
-        const alpha = Math.min(0.9, (0.25 + 0.5 * high) * p.life * Math.min(1, (1.05 - p.y) * 3));
+        const radius = p.size * unit * (1 + 2 * level + 0.5 * bass);
+        const fadeIn = Math.min(1, (1.05 - p.y) * 3);
+        const alpha = Math.min(0.95, (0.12 + 0.8 * level + 0.15 * kick) * p.life * fadeIn);
 
+        const colour = along(palette, p.band);
         const glow = context.createRadialGradient(x, y, 0, x, y, radius * 3);
-        glow.addColorStop(0, rgba(along(palette, p.hue), alpha));
-        glow.addColorStop(1, rgba(along(palette, p.hue), 0));
+        glow.addColorStop(0, rgba(colour, alpha));
+        glow.addColorStop(1, rgba(colour, 0));
         context.fillStyle = glow;
         context.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
       }
