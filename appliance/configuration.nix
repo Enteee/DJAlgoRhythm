@@ -10,6 +10,7 @@
     ./portal.nix
     ./djalgorhythm.nix
     ./ssh.nix
+    ./netd.nix
     ./desktop.nix
   ];
 

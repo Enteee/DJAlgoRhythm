@@ -49,7 +49,7 @@ func main() {
 	flag.StringVar(&opts.oui, "oui", "", "IEEE oui.txt for vendor names (optional)")
 	flag.StringVar(&opts.nft, "nft", "nft", "nft binary")
 	flag.StringVar(&opts.sets, "sets", "", `nftables sets to keep granted MACs in, "family table set" separated by commas`)
-	flag.StringVar(&opts.stations, "stations", "", "command listing associated stations (hostapd_cli ... all_sta)")
+	flag.StringVar(&opts.stations, "stations", "", "command listing associated stations (iw dev <ap> station dump)")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -81,6 +81,8 @@ func run(logger *slog.Logger, opts *options) error {
 		Sources: netd.Sources{Leases: opts.leases, Stations: strings.Fields(opts.stations), Vendors: loadOUI(logger, opts.oui)},
 	}
 
+	go reapplyOnHangup(ctx, logger, grants)
+
 	listener, err := listen(ctx, opts.socket, opts.socketGroup)
 	if err != nil {
 		return err
@@ -102,6 +104,27 @@ func run(logger *slog.Logger, opts *options) error {
 	}
 
 	return nil
+}
+
+// reapplyOnHangup re-applies every grant on SIGHUP: a firewall reload starts
+// from an empty ruleset, and systemd propagates that reload as a hangup.
+func reapplyOnHangup(ctx context.Context, logger *slog.Logger, grants *netd.Grants) {
+	hangup := make(chan os.Signal, 1)
+	signal.Notify(hangup, syscall.SIGHUP)
+	defer signal.Stop(hangup)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-hangup:
+			if err := grants.Reapply(ctx); err != nil {
+				logger.Error("Re-applying grants failed", "error", err)
+				continue
+			}
+			logger.Info("Grants re-applied", "devices", len(grants.List()))
+		}
+	}
 }
 
 func parseSets(spec string) ([]netd.NftSet, error) {

@@ -56,6 +56,21 @@ func LoadGrants(ctx context.Context, path string, firewall Firewall) (*Grants, e
 	return g, nil
 }
 
+// Reapply pushes every grant into the firewall again, for when the firewall
+// was reloaded and its sets came back empty.
+func (g *Grants) Reapply(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
+	for _, mac := range g.macs {
+		if err := g.firewall.Allow(ctx, mac); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // List returns the granted MACs.
 func (g *Grants) List() []string {
 	g.mu.Lock()

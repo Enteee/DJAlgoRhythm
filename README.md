@@ -753,6 +753,14 @@ separated by `;`) and you can `ssh root@<box>` from the upstream network. It is 
 only, and never reachable from the party WiFi; without the setting there is no SSH server. The
 box generates its own host keys on first boot, so they differ per stick.
 
+**Speakers and other devices that need internet:** guests on the box's WiFi reach the chat and
+nothing else. Admins open **Devices** in the chat's top bar to see every device on the WiFi
+(name, maker, address) and give one internet, for example Chromecast Audios that play the
+party's Spotify. Granted devices can also reach each other, which a Chromecast speaker group
+needs; guests stay isolated from everyone. Grants are kept on the stick across reboots and use
+the box's mobile data. To set up a Chromecast in the Google Home app, give your phone internet
+for the few minutes it takes, then take it away again.
+
 If the env file is incomplete, the box shows what is missing instead of starting.
 `appliance-vm --env .env` boots the same image in QEMU (no WiFi there), and `appliance-test`
 runs the VM tests: a simulated phone joining the WiFi and landing in the chat, SSH from the

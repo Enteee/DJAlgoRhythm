@@ -99,19 +99,28 @@ func ParseLeases(r io.Reader) []Lease {
 	return leases
 }
 
-// ParseStations reads the MAC addresses out of `hostapd_cli all_sta`, which
-// prints each station's MAC alone on a line followed by key=value lines.
+// ParseStations reads the MAC addresses of associated stations out of
+// either `iw dev <ap> station dump` ("Station 54:60:09:… (on djwl0)") or
+// `hostapd_cli all_sta` (each MAC alone on a line, then key=value lines).
 func ParseStations(r io.Reader) []string {
 	var macs []string
 
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if strings.Contains(line, "=") {
+		fields := strings.Fields(scanner.Text())
+
+		var candidate string
+
+		switch {
+		case len(fields) >= 2 && fields[0] == "Station":
+			candidate = fields[1]
+		case len(fields) == 1:
+			candidate = fields[0]
+		default:
 			continue
 		}
 
-		if mac, err := NormalizeMAC(line); err == nil {
+		if mac, err := NormalizeMAC(candidate); err == nil {
 			macs = append(macs, mac)
 		}
 	}

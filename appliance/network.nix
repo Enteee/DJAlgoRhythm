@@ -2,12 +2,23 @@
 #
 #   upstream  any wired or USB-tethered link, DHCP client. Only the box itself
 #             talks to Spotify and the LLM through it.
-#   djwl0     the party WiFi (wifi.nix). The box is 10.42.0.1, hands out
-#             leases, answers every DNS name with itself and serves the chat.
-#             Guests reach nothing beyond the box: no masquerade, and anything
+#   djbr0     the party WiFi (wifi.nix): a bridge whose one port is the
+#             access point djwl0. The box is 10.42.0.1, hands out leases,
+#             answers every DNS name with itself and serves the chat. Guests
+#             reach nothing beyond the box: no masquerade, and anything
 #             addressed elsewhere is refused at once rather than left to time
 #             out, so a phone fails fast and falls back to its own mobile data
 #             for everything that is not the party.
+#
+# Granted devices are the exception (the Devices panel, netd.nix): their MACs
+# sit in the `granted` sets below. They get real DNS, internet through the
+# upstream, and may reach each other -- a Chromecast speaker group streams
+# between its members, and a phone sets the speakers up from the same WiFi.
+#
+# Why a bridge: hostapd's ap_isolate stops the radio passing frames between
+# stations itself, and hands them to the kernel instead. As a hairpin port of
+# djbr0 the AP gets them back out, and the bridge table below decides which
+# station may talk to which -- granted to granted, nobody else.
 #
 # The DNS and DHCP choices are loom's (nixos/network.nix), which explains each
 # of them at length; the short versions are kept next to the settings.
@@ -15,6 +26,7 @@
 let
   cfg = config.djalgorhythm.appliance;
   ap = cfg.wifiInterface;
+  br = cfg.wifiBridge;
   address = cfg.address;
 in
 {
@@ -28,8 +40,9 @@ in
 
     firewall = {
       enable = true;
-      # Upstream gets nothing. The party WiFi gets DNS, DHCP and the portal.
-      interfaces.${ap} = {
+      # Upstream gets nothing. The party WiFi gets DNS, DHCP and the portal,
+      # and mDNS, so the box's Spotify app can find Cast speakers on it.
+      interfaces.${br} = {
         allowedTCPPorts = [
           53
           80
@@ -37,6 +50,7 @@ in
         allowedUDPPorts = [
           53
           67
+          5353
         ];
       };
     };
@@ -44,22 +58,61 @@ in
     nftables.tables.djalgorhythm-portal = {
       family = "inet";
       content = ''
+        # Devices an admin granted internet; filled at runtime by
+        # djalgorhythm-netd, which re-applies it after every reload.
+        set granted {
+          type ether_addr
+        }
+
         chain prerouting {
           type nat hook prerouting priority dstnat; policy accept;
+          # Granted devices get real DNS whatever server they ask (the lease
+          # names the box; Chromecasts ask 8.8.8.8 anyway) and no portal.
+          iifname "${br}" ether saddr @granted meta l4proto { tcp, udp } th dport 53 dnat ip to 1.1.1.1
+          iifname "${br}" ether saddr @granted return
           # A phone with a hardcoded resolver (8.8.8.8, 1.1.1.1) still gets
           # the box's answers, and plain http to any address lands on the
           # portal, which is what makes the "sign in" sheet appear.
-          iifname "${ap}" meta l4proto { tcp, udp } th dport 53 redirect to :53
-          iifname "${ap}" tcp dport 80 redirect to :80
+          iifname "${br}" meta l4proto { tcp, udp } th dport 53 redirect to :53
+          iifname "${br}" tcp dport 80 redirect to :80
         }
 
         chain forward {
           type filter hook forward priority filter; policy drop;
+          ct state established,related accept
+          iifname "${br}" ether saddr @granted oifname != "${br}" accept
           # Refuse rather than drop: https to the real internet fails in one
           # round trip instead of hanging until the phone gives up.
-          iifname "${ap}" meta l4proto tcp reject with tcp reset
-          iifname "${ap}" reject with icmpx admin-prohibited
-          oifname "${ap}" drop
+          iifname "${br}" meta l4proto tcp reject with tcp reset
+          iifname "${br}" reject with icmpx admin-prohibited
+          oifname "${br}" drop
+        }
+
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          # Only granted devices get this far (forward refuses the rest).
+          iifname "${br}" oifname != "${br}" masquerade
+        }
+      '';
+    };
+
+    # Which station may reach which, for frames the hairpin port hands back
+    # (see the top of this file). Traffic to and from the box itself never
+    # passes this hook.
+    nftables.tables.djalgorhythm-isolation = {
+      family = "bridge";
+      content = ''
+        set granted {
+          type ether_addr
+        }
+
+        chain forward {
+          type filter hook forward priority filter; policy accept;
+          iifname "${ap}" oifname "${ap}" ether saddr @granted ether daddr @granted accept
+          # Speakers find each other by mDNS and broadcast; guests may hear
+          # it, but cannot reach a granted device.
+          iifname "${ap}" oifname "${ap}" ether saddr @granted ether daddr & 01:00:00:00:00:00 == 01:00:00:00:00:00 accept
+          iifname "${ap}" oifname "${ap}" drop
         }
       '';
     };
@@ -78,12 +131,27 @@ in
       linkConfig.Name = ap;
     };
 
+    # The radio itself is hostapd's: it puts it into AP mode and only then
+    # into the bridge (a WiFi card in client mode cannot be a bridge port).
     networks."10-${ap}" = {
       matchConfig.Name = ap;
+      linkConfig = {
+        Unmanaged = true;
+        RequiredForOnline = "no";
+      };
+    };
+
+    netdevs."10-${br}".netdevConfig = {
+      Kind = "bridge";
+      Name = br;
+    };
+
+    networks."10-${br}" = {
+      matchConfig.Name = br;
       address = [ "${address}/24" ];
       networkConfig = {
-        # hostapd owns the link; the address has to be there before any
-        # station associates, carrier or not.
+        # The address has to be there before any station associates, and
+        # before the AP has even joined the bridge.
         ConfigureWithoutCarrier = true;
         LinkLocalAddressing = "no";
         IPv6AcceptRA = false;
@@ -126,7 +194,7 @@ in
     # guests and never answers the box's own lookups.
     resolveLocalQueries = false;
     settings = {
-      interface = ap;
+      interface = br;
       # Binds once the address appears, so dnsmasq does not race hostapd.
       bind-dynamic = true;
       except-interface = "lo";

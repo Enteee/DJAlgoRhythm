@@ -38,6 +38,17 @@
       description = "The access point's interface name after udev renamed it.";
     };
 
+    wifiBridge = lib.mkOption {
+      type = lib.types.str;
+      default = "djbr0";
+      readOnly = true;
+      description = ''
+        The bridge the access point is a port of, and where the box's party
+        address lives. A bridge so that devices granted internet in the
+        Devices panel can reach each other while guests stay isolated.
+      '';
+    };
+
     wifiMatch = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = {

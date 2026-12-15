@@ -13,6 +13,7 @@
 let
   cfg = config.djalgorhythm.appliance;
   ap = cfg.wifiInterface;
+  br = cfg.wifiBridge;
   configDir = "/run/djalgorhythm-config";
 in
 {
@@ -35,8 +36,12 @@ in
           wpaPasswordFile = "${configDir}/wifi-psk";
         };
 
-        # Guests cannot see each other's phones, only the box.
+        # The radio never passes frames between stations itself; it hands
+        # them to the bridge, whose hairpin port and isolation table
+        # (network.nix) let only granted devices reach each other. Guests
+        # see the box and nothing else.
         apIsolate = true;
+        settings.bridge = br;
 
         dynamicConfigScripts."30-ssid-from-env" = pkgs.writeShellScript "hostapd-ssid-from-env" ''
           echo "ssid2=$(cat ${configDir}/wifi-ssid.hex)" >> "$1"
@@ -47,10 +52,25 @@ in
 
   systemd.services.hostapd = {
     requires = [ "djalgorhythm-config.service" ];
-    after = [ "djalgorhythm-config.service" ];
+    # networkd creates the bridge hostapd joins.
+    after = [
+      "djalgorhythm-config.service"
+      "systemd-networkd.service"
+    ];
     # An empty SSID or a bad passphrase would only crash-loop; the kiosk is
     # already showing what is missing.
     serviceConfig.ExecCondition = "${pkgs.bash}/bin/sh -c '! test -s ${configDir}/missing'";
+    # Frames between stations come back out of the port they arrived on only
+    # with hairpin mode; hostapd adds the port to the bridge but leaves this.
+    # hostapd joins the bridge a moment after it starts, hence the wait.
+    serviceConfig.ExecStartPost = pkgs.writeShellScript "djalgorhythm-ap-hairpin" ''
+      for _ in $(${pkgs.coreutils}/bin/seq 50); do
+        ${pkgs.iproute2}/bin/bridge link set dev ${ap} hairpin on 2>/dev/null && exit 0
+        ${pkgs.coreutils}/bin/sleep 0.2
+      done
+      echo "${ap} never joined ${br}" >&2
+      exit 1
+    '';
   };
 
   # Some NUC firmwares leave the radio soft-blocked.

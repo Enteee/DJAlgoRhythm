@@ -100,12 +100,12 @@ in
       # would also catch it, by its alternative name).
       systemd.network.networks."20-upstream".enable = false;
 
-      # Two simulated radios in one VM: the box's access point on wlan0, and
-      # a phone on wlan1 that the test moves into a network namespace of its
-      # own, so it can only reach the box over the air.
+      # Simulated radios in one VM: the box's access point on wlan0, and on
+      # wlan1-3 a guest phone, a speaker and a second phone, each moved into a
+      # network namespace of its own so it can only reach the box over the air.
       boot.kernelModules = [ "mac80211_hwsim" ];
-      boot.extraModprobeConfig = "options mac80211_hwsim radios=2";
-      # The phone's wlan1 matches no .network file, so networkd leaves it be.
+      boot.extraModprobeConfig = "options mac80211_hwsim radios=4";
+      # The stations' radios match no .network file, so networkd leaves them be.
       djalgorhythm.appliance.wifiMatch = lib.mkForce { OriginalName = "wlan0"; };
 
       environment.etc."netns/phone/resolv.conf".text = "nameserver 10.42.0.1\n";
@@ -125,12 +125,18 @@ in
       ];
     };
 
-    # The owner's laptop, on the box's upstream side.
+    # The owner's laptop, on the box's upstream side; it also plays "the
+    # internet" for granted devices, with a web server on port 8000.
     nodes.laptop = {
-      environment.systemPackages = [ pkgs.openssh ];
+      environment.systemPackages = [
+        pkgs.openssh
+        pkgs.python3
+      ];
+      networking.firewall.allowedTCPPorts = [ 8000 ];
     };
 
     testScript = ''
+      import json
       phone = "ip netns exec phone"
 
       def phone_curl(host, args):
@@ -210,6 +216,67 @@ in
           # gets in with a password.
           laptop.fail(f"{ssh} dj@{upstream} true")
           laptop.fail("ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o PubkeyAuthentication=no root@{upstream} true")
+
+      # The Devices panel's back end: granted devices get internet and see
+      # each other; everyone else stays a guest.
+      def station(name, radio):
+          box.succeed(f"ip netns add {name}")
+          phy = box.succeed(f"cat /sys/class/net/{radio}/phy80211/name").strip()
+          box.succeed(f"iw phy {phy} set netns name {name}")
+          box.succeed(f"ip netns exec {name} ip link set {radio} up")
+          box.succeed(f"ip netns exec {name} wpa_supplicant -B -i {radio} -c /etc/phone-wpa.conf")
+          box.wait_until_succeeds(f"ip netns exec {name} iw dev {radio} link | grep -q 'SSID: ${ssid}'", timeout=60)
+          box.succeed(f"ip netns exec {name} busybox udhcpc -i {radio} -n -q -f -s ${dhcpHook}")
+          ip = box.succeed(f"ip netns exec {name} ip -4 -o addr show {radio} | awk '{{print $4}}' | cut -d/ -f1").strip()
+          mac = box.succeed(f"ip netns exec {name} cat /sys/class/net/{radio}/address").strip()
+          return f"ip netns exec {name}", ip, mac
+
+      sock = "curl -sf --unix-socket /run/djalgorhythm-netd/sock"
+      internet = f"http://{laptop.succeed("ip -4 -o addr show eth1 | awk '{print $4}' | cut -d/ -f1").strip()}:8000/"
+      laptop.succeed("systemd-run --unit web python3 -m http.server 8000 --directory /etc")
+      laptop.wait_for_open_port(8000)
+
+      with subtest("before any grant, a new device is a guest"):
+          box.wait_for_unit("djalgorhythm-netd.service")
+          speaker, speaker_ip, speaker_mac = station("speaker", "wlan2")
+          helper, helper_ip, helper_mac = station("helper", "wlan3")
+          status, _ = box.execute(f"{speaker} curl -s --max-time 5 {internet}")
+          assert status == 7, f"ungranted speaker: curl exited {status}, want 7"
+          box.fail(f"{speaker} busybox ping -c1 -W2 {helper_ip}")
+
+      with subtest("an admin grants the speaker and a phone"):
+          box.succeed(f"{sock} -X POST http://netd/devices/{speaker_mac}/grant")
+          box.succeed(f"{sock} -X POST http://netd/devices/{helper_mac}/grant")
+          devices = json.loads(box.succeed(f"{sock} http://netd/devices"))
+          granted = {d["mac"] for d in devices if d["granted"] and d["connected"]}
+          assert granted == {speaker_mac, helper_mac}, devices
+
+      with subtest("granted devices reach the internet and each other, guests neither"):
+          box.succeed(f"{speaker} curl -sf --max-time 5 {internet}")
+          box.succeed(f"{helper} curl -sf --max-time 5 {internet}")
+          box.succeed(f"{speaker} busybox ping -c1 -W2 {helper_ip}")
+          box.succeed(f"{helper} busybox ping -c1 -W2 {speaker_ip}")
+          guest_ip = box.succeed(f"{phone} ip -4 -o addr show wlan1 | awk '{{print $4}}' | cut -d/ -f1").strip()
+          box.fail(f"{phone} busybox ping -c1 -W2 {speaker_ip}")
+          box.fail(f"{speaker} busybox ping -c1 -W2 {guest_ip}")
+          status, _ = box.execute(f"{phone} curl -s --max-time 5 {internet}")
+          assert status == 7, f"guest: curl exited {status}, want 7"
+          # The WiFi still cannot reach SSH, bridge or not.
+          box.fail(f"{speaker} curl -s --max-time 3 telnet://10.42.0.1:22 </dev/null")
+
+      with subtest("revoking takes the internet away again"):
+          box.succeed(f"{sock} -X POST http://netd/devices/{helper_mac}/revoke")
+          status, _ = box.execute(f"{helper} curl -s --max-time 5 {internet}")
+          assert status == 7, f"revoked phone: curl exited {status}, want 7"
+          box.fail(f"{speaker} busybox ping -c1 -W2 {helper_ip}")
+
+      with subtest("grants survive a firewall reload and a helper restart"):
+          box.succeed("systemctl reload nftables")
+          box.wait_until_succeeds(f"{speaker} curl -sf --max-time 5 {internet}", timeout=30)
+          box.succeed("systemctl restart djalgorhythm-netd")
+          box.wait_for_unit("djalgorhythm-netd.service")
+          box.wait_until_succeeds(f"{speaker} curl -sf --max-time 5 {internet}", timeout=30)
+          box.succeed(f"grep -qx {speaker_mac} /var/lib/djalgorhythm-netd/granted")
     '';
   };
 

@@ -56,10 +56,14 @@ func TestParseLeases(t *testing.T) {
 }
 
 func TestParseStations(t *testing.T) {
-	out := "54:60:09:e8:74:02\nflags=[AUTH][ASSOC]\naid=1\nfe:f5:bd:00:ad:8d\nrx_packets=3\n"
-
-	if got := ParseStations(strings.NewReader(out)); !slices.Equal(got, []string{chromecast, phone}) {
-		t.Errorf("ParseStations = %v", got)
+	for name, out := range map[string]string{
+		"hostapd_cli": "54:60:09:e8:74:02\nflags=[AUTH][ASSOC]\naid=1\nfe:f5:bd:00:ad:8d\nrx_packets=3\n",
+		"iw": "Station 54:60:09:e8:74:02 (on djwl0)\n\tinactive time:\t10 ms\n" +
+			"Station fe:f5:bd:00:ad:8d (on djwl0)\n\tsignal:  \t-40 dBm\n",
+	} {
+		if got := ParseStations(strings.NewReader(out)); !slices.Equal(got, []string{chromecast, phone}) {
+			t.Errorf("ParseStations(%s) = %v", name, got)
+		}
 	}
 }
 
@@ -175,6 +179,25 @@ func TestGrantsSurviveARestart(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != grantsFileMode {
 		t.Errorf("state file: %v, %v", info, err)
+	}
+}
+
+func TestReapplyRestoresAFlushedFirewall(t *testing.T) {
+	fw := &fakeFirewall{allowed: map[string]bool{}}
+
+	grants, err := LoadGrants(t.Context(), filepath.Join(t.TempDir(), "granted"), fw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustSet(t, grants, chromecast, true)
+
+	clear(fw.allowed) // what `flush ruleset` does to the sets
+
+	if err = grants.Reapply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !fw.allowed[chromecast] {
+		t.Error("Reapply did not restore the grant")
 	}
 }
 

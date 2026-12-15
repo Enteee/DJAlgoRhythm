@@ -142,6 +142,7 @@ in
         --public-url http://${cfg.address} \
         --webchat-open-join \
         --webchat-invite-file /run/djalgorhythm/invites.json \
+        --webchat-devices-socket ${cfg.devicesSocket} \
         --log-format json
     '';
 

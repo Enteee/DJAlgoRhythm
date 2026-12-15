@@ -16,7 +16,8 @@ type Sources struct {
 	// Leases is the dnsmasq lease file.
 	Leases string
 	// Stations lists the stations associated with the access point; on the
-	// appliance, `hostapd_cli -p /run/hostapd -i djwl0 all_sta`.
+	// appliance, `iw dev djwl0 station dump` (netlink, so it works inside the
+	// service's sandbox, where hostapd_cli's /tmp reply socket would not).
 	Stations []string
 	// Vendors names MAC prefixes; may be nil.
 	Vendors VendorLookup

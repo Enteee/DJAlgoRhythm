@@ -355,6 +355,13 @@ Two things exist because of that, and should not be removed:
   crash-loop while it is incomplete, and the kiosk shows what is missing.
 - SSH (`ssh.nix`) runs only when the env file names `DJALGORHYTHM_SSH_AUTHORIZED_KEYS`; it is
   root-only, key-only and firewalled off the party WiFi.
+- The party WiFi is the bridge `djbr0`, with the access point `djwl0` as its hairpin port
+  (hostapd `ap_isolate` stays on). Rules about the WiFi match `djbr0` at the IP layer, and
+  `djwl0` only in the bridge table; matching `djwl0` alone in an inet rule no longer sees WiFi
+  traffic.
+- `djalgorhythm-netd` (`netd.nix`, `internal/netd`) is the only root part the chat can drive: it
+  keeps granted MACs in `/var/lib/djalgorhythm-netd/granted` and in the `granted` nft sets of
+  the portal and isolation tables, and re-applies them when nftables reloads.
 - The appliance pins its own wiring (bind address, public URL, open join, invite file, token
   path, redirect URL) as flags or script exports so the env file cannot override them. A new
   config option the appliance depends on needs the same treatment in
