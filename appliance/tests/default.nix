@@ -282,8 +282,14 @@ in
       with subtest("grants survive a firewall reload and a helper restart"):
           box.succeed("systemctl reload nftables")
           box.wait_until_succeeds(f"{speaker} curl -sf --max-time 5 {internet}", timeout=30)
+          # Empty the sets first, as a reboot would: the restarted helper
+          # must restore the grant from its file, not find it still there.
+          box.succeed("nft flush set inet djalgorhythm-portal granted")
+          box.succeed("nft flush set bridge djalgorhythm-isolation granted")
           box.succeed("systemctl restart djalgorhythm-netd")
           box.wait_for_unit("djalgorhythm-netd.service")
+          box.wait_until_succeeds(f"nft list set inet djalgorhythm-portal granted | grep -q {speaker_mac}")
+          box.succeed(f"nft list set bridge djalgorhythm-isolation granted | grep -q {speaker_mac}")
           box.wait_until_succeeds(f"{speaker} curl -sf --max-time 5 {internet}", timeout=30)
           box.succeed(f"grep -qx {speaker_mac} /var/lib/djalgorhythm-netd/granted")
     '';
