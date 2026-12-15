@@ -17,11 +17,16 @@ import (
 type invites struct {
 	guestToken string
 	adminToken string
-	links      inviteLinks
+	// openJoin lets a join without any token in as a guest. The guest link
+	// then carries no token, so it survives restarts and fits a captive portal
+	// that has to send every phone to one fixed address.
+	openJoin bool
+	links    inviteLinks
 }
 
 // newInvites mints a guest and an admin token and renders their join URLs.
-func newInvites(publicURL string) (*invites, error) {
+// With openJoin the guest link is the bare join path.
+func newInvites(publicURL string, openJoin bool) (*invites, error) {
 	guestToken, err := randomHex(inviteTokenSize)
 	if err != nil {
 		return nil, err
@@ -32,11 +37,17 @@ func newInvites(publicURL string) (*invites, error) {
 		return nil, err
 	}
 
+	guestLink := joinURL(publicURL, guestToken)
+	if openJoin {
+		guestLink = strings.TrimRight(publicURL, "/") + joinPath
+	}
+
 	return &invites{
 		guestToken: guestToken,
 		adminToken: adminToken,
+		openJoin:   openJoin,
 		links: inviteLinks{
-			Guest: joinURL(publicURL, guestToken),
+			Guest: guestLink,
 			Admin: joinURL(publicURL, adminToken),
 		},
 	}, nil
@@ -51,7 +62,7 @@ func joinURL(base, token string) string {
 // constant-time so a wrong token leaks nothing through timing.
 func (i *invites) roleFor(token string) (chat.Role, bool) {
 	if token == "" {
-		return chat.RoleMember, false
+		return chat.RoleMember, i.openJoin
 	}
 
 	if subtle.ConstantTimeCompare([]byte(token), []byte(i.adminToken)) == 1 {

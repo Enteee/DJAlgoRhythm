@@ -87,6 +87,10 @@ func init() {
 		"Number of recent web chat messages replayed to joining clients")
 	rootCmd.PersistentFlags().String("webchat-session-secret", "",
 		"Secret signing web chat identity cookies (random each run when empty)")
+	rootCmd.PersistentFlags().Bool("webchat-open-join", false,
+		"Let anyone who opens /join without a token in as a guest (for captive portals)")
+	rootCmd.PersistentFlags().String("webchat-invite-file", "",
+		"Write the guest and admin invite links to this file as JSON at startup")
 	rootCmd.PersistentFlags().String("spotify-client-id", "", "Spotify client ID")
 	rootCmd.PersistentFlags().String("spotify-client-secret", "", "Spotify client secret")
 	rootCmd.PersistentFlags().String("spotify-playlist-id", "", "Spotify playlist ID")
@@ -183,6 +187,8 @@ func configureChat(cfg *core.Config) {
 	}
 
 	cfg.Webchat.SessionSecret = viper.GetString("webchat-session-secret")
+	cfg.Webchat.OpenJoin = viper.GetBool("webchat-open-join")
+	cfg.Webchat.InviteFile = viper.GetString("webchat-invite-file")
 }
 
 func configureSpotify(cfg *core.Config) {
@@ -423,9 +429,16 @@ func createWebchatFrontend() (*chatFrontend, error) {
 		AdminApproval:     config.Chat.AdminApproval,
 		CommunityApproval: config.Chat.CommunityApproval,
 		Language:          config.App.Language,
+		OpenJoin:          config.Webchat.OpenJoin,
 	}, logger.Named("webchat"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
+	}
+
+	if config.Webchat.InviteFile != "" {
+		if writeErr := frontend.WriteInviteFile(config.Webchat.InviteFile); writeErr != nil {
+			return nil, fmt.Errorf("failed to write the invite file: %w", writeErr)
+		}
 	}
 
 	guestInvite, adminInvite := frontend.InviteLinks()
@@ -657,7 +670,8 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Built-in Web Chat (used when chat-frontend=webchat)\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret\n")
+	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret,\n")
+	content.WriteString("##      --webchat-open-join, --webchat-invite-file\n")
 
 	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
 	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
@@ -670,6 +684,12 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## Secret signing identity cookies. Empty means a new random secret each\n")
 	content.WriteString("## run, which signs everyone out on restart. Set it to keep sessions.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("webchat-session-secret"))
+	content.WriteString("## Let anyone opening /join without a token in as a guest. Meant for a\n")
+	content.WriteString("## closed network such as the appliance's captive portal (default: false)\n")
+	fmt.Fprintf(content, "%s=false\n", flagToEnvVar("webchat-open-join"))
+	content.WriteString("## File the guest and admin links are written to as JSON at startup, for a\n")
+	content.WriteString("## local kiosk browser. It holds the admin token. Empty writes nothing.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("webchat-invite-file"))
 
 	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
 

@@ -59,6 +59,12 @@ type WebchatConfig struct {
 	// SessionSecret signs identity cookies. Empty means a fresh random secret
 	// each run, which invalidates existing sessions on restart.
 	SessionSecret string
+	// OpenJoin admits anyone opening the join path without a token as a guest,
+	// which is what a captive portal needs. The admin link keeps its token.
+	OpenJoin bool
+	// InviteFile, when set, is where the guest and admin links are written as
+	// JSON at startup, for a local kiosk browser to read.
+	InviteFile string
 }
 
 // SpotifyConfig holds Spotify API configuration settings.

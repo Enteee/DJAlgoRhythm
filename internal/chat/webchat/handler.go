@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -78,7 +80,7 @@ func MountPaths() []string {
 }
 
 // handleJoin validates an invite token, issues a session cookie and redirects
-// into the room.
+// into the room, or to the room page named by ?next=.
 func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("t")
 
@@ -127,7 +129,24 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, chatPath, http.StatusSeeOther)
+	// #nosec G710 -- joinDestination only ever returns a path under /chat.
+	http.Redirect(w, r, joinDestination(r.URL.Query().Get("next")), http.StatusSeeOther)
+}
+
+// joinDestination picks where a join lands. A requested page is honored only
+// when it is one of the room's own, so the join link cannot be turned into an
+// open redirect to another site.
+func joinDestination(next string) string {
+	if next == "" || strings.ContainsAny(next, "\\?#") || strings.HasPrefix(next, "//") {
+		return chatPath
+	}
+
+	cleaned := path.Clean(next)
+	if cleaned == chatPath || strings.HasPrefix(cleaned, chatPrefix) {
+		return cleaned
+	}
+
+	return chatPath
 }
 
 // negotiateLanguage decides what language a joining browser reads the room in.

@@ -45,6 +45,9 @@ type Config struct {
 	CommunityApproval int
 	// Language selects the localized strings shown to users.
 	Language string
+	// OpenJoin admits anyone who opens the join path without a token as a
+	// guest. The admin link still needs its token.
+	OpenJoin bool
 }
 
 // Frontend is a self-hosted web chat that implements chat.Frontend.
@@ -78,7 +81,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 		return nil, err
 	}
 
-	invites, err := newInvites(config.PublicURL)
+	invites, err := newInvites(config.PublicURL, config.OpenJoin)
 	if err != nil {
 		return nil, err
 	}

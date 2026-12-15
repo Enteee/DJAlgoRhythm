@@ -237,6 +237,13 @@ Sessions live in memory: a restart clears the room's history and signs everyone 
 playlist and queue untouched. Set `--webchat-session-secret` to keep people signed in across
 restarts.
 
+**On a closed network, `--webchat-open-join` drops the guest token.** `/join` without a token then
+admits a guest, so the guest link is the same on every start — what a captive portal or a printed
+poster needs. The admin link keeps its token. `--webchat-invite-file` writes both links to a file
+(mode 0640) at startup, so a local kiosk browser can open the room as admin without the token ever
+appearing in a log. Both exist for the appliance; `/join` also accepts
+`?next=/chat/...` to land on a specific room page.
+
 ### ⚙️ **Configuration**
 
 > **The fun part! Let's connect everything together** 🔗
@@ -533,6 +540,8 @@ Flags:
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)
       --spotify-playlist-id string                   Spotify playlist ID
       --webchat-history-size int                     Number of recent web chat messages replayed to joining clients (default 200)
+      --webchat-invite-file string                   Write the guest and admin invite links to this file as JSON at startup
+      --webchat-open-join                            Let anyone who opens /join without a token in as a guest (for captive portals)
       --webchat-session-secret string                Secret signing web chat identity cookies (random each run when empty)
 ```
 <!-- markdownlint-enable MD013 -->
@@ -651,7 +660,7 @@ go test ./internal/chat/webchat/
 | `GET /healthz` | Health check (liveness probe) |
 | `GET /readyz` | Readiness check |
 | `GET /metrics` | Prometheus metrics |
-| `GET /join?t=<token>` | Exchange an invite token for a session (web chat only) |
+| `GET /join?t=<token>` | Exchange an invite token for a session (web chat only); `next=/chat/...` picks the landing page |
 | `GET /chat` | Web chat UI (web chat only) |
 | `GET /chat/ws` | Room WebSocket (web chat only) |
 
