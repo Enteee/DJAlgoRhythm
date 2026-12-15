@@ -38,6 +38,7 @@ type options struct {
 	nft         string
 	sets        string
 	stations    string
+	conntrack   string
 }
 
 func main() {
@@ -50,6 +51,7 @@ func main() {
 	flag.StringVar(&opts.nft, "nft", "nft", "nft binary")
 	flag.StringVar(&opts.sets, "sets", "", `nftables sets to keep granted MACs in, "family table set" separated by commas`)
 	flag.StringVar(&opts.stations, "stations", "", "command listing associated stations (iw dev <ap> station dump)")
+	flag.StringVar(&opts.conntrack, "conntrack", "", "conntrack binary, to forget a device's connections on a change")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -76,9 +78,14 @@ func run(logger *slog.Logger, opts *options) error {
 	logger.Info("Grants applied", "devices", len(grants.List()))
 
 	server := &netd.Server{
-		Grants:  grants,
-		Logger:  logger,
-		Sources: netd.Sources{Leases: opts.leases, Stations: strings.Fields(opts.stations), Vendors: loadOUI(logger, opts.oui)},
+		Grants: grants,
+		Logger: logger,
+		Sources: netd.Sources{
+			Leases:    opts.leases,
+			Stations:  strings.Fields(opts.stations),
+			Vendors:   loadOUI(logger, opts.oui),
+			Conntrack: opts.conntrack,
+		},
 	}
 
 	go reapplyOnHangup(ctx, logger, grants)

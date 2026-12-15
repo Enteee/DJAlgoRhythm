@@ -243,6 +243,10 @@ in
           status, _ = box.execute(f"{speaker} curl -s --max-time 5 {internet}")
           assert status == 7, f"ungranted speaker: curl exited {status}, want 7"
           box.fail(f"{speaker} busybox ping -c1 -W2 {helper_ip}")
+          # Like a Chromecast, ask Google's DNS from one fixed source port:
+          # the box answers for it, and the kernel remembers that redirect.
+          dns = f"{speaker} dig +short +tries=1 +time=2 -b 0.0.0.0#5353 @8.8.8.8 example.com"
+          assert box.succeed(dns).strip() == "10.42.0.1"
 
       with subtest("an admin grants the speaker and a phone"):
           box.succeed(f"{sock} -X POST http://netd/devices/{speaker_mac}/grant")
@@ -250,6 +254,11 @@ in
           devices = json.loads(box.succeed(f"{sock} http://netd/devices"))
           granted = {d["mac"] for d in devices if d["granted"] and d["connected"]}
           assert granted == {speaker_mac, helper_mac}, devices
+          # The same flow no longer reaches the box's portal DNS: the grant
+          # made the kernel forget the old redirect (the real 8.8.8.8 is
+          # unreachable from the test, so the query just times out).
+          status, out = box.execute(dns)
+          assert "10.42.0.1" not in out, f"granted speaker still gets the portal's DNS: {out!r}"
 
       with subtest("granted devices reach the internet and each other, guests neither"):
           box.succeed(f"{speaker} curl -sf --max-time 5 {internet}")

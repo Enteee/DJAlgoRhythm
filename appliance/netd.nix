@@ -50,6 +50,8 @@ in
         "inet djalgorhythm-portal granted,bridge djalgorhythm-isolation granted"
         "--stations"
         "${lib.getExe pkgs.iw} dev ${cfg.wifiInterface} station dump"
+        "--conntrack"
+        "${pkgs.conntrack-tools}/bin/conntrack"
       ];
       ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
       Restart = "always";

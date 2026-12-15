@@ -21,6 +21,12 @@ type Sources struct {
 	Stations []string
 	// Vendors names MAC prefixes; may be nil.
 	Vendors VendorLookup
+	// Conntrack is the conntrack binary. A grant or revoke forgets the
+	// device's tracked connections with it: the kernel keeps a connection's
+	// NAT decision for its lifetime, so without this a speaker whose DNS was
+	// redirected to the box before the grant keeps getting the box's answers
+	// (it reuses the flow), and a revoked device keeps its running stream.
+	Conntrack string
 }
 
 // Server is the helper's HTTP API on its Unix socket.
@@ -34,6 +40,8 @@ type Server struct {
 	Logger  *slog.Logger
 	// stations runs Sources.Stations; replaced in tests.
 	stations func(ctx context.Context) []string
+	// forget drops a device's tracked connections; replaced in tests.
+	forget func(ctx context.Context, ip string) error
 }
 
 // Handler returns the API.
@@ -69,8 +77,57 @@ func (s *Server) set(w http.ResponseWriter, r *http.Request, allow bool) {
 		return
 	}
 
+	s.forgetConnections(r.Context(), mac)
+
 	s.Logger.Info("Device internet access changed", "mac", mac, "allow", allow)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// forgetConnections drops what the kernel remembers about the device's
+// connections, so the new rules apply to its very next packet. A failure is
+// logged, not returned: the grant itself stands, and the old flows expire on
+// their own once the device stops reusing them.
+func (s *Server) forgetConnections(ctx context.Context, mac string) {
+	ip := ""
+	for _, lease := range s.leases() {
+		if lease.MAC == mac {
+			ip = lease.IP
+		}
+	}
+
+	if ip == "" {
+		return
+	}
+
+	forget := s.forget
+	if forget == nil {
+		forget = s.conntrackDelete
+	}
+
+	if err := forget(ctx, ip); err != nil {
+		s.Logger.Warn("Forgetting a device's connections failed", "mac", mac, "ip", ip, "error", err)
+	}
+}
+
+// conntrackDelete runs `conntrack -D -s ip`. conntrack exits 1 when there was
+// nothing to delete, which is no failure here.
+func (s *Server) conntrackDelete(ctx context.Context, ip string) error {
+	if s.Sources.Conntrack == "" {
+		return nil
+	}
+
+	// #nosec G204 G702 -- fixed binary; the IP comes from dnsmasq's lease file.
+	cmd := exec.CommandContext(ctx, s.Sources.Conntrack, "-D", "-s", ip)
+	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return nil
+		}
+
+		return err
+	}
+
+	return nil
 }
 
 // leases reads the lease file; a missing one (no device ever asked) is empty.

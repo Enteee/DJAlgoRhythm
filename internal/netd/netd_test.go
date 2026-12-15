@@ -264,12 +264,19 @@ func testServer(t *testing.T) (*httptest.Server, *fakeFirewall) {
 		Logger:   slog.New(slog.DiscardHandler),
 		Sources:  Sources{Leases: leases},
 		stations: func(context.Context) []string { return []string{chromecast} },
+		forget: func(_ context.Context, ip string) error {
+			forgotten = append(forgotten, ip)
+			return nil
+		},
 	}
 	ts := httptest.NewServer(server.Handler())
 	t.Cleanup(ts.Close)
 
 	return ts, fw
 }
+
+// forgotten records the IPs whose connections testServer's helper dropped.
+var forgotten []string
 
 // do sends a request and returns its status and body.
 func do(t *testing.T, method, url string) (status int, body []byte) {
@@ -305,6 +312,18 @@ func TestServerGrantsByMAC(t *testing.T) {
 	}
 	if !fw.allowed[chromecast] {
 		t.Error("the grant did not reach the firewall")
+	}
+}
+
+func TestChangingAccessForgetsTheDevicesConnections(t *testing.T) {
+	ts, _ := testServer(t)
+	forgotten = nil
+
+	do(t, http.MethodPost, ts.URL+"/devices/"+chromecast+"/grant")
+	do(t, http.MethodPost, ts.URL+"/devices/"+chromecast+"/revoke")
+
+	if !slices.Equal(forgotten, []string{"10.42.0.190", "10.42.0.190"}) {
+		t.Errorf("forgotten = %v, want the lease's IP on grant and on revoke", forgotten)
 	}
 }
 
