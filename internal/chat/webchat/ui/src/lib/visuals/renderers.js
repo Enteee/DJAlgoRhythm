@@ -111,8 +111,12 @@ void main() { gl_Position = vec4(position, 0.0, 1.0); }
 `;
 
 // Domain-warped fbm (the "warped noise" technique): noise whose input is
-// itself displaced by noise, which reads as smoke or liquid. Bass zooms in,
-// the clock (sped up by the mids) moves it, the highs add fine shimmer.
+// itself displaced by noise, which reads as smoke or liquid. The clock (sped
+// up by the mids) moves it, the bass brightens it, the highs add shimmer.
+//
+// Deliberately no zoom and one slow drift direction: the first version pumped
+// the scale with the bass and let the layers flow against each other, and on a
+// wall that size it made people dizzy (vection). Keep it that way.
 const FRAGMENT = `
 precision mediump float;
 uniform vec2 resolution;
@@ -150,11 +154,13 @@ float fbm(vec2 p) {
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * resolution) / min(resolution.x, resolution.y);
-  vec2 p = uv * (2.6 - 0.7 * bass);
+  // One gentle drift, the same way for every layer.
+  vec2 drift = vec2(0.035, 0.02) * time;
+  vec2 p = uv * 2.4 + drift;
 
-  vec2 q = vec2(fbm(p + vec2(0.0, time * 0.12)), fbm(p + vec2(5.2, 1.3) - time * 0.08));
-  vec2 r = vec2(fbm(p + 3.5 * q + vec2(1.7, 9.2) + time * 0.10),
-                fbm(p + 3.5 * q + vec2(8.3, 2.8) - time * 0.06));
+  vec2 q = vec2(fbm(p), fbm(p + vec2(5.2, 1.3)));
+  vec2 r = vec2(fbm(p + 2.5 * q + vec2(1.7, 9.2) + 0.03 * time),
+                fbm(p + 2.5 * q + vec2(8.3, 2.8) + 0.03 * time));
   float f = fbm(p + 3.0 * r);
 
   vec3 colour = mix(c0, c1, clamp(f * 1.6, 0.0, 1.0));
@@ -164,7 +170,7 @@ void main() {
   // Shimmer in the bright folds only, so it never flashes the whole wall.
   colour += high * 0.18 * pow(f, 6.0);
 
-  float brightness = 0.5 + 0.2 * bass + 0.06 * pulse;
+  float brightness = 0.5 + 0.22 * bass + 0.06 * pulse;
   gl_FragColor = vec4(colour * brightness * (0.6 + f), 1.0);
 }
 `;
