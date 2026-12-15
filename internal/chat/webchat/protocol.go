@@ -184,6 +184,12 @@ type wireSpotify struct {
 	LoginURL  string `json:"loginUrl,omitempty"`
 }
 
+// wireWifi is the party network, for the big screen's join-the-WiFi QR code.
+type wireWifi struct {
+	SSID string `json:"ssid"`
+	PSK  string `json:"psk,omitempty"`
+}
+
 // serverEvent is the single envelope used for every server-to-client message.
 // A flat union keeps the client's dispatch to one switch on Type.
 type serverEvent struct {
@@ -210,6 +216,8 @@ type serverEvent struct {
 	Queue *wireQueue `json:"queue,omitempty"`
 	// Spotify is sent in hello and whenever the login state changes.
 	Spotify *wireSpotify `json:"spotify,omitempty"`
+	// Wifi is sent in hello when the server knows the party network.
+	Wifi *wireWifi `json:"wifi,omitempty"`
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`

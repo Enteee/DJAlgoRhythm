@@ -5,7 +5,9 @@
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
   // side panels. This component only says where it should hang off.
-  let { message, pickerOpen = false, onpicker } = $props();
+  // readonly renders the message for the big screen: counts stay visible, but
+  // nothing on it can be pressed, since nobody stands at a beamer to press it.
+  let { message, pickerOpen = false, onpicker, readonly = false } = $props();
   let answerText = $state('');
   let replyText = $state('');
 
@@ -17,8 +19,8 @@
     message.kind === 'bot' ? linkify(message.text) : [{ text: message.text }],
   );
   const quoted = $derived(message.replyTo ? room.find(message.replyTo) : null);
-  const canAnswer = $derived(room.mayAnswer(message.question));
-  const replying = $derived(room.replyingTo === message.id);
+  const canAnswer = $derived(!readonly && room.mayAnswer(message.question));
+  const replying = $derived(!readonly && room.replyingTo === message.id);
 
   // Follows the chosen language rather than the browser's, so overriding the
   // language moves the clock format with it.
@@ -59,38 +61,46 @@
 
   <footer>
     {#each message.reactions ?? [] as reaction (reaction.emoji)}
-      <button
-        type="button"
-        class="chip"
-        class:mine={reacted(reaction)}
-        title={t('message.reactionCount', { count: reaction.users.length })}
-        onclick={() => room.react(message.id, reaction.emoji)}
-      >
-        {reaction.emoji} {reaction.users.length}
-      </button>
+      {#if readonly}
+        <span class="chip" title={t('message.reactionCount', { count: reaction.users.length })}>
+          {reaction.emoji} {reaction.users.length}
+        </span>
+      {:else}
+        <button
+          type="button"
+          class="chip"
+          class:mine={reacted(reaction)}
+          title={t('message.reactionCount', { count: reaction.users.length })}
+          onclick={() => room.react(message.id, reaction.emoji)}
+        >
+          {reaction.emoji} {reaction.users.length}
+        </button>
+      {/if}
     {/each}
 
-    <div class="actions">
-      <button type="button" class="ghost" onclick={() => room.react(message.id, '👍')}>👍</button>
-      <button type="button" class="ghost" onclick={() => room.react(message.id, '👎')}>👎</button>
-      <button
-        type="button"
-        class="ghost"
-        aria-label={t('message.pickReaction')}
-        aria-expanded={pickerOpen}
-        onclick={(event) => onpicker?.(message.id, event.currentTarget)}
-      >
-        {t('message.pickReactionGlyph')}
-      </button>
-      <button
-        type="button"
-        class="ghost"
-        aria-expanded={replying}
-        onclick={() => room.startReply(message.id)}
-      >
-        {t('message.reply')}
-      </button>
-    </div>
+    {#if !readonly}
+      <div class="actions">
+        <button type="button" class="ghost" onclick={() => room.react(message.id, '👍')}>👍</button>
+        <button type="button" class="ghost" onclick={() => room.react(message.id, '👎')}>👎</button>
+        <button
+          type="button"
+          class="ghost"
+          aria-label={t('message.pickReaction')}
+          aria-expanded={pickerOpen}
+          onclick={(event) => onpicker?.(message.id, event.currentTarget)}
+        >
+          {t('message.pickReactionGlyph')}
+        </button>
+        <button
+          type="button"
+          class="ghost"
+          aria-expanded={replying}
+          onclick={() => room.startReply(message.id)}
+        >
+          {t('message.reply')}
+        </button>
+      </div>
+    {/if}
   </footer>
 
   {#if replying}

@@ -52,6 +52,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 		NowPlayingKnown: true,
 		Queue:           h.queue,
 		Spotify:         spotifyStatus(h.spotifyLogin, user.role.IsAdmin()),
+		Wifi:            h.wifi,
 		Languages:       i18n.GetSupportedLanguages(),
 	}
 }

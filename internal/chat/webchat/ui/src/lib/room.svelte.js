@@ -48,6 +48,13 @@ class Room {
    */
   spotify = $state({ connected: true });
   /**
+   * The party WiFi, when the server was told one (the appliance does). Shown
+   * as a QR code on the big screen so people can get onto the network.
+   *
+   * @type {{ssid: string, psk?: string} | null}
+   */
+  wifi = $state(null);
+  /**
    * How many messages this client has sent. The chat log watches it to jump
    * back to the bottom on send, which is why it has to be reactive state.
    */
@@ -211,6 +218,9 @@ class Room {
     }
     if (event.spotify) {
       this.spotify = event.spotify;
+    }
+    if (event.wifi) {
+      this.wifi = event.wifi;
     }
   }
 

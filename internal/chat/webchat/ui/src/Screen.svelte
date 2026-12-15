@@ -1,0 +1,267 @@
+<script>
+  // The big-screen view at /chat/screen, meant for a beamer or a TV at the
+  // party. It is the same room as /chat, made of the same components, but
+  // nothing on it is interactive: what is playing, what is next, the chat as
+  // it happens, and the two QR codes that get a phone into it.
+  import Message from './lib/Message.svelte';
+  import QueuePanel from './lib/QueuePanel.svelte';
+  import Qr from './lib/Qr.svelte';
+  import SpotifyBanner from './lib/SpotifyBanner.svelte';
+  import { room } from './lib/room.svelte.js';
+  import { i18n, t } from './lib/i18n.svelte.js';
+  import { wifiPayload } from './lib/wifi.js';
+  import { fade } from 'svelte/transition';
+
+  /** Only the tail of the conversation fits on a wall; older ones scroll off. */
+  const FEED_LENGTH = 40;
+  const CROSSFADE_MS = 600;
+
+  /** @type {HTMLElement | undefined} */
+  let feed = $state();
+
+  const track = $derived(room.nowPlaying);
+  // Private messages are addressed to this browser's session, which on a
+  // screen everyone can read would be the wrong audience.
+  const messages = $derived(room.messages.filter((m) => !m.private).slice(-FEED_LENGTH));
+  const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
+
+  room.connect();
+
+  // Always follow: there is nobody to scroll back on a wall.
+  $effect(() => {
+    void messages.length;
+
+    if (feed) {
+      feed.scrollTop = feed.scrollHeight;
+    }
+  });
+
+  $effect(() => {
+    document.documentElement.lang = i18n.tag;
+  });
+</script>
+
+<div class="screen">
+  <section class="now" aria-label={t('screen.nowPlaying')}>
+    <SpotifyBanner />
+
+    {#if track}
+      {#key track.artPath || track.title}
+        <div class="track" in:fade={{ duration: CROSSFADE_MS }}>
+          {#if track.artPath}
+            <img class="cover" src={track.artPath} alt="" />
+          {:else}
+            <div class="cover placeholder" aria-hidden="true">♪</div>
+          {/if}
+          <h1 class="title">{track.title}</h1>
+          <p class="artist">{track.artist}</p>
+          {#if track.requestedBy}
+            <p class="by">{t('screen.requestedBy', { name: track.requestedBy })}</p>
+          {/if}
+        </div>
+      {/key}
+    {:else if room.spotify.connected}
+      <!-- DJAlgoRhythm only queues; something has to be playing for that to
+           do anything, and on the appliance that is the Spotify app. -->
+      <p class="idle">{t('screen.nothingPlaying')}</p>
+    {/if}
+
+    <div class="queue">
+      <QueuePanel readonly />
+    </div>
+  </section>
+
+  <section class="feed" aria-label={t('screen.chat')} aria-live="polite">
+    <div class="messages" bind:this={feed}>
+      {#if messages.length === 0}
+        <p class="idle">{t('chat.empty')}</p>
+      {/if}
+      {#each messages as message (message.id)}
+        <Message {message} readonly />
+      {/each}
+    </div>
+  </section>
+
+  <aside class="codes">
+    {#if room.invites?.guest}
+      <figure>
+        <Qr text={room.invites.guest} alt={t('invite.qrAltGuest')} />
+        <figcaption>
+          <strong>{t('screen.joinTitle')}</strong>
+          <span>{t('screen.joinHint')}</span>
+        </figcaption>
+      </figure>
+    {/if}
+
+    {#if wifiText}
+      <figure>
+        <Qr text={wifiText} alt={t('screen.wifiAlt', { ssid: room.wifi.ssid })} />
+        <figcaption>
+          <strong>{t('screen.wifiTitle')}</strong>
+          <span>{room.wifi.ssid}</span>
+          {#if room.wifi.psk}<span class="psk">{room.wifi.psk}</span>{/if}
+        </figcaption>
+      </figure>
+    {/if}
+
+    {#if !room.connected}
+      <p class="offline">{t('bar.reconnecting')}</p>
+    {/if}
+  </aside>
+</div>
+
+<style>
+  /* Scale with the display rather than the browser default: the same page has
+     to read from across a room on a 1080p beamer and on a 4K TV. */
+  :global(html) {
+    font-size: clamp(15px, 1.15vw, 28px);
+  }
+
+  .screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 0.75fr);
+    gap: 1.25rem;
+    height: 100vh;
+    padding: 1.25rem;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  section,
+  aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 1rem;
+  }
+
+  .track {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .cover {
+    width: min(100%, 42vh);
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius);
+    box-shadow: 0 1.5rem 3rem rgb(0 0 0 / 45%);
+  }
+
+  .placeholder {
+    display: grid;
+    place-items: center;
+    background: var(--panel-raised);
+    color: var(--accent);
+    font-size: 6rem;
+  }
+
+  .title {
+    margin: 0.75rem 0 0;
+    font-size: 2.2rem;
+    line-height: 1.15;
+  }
+
+  .artist {
+    margin: 0;
+    font-size: 1.4rem;
+    color: var(--dim);
+  }
+
+  .by {
+    margin: 0;
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  .idle {
+    color: var(--dim);
+    font-size: 1.2rem;
+  }
+
+  .queue {
+    /* The panel is sized for a phone drawer; on a wall it needs to be bigger. */
+    font-size: 1.25rem;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .feed {
+    border-radius: var(--radius);
+    background: var(--panel);
+    overflow: hidden;
+  }
+
+  .messages {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1rem;
+    overflow-y: auto;
+    scrollbar-width: none;
+    flex: 1;
+  }
+
+  .codes {
+    justify-content: flex-start;
+  }
+
+  figure {
+    margin: 0;
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    text-align: center;
+  }
+
+  figcaption strong {
+    font-size: 1.2rem;
+    color: var(--accent);
+  }
+
+  .psk {
+    font-family: ui-monospace, monospace;
+    color: var(--dim);
+    word-break: break-all;
+  }
+
+  .offline {
+    color: #f0d9a8;
+    text-align: center;
+  }
+
+  /* A portrait or small screen: stack instead of squeezing three columns. */
+  @media (max-aspect-ratio: 1/1) {
+    .screen {
+      grid-template-columns: 1fr;
+      grid-auto-rows: auto;
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+
+    .messages {
+      max-height: 60vh;
+    }
+
+    .codes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    }
+  }
+</style>

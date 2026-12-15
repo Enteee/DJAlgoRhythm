@@ -91,6 +91,10 @@ func init() {
 		"Let anyone who opens /join without a token in as a guest (for captive portals)")
 	rootCmd.PersistentFlags().String("webchat-invite-file", "",
 		"Write the guest and admin invite links to this file as JSON at startup")
+	rootCmd.PersistentFlags().String("wifi-ssid", "",
+		"Party WiFi name, shown as a join QR code on the /chat/screen big-screen view")
+	rootCmd.PersistentFlags().String("wifi-psk", "",
+		"Party WiFi password for that QR code (visible to everyone in the room)")
 	rootCmd.PersistentFlags().String("spotify-client-id", "", "Spotify client ID")
 	rootCmd.PersistentFlags().String("spotify-client-secret", "", "Spotify client secret")
 	rootCmd.PersistentFlags().String("spotify-playlist-id", "", "Spotify playlist ID")
@@ -189,6 +193,8 @@ func configureChat(cfg *core.Config) {
 	cfg.Webchat.SessionSecret = viper.GetString("webchat-session-secret")
 	cfg.Webchat.OpenJoin = viper.GetBool("webchat-open-join")
 	cfg.Webchat.InviteFile = viper.GetString("webchat-invite-file")
+	cfg.Webchat.WifiSSID = viper.GetString("wifi-ssid")
+	cfg.Webchat.WifiPSK = viper.GetString("wifi-psk")
 }
 
 func configureSpotify(cfg *core.Config) {
@@ -441,6 +447,8 @@ func createWebchatFrontend() (*chatFrontend, error) {
 		CommunityApproval: config.Chat.CommunityApproval,
 		Language:          config.App.Language,
 		OpenJoin:          config.Webchat.OpenJoin,
+		WifiSSID:          config.Webchat.WifiSSID,
+		WifiPSK:           config.Webchat.WifiPSK,
 	}, logger.Named("webchat"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
@@ -728,7 +736,7 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## Built-in Web Chat (used when chat-frontend=webchat)\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret,\n")
-	content.WriteString("##      --webchat-open-join, --webchat-invite-file\n")
+	content.WriteString("##      --webchat-open-join, --webchat-invite-file, --wifi-ssid, --wifi-psk\n")
 
 	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
 	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
@@ -747,6 +755,10 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## File the guest and admin links are written to as JSON at startup, for a\n")
 	content.WriteString("## local kiosk browser. It holds the admin token. Empty writes nothing.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("webchat-invite-file"))
+	content.WriteString("## Party WiFi shown as a join QR code on /chat/screen. Everyone in the room\n")
+	content.WriteString("## can read the password. The appliance's access point uses the same two.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-ssid"))
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-psk"))
 
 	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
 

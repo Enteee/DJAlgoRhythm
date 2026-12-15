@@ -47,6 +47,16 @@ export default {
   'spotify.connect': 'Connect Spotify',
   'spotify.guestWaiting': 'The DJ is still connecting Spotify. Requests start as soon as that is done.',
 
+  // The read-only big-screen view at /chat/screen, read from across a room.
+  'screen.nowPlaying': 'Now playing',
+  'screen.requestedBy': 'requested by {name}',
+  'screen.nothingPlaying': 'Nothing is playing. Start playback in Spotify and requests will follow.',
+  'screen.chat': 'Chat',
+  'screen.joinTitle': 'Request a song',
+  'screen.joinHint': 'Scan to join the chat',
+  'screen.wifiTitle': 'Join the WiFi',
+  'screen.wifiAlt': 'QR code for the WiFi network {ssid}',
+
   // A single message.
   'message.privateTag': 'only you',
   'message.quoteGone': 'original message is no longer here',

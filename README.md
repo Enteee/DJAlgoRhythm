@@ -547,6 +547,8 @@ Flags:
       --webchat-invite-file string                   Write the guest and admin invite links to this file as JSON at startup
       --webchat-open-join                            Let anyone who opens /join without a token in as a guest (for captive portals)
       --webchat-session-secret string                Secret signing web chat identity cookies (random each run when empty)
+      --wifi-psk string                              Party WiFi password for that QR code (visible to everyone in the room)
+      --wifi-ssid string                             Party WiFi name, shown as a join QR code on the /chat/screen big-screen view
 ```
 <!-- markdownlint-enable MD013 -->
 

@@ -33,6 +33,15 @@ export default {
   'spotify.connect': 'Collega Spotify',
   'spotify.guestWaiting': 'Il DJ sta ancora collegando Spotify. Le richieste partono appena è fatto.',
 
+  'screen.nowPlaying': 'In riproduzione',
+  'screen.requestedBy': 'richiesto da {name}',
+  'screen.nothingPlaying': 'Non suona niente. Avvia la riproduzione in Spotify e le richieste seguiranno.',
+  'screen.chat': 'Chat',
+  'screen.joinTitle': 'Richiedi un brano',
+  'screen.joinHint': 'Scansiona per entrare nella chat',
+  'screen.wifiTitle': 'Entra nel WiFi',
+  'screen.wifiAlt': 'Codice QR per la rete WiFi {ssid}',
+
   'message.privateTag': 'solo tu',
   'message.quoteGone': 'Il messaggio originale non c’è più',
   'message.reactionCount': { one: '{count} reazione', other: '{count} reazioni' },

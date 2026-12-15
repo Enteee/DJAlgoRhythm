@@ -36,6 +36,15 @@ export default {
   'spotify.connect': 'Spotify verbinden',
   'spotify.guestWaiting': 'Der DJ verbindet gerade Spotify. Wünsche gehen los, sobald das erledigt ist.',
 
+  'screen.nowPlaying': 'Läuft gerade',
+  'screen.requestedBy': 'gewünscht von {name}',
+  'screen.nothingPlaying': 'Gerade läuft nichts. Starte die Wiedergabe in Spotify, dann folgen die Wünsche.',
+  'screen.chat': 'Chat',
+  'screen.joinTitle': 'Song wünschen',
+  'screen.joinHint': 'Scannen, um dem Chat beizutreten',
+  'screen.wifiTitle': 'Ins WLAN',
+  'screen.wifiAlt': 'QR-Code für das WLAN {ssid}',
+
   'message.privateTag': 'nur du',
   'message.quoteGone': 'Die ursprüngliche Nachricht ist nicht mehr da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktionen' },

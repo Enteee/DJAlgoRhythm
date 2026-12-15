@@ -37,6 +37,15 @@ export default {
   'spotify.connect': 'Spotify verbinde',
   'spotify.guestWaiting': 'De DJ verbindet grad Spotify. Wünsch gönd los, sobald das erledigt isch.',
 
+  'screen.nowPlaying': 'Lauft grad',
+  'screen.requestedBy': 'gwünscht vo {name}',
+  'screen.nothingPlaying': 'Grad lauft nüt. Start d Wiedergab i Spotify, denn chömed d Wünsch.',
+  'screen.chat': 'Chat',
+  'screen.joinTitle': 'Song wünsche',
+  'screen.joinHint': 'Scanne, zum im Chat mitmache',
+  'screen.wifiTitle': 'Is WLAN',
+  'screen.wifiAlt': 'QR-Code fürs WLAN {ssid}',
+
   'message.privateTag': 'nume du',
   'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktione' },

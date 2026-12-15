@@ -48,6 +48,10 @@ type Config struct {
 	// OpenJoin admits anyone who opens the join path without a token as a
 	// guest. The admin link still needs its token.
 	OpenJoin bool
+	// WifiSSID and WifiPSK are the party network, offered to every client so
+	// the big screen can show a QR code that joins it. Empty SSID offers none.
+	WifiSSID string
+	WifiPSK  string
 }
 
 // Frontend is a self-hosted web chat that implements chat.Frontend.
@@ -96,6 +100,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 
 	hub := NewHub(logger, RoomID, historyLimit, bot, language)
 	hub.setInvites(invites.links)
+	hub.setWifi(config.WifiSSID, config.WifiPSK)
 	art := newArtStore(logger)
 
 	return &Frontend{

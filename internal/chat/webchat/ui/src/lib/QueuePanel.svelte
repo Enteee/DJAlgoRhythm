@@ -2,7 +2,9 @@
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
 
-  let { onclose } = $props();
+  // readonly is the big screen's copy: the same list, with scores but without
+  // the buttons, the skip control or a close button.
+  let { onclose, readonly = false } = $props();
 
   const entries = $derived(room.queue);
   const committedCount = $derived(entries.filter((entry) => entry.committed).length);
@@ -24,15 +26,19 @@
 
 <!-- Layout (sidebar on wide screens, drawer on narrow) is owned by App.svelte;
      this component is only the contents. -->
-<div class="grip" aria-hidden="true"></div>
+{#if !readonly}<div class="grip" aria-hidden="true"></div>{/if}
 
 <header>
   <h2>{t('queue.title')}</h2>
-  {#if room.isAdmin}
+  {#if readonly}
+    <!-- Nothing to control or close on the big screen. -->
+  {:else if room.isAdmin}
     <!-- Admin-only, because it changes what the whole room hears. -->
     <button type="button" class="skip" onclick={() => room.skipTrack()}>{t('queue.skip')}</button>
   {/if}
-  <button type="button" class="close" aria-label={t('queue.close')} onclick={onclose}>✕</button>
+  {#if !readonly}
+    <button type="button" class="close" aria-label={t('queue.close')} onclick={onclose}>✕</button>
+  {/if}
 </header>
 
 <div class="body">
@@ -68,6 +74,12 @@
                missing buttons reading as a bug. -->
           <span class="lock" title={t('queue.lockedTitle')}>
             {t('queue.locked')}
+          </span>
+        {:else if readonly}
+          <span class="votes">
+            <span class="score" class:up={entry.score > 0} class:down={entry.score < 0}>
+              {entry.score ?? 0}
+            </span>
           </span>
         {:else}
           <span class="votes">

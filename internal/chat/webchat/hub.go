@@ -147,10 +147,12 @@ type Hub struct {
 	// spotifyLogin is the Spotify consent URL while the bot is not logged in,
 	// and empty once it is (or when nobody ever said otherwise).
 	spotifyLogin string
-	nextConnID   int64
-	users        map[string]*hubUser
-	questions    map[string]*pendingQuestion
-	watchers     map[string][]chan struct{}
+	// wifi is the party network offered in hello; nil when none is configured.
+	wifi       *wireWifi
+	nextConnID int64
+	users      map[string]*hubUser
+	questions  map[string]*pendingQuestion
+	watchers   map[string][]chan struct{}
 
 	handler func(*chat.Message)
 	// control is nil until main.go hands the hub the dispatcher, and stays nil
@@ -192,6 +194,21 @@ func (h *Hub) setInvites(links inviteLinks) {
 	defer h.mu.Unlock()
 
 	h.invites = links
+}
+
+// setWifi records the party network offered to clients. An empty SSID
+// offers none.
+func (h *Hub) setWifi(ssid, psk string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if ssid == "" {
+		h.wifi = nil
+
+		return
+	}
+
+	h.wifi = &wireWifi{SSID: ssid, PSK: psk}
 }
 
 // setMessageHandler registers the dispatcher callback that inbound user

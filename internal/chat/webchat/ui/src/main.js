@@ -1,5 +1,6 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
+import Screen from './Screen.svelte';
 import { init } from './lib/i18n.svelte.js';
 import './app.css';
 
@@ -7,4 +8,8 @@ import './app.css';
 // documentElement.lang is set before the browser hyphenates anything.
 init();
 
-export default mount(App, { target: document.getElementById('app') });
+// /chat/screen is the read-only big-screen view of the same room. The server
+// serves one shell for every /chat page, so the choice is made here.
+const isScreen = window.location.pathname.replace(/\/+$/, '') === '/chat/screen';
+
+export default mount(isScreen ? Screen : App, { target: document.getElementById('app') });
