@@ -6,15 +6,17 @@
     SPECTRUM_BANDS,
     blobRenderer,
     particleRenderer,
+    ridgeRenderer,
     shaderRenderer,
     spectrumRenderer,
+    waterfallRenderer,
   } from './renderers.js';
   import { FALLBACK_PALETTE, loadPalette } from './palette.js';
 
   /**
    * @type {{
    *   cover: string,
-   *   look: 'blobs' | 'shader' | 'spectrum' | 'particles',
+   *   look: 'blobs' | 'shader' | 'spectrum' | 'particles' | 'waterfall' | 'ridges',
    *   playing: boolean,
    *   audio: import('./audio.js').AudioLevels,
    * }}
@@ -59,6 +61,8 @@
       shader: shaderRenderer,
       spectrum: spectrumRenderer,
       particles: particleRenderer,
+      waterfall: waterfallRenderer,
+      ridges: ridgeRenderer,
     }[look];
     const renderer = pick?.(canvas) || blobRenderer(canvas);
     if (!renderer) return;
@@ -93,7 +97,7 @@
       }
 
       const spectrum = audio.spectrum(SPECTRUM_BANDS, now, playing);
-      renderer.draw({ palette: current, time, ...levels, pulse, spectrum });
+      renderer.draw({ palette: current, time, dt, ...levels, pulse, spectrum });
 
       if (!reducedMotion) frame = requestAnimationFrame(draw);
     }

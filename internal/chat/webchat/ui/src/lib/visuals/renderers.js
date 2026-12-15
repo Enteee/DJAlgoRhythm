@@ -16,6 +16,7 @@ const BACKGROUND = [15, 17, 21];
  * @typedef {{
  *   palette: number[][],
  *   time: number,
+ *   dt: number,
  *   bass: number,
  *   mid: number,
  *   high: number,
@@ -380,6 +381,164 @@ export function particleRenderer(canvas) {
 
     destroy() {
       particles.length = 0;
+    },
+  };
+}
+
+/** Seconds of history the waterfall holds, top to bottom. */
+const WATERFALL_SECONDS = 20;
+
+/**
+ * The colour a loudness (0-1) gets in the history looks: dark when quiet,
+ * through the palette, to a pale version of the first colour when loud.
+ */
+function heat(palette, level) {
+  if (level < 0.5) return mixColour(palette[2], palette[1], level * 2);
+  if (level < 0.85) return mixColour(palette[1], palette[0], (level - 0.5) / 0.35);
+  return mixColour(palette[0], [235, 235, 235], (level - 0.85) / 0.6);
+}
+
+/**
+ * A spectrogram: every frame a new row at the bottom, the past scrolling up
+ * and off the top over WATERFALL_SECONDS. Low notes on the left, high on the
+ * right. The canvas keeps its own history, so each frame is one copy and one
+ * row, not a redraw.
+ */
+export function waterfallRenderer(canvas) {
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  // Fractional pixels owed to the scroll; it only moves in whole pixels so the
+  // copy stays sharp.
+  let owed = 0;
+  let lastWidth = 0;
+  let lastHeight = 0;
+
+  return {
+    scale: BLOB_SCALE,
+
+    /** @param {Scene} scene */
+    draw({ palette, dt, spectrum }) {
+      const { width, height } = canvas;
+
+      if (width !== lastWidth || height !== lastHeight) {
+        // A resize wipes the canvas; start the history over on dark ground.
+        context.fillStyle = `rgb(${BACKGROUND.join()})`;
+        context.fillRect(0, 0, width, height);
+        lastWidth = width;
+        lastHeight = height;
+      }
+
+      owed += (height / WATERFALL_SECONDS) * dt;
+      const shift = Math.floor(owed);
+      if (shift < 1) return;
+      owed -= shift;
+
+      context.globalCompositeOperation = 'copy';
+      context.drawImage(canvas, 0, -shift);
+      context.globalCompositeOperation = 'source-over';
+
+      const bands = spectrum.length;
+      const cell = width / bands;
+
+      for (let i = 0; i < bands; i++) {
+        const level = spectrum[i];
+        // Quiet stays nearly black, so the wall is dark behind the text.
+        context.fillStyle = rgba(heat(palette, level), 0.22 + 0.78 * level);
+        context.fillRect(Math.floor(i * cell), height - shift, Math.ceil(cell), shift);
+      }
+
+      // The ground under the new row, so translucent cells do not stack up
+      // with whatever the copy left there.
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = `rgb(${BACKGROUND.join()})`;
+      context.fillRect(0, height - shift, width, shift);
+      context.globalCompositeOperation = 'source-over';
+    },
+
+    destroy() {},
+  };
+}
+
+/** Lines in the range, the newest in front. */
+const RIDGE_LINES = 36;
+/** Seconds between two remembered lines: 36 of them span about 4 s. */
+const RIDGE_INTERVAL = 0.11;
+
+/**
+ * Ridge lines: the last few seconds of the spectrum as a stack of profiles,
+ * the newest at the bottom and in front, older ones higher up and fading.
+ * Each profile is filled with the ground colour below its line, so nearer
+ * ridges hide the ones behind them like a mountain range. The front line moves
+ * live; the ones behind are fixed snapshots.
+ */
+export function ridgeRenderer(canvas) {
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+
+  /** @type {Float32Array[]} */
+  const history = [];
+  let since = 0;
+
+  return {
+    scale: SPECTRUM_SCALE,
+
+    /** @param {Scene} scene */
+    draw({ palette, dt, bass, spectrum }) {
+      const { width, height } = canvas;
+
+      since += dt;
+      if (since >= RIDGE_INTERVAL || history.length === 0) {
+        since = 0;
+        history.push(Float32Array.from(spectrum));
+        if (history.length > RIDGE_LINES) history.shift();
+      }
+
+      ground(context, width, height, palette, bass);
+
+      const lines = [...history, spectrum];
+      const margin = width * 0.12;
+      const span = width - 2 * margin;
+      const top = height * 0.18;
+      const bottom = height * 0.88;
+      const amplitude = height * 0.28;
+      const bands = spectrum.length;
+
+      context.lineJoin = 'round';
+
+      lines.forEach((line, k) => {
+        // 0 = oldest (back, top), 1 = newest (front, bottom).
+        const depth = k / Math.max(1, lines.length - 1);
+        const base = top + (bottom - top) * depth;
+
+        const points = [];
+        for (let i = 0; i < bands; i++) {
+          const x = margin + (span * i) / (bands - 1);
+          // Tapered towards both ends, so each ridge rises out of the plain.
+          const taper = Math.sin((Math.PI * i) / (bands - 1)) ** 0.6;
+          points.push([x, base - amplitude * line[i] * taper * (0.5 + 0.5 * depth)]);
+        }
+
+        // Fill below the line with the ground, hiding the ridges behind...
+        context.beginPath();
+        points.forEach(([x, y], i) => (i === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+        context.lineTo(margin + span, base + height * 0.02);
+        context.lineTo(margin, base + height * 0.02);
+        context.closePath();
+        context.fillStyle = `rgb(${BACKGROUND.join()})`;
+        context.fill();
+
+        // ...then stroke only the profile itself, not the fill's edges.
+        context.beginPath();
+        points.forEach(([x, y], i) => (i === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+        context.lineWidth = 1.2 + 1.8 * depth;
+        context.strokeStyle = rgba(along(palette, 0.15 + 0.6 * depth), 0.3 + 0.65 * depth);
+        context.stroke();
+      });
+    },
+
+    destroy() {
+      history.length = 0;
     },
   };
 }

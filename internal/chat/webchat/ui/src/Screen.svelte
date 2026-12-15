@@ -49,9 +49,13 @@
   });
 
   // One look per song, chosen by the song, so a reload keeps it.
-  // ?look=blobs|shader|spectrum|particles pins one, for trying them on a beamer.
-  const LOOKS = ['blobs', 'shader', 'spectrum', 'particles'];
-  const pinnedLook = new URLSearchParams(location.search).get('look');
+  // ?look=<name> pins one of LOOKS, for trying them out on a beamer.
+  const LOOKS = ['blobs', 'shader', 'spectrum', 'particles', 'waterfall', 'ridges'];
+  const params = new URLSearchParams(location.search);
+  const pinnedLook = params.get('look');
+  // ?demo moves the background as if something were playing, to judge the
+  // looks on a beamer without music.
+  const demo = params.has('demo');
   const look = $derived.by(() => {
     if (LOOKS.includes(pinnedLook)) return pinnedLook;
 
@@ -76,7 +80,7 @@
   });
 </script>
 
-<Background cover={track?.artPath ?? ''} {look} playing={!!track} {audio} />
+<Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} />
 
 <div class="screen">
   <section class="now" aria-label={t('screen.nowPlaying')}>
