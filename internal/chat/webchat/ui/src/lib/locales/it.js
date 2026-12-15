@@ -29,6 +29,10 @@ export default {
   'loading.stillTrying':
     'Continuo a provare. I link di invito cambiano al riavvio: chiedine uno nuovo se non si risolve.',
 
+  'spotify.adminPrompt': 'Spotify non è ancora collegato. Accedi per iniziare ad accettare richieste.',
+  'spotify.connect': 'Collega Spotify',
+  'spotify.guestWaiting': 'Il DJ sta ancora collegando Spotify. Le richieste partono appena è fatto.',
+
   'message.privateTag': 'solo tu',
   'message.quoteGone': 'Il messaggio originale non c’è più',
   'message.reactionCount': { one: '{count} reazione', other: '{count} reazioni' },

@@ -357,12 +357,15 @@ func runDJAlgoRhythm(cmd *cobra.Command, _ []string) error {
 }
 
 type services struct {
-	frontend   chat.Frontend
-	spotify    *spotify.Client
-	llm        core.LLMProvider
-	httpServer *httpserver.Server
-	dispatcher *core.Dispatcher
-	dedup      *store.DedupStore
+	frontend chat.Frontend
+	// spotifyLogin tells the room whether the bot still needs logging into
+	// Spotify: the consent URL while it does, empty once it is connected.
+	spotifyLogin func(loginURL string)
+	spotify      *spotify.Client
+	llm          core.LLMProvider
+	httpServer   *httpserver.Server
+	dispatcher   *core.Dispatcher
+	dedup        *store.DedupStore
 }
 
 func initializeServices(ctx context.Context) (*services, error) {
@@ -379,14 +382,21 @@ func initializeServices(ctx context.Context) (*services, error) {
 	}
 
 	spotifyClient := spotify.NewClient(&config.Spotify, logger.Named("spotify"), llmProvider)
-	if authErr := spotifyClient.Authenticate(ctx); authErr != nil {
-		return nil, fmt.Errorf("failed to authenticate with Spotify: %w", authErr)
-	}
 
 	// Create music link manager for multi-provider support.
 	musicLinkMgr := core.NewMusicLinkManagerAdapter()
 
-	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), selected.mounts...)
+	mounts := selected.mounts
+	if !spotifyClient.CallbackNeedsOwnListener(config.Server.Port) {
+		// The Spotify login completes on the main server, so it can happen
+		// while the room is already up rather than blocking startup.
+		mounts = append(mounts, httpserver.Mount{
+			Patterns: []string{spotify.CallbackPath},
+			Handler:  spotifyClient.CallbackHandler(),
+		})
+	}
+
+	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), mounts...)
 	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
@@ -397,12 +407,13 @@ func initializeServices(ctx context.Context) (*services, error) {
 	selected.controlWith(dispatcher)
 
 	return &services{
-		frontend:   selected.frontend,
-		spotify:    spotifyClient,
-		llm:        llmProvider,
-		httpServer: httpServer,
-		dispatcher: dispatcher,
-		dedup:      dedup,
+		frontend:     selected.frontend,
+		spotifyLogin: selected.frontend.SetSpotifyLogin,
+		spotify:      spotifyClient,
+		llm:          llmProvider,
+		httpServer:   httpServer,
+		dispatcher:   dispatcher,
+		dedup:        dedup,
 	}, nil
 }
 
@@ -499,6 +510,17 @@ func runServices(ctx context.Context, svcs *services) error {
 	})
 
 	g.Go(func() error {
+		// The room is up and serving the login callback by now; requests are
+		// only taken once the bot can actually reach Spotify.
+		if err := svcs.authenticateSpotify(gCtx); err != nil {
+			if gCtx.Err() != nil {
+				// Shut down before anyone logged in, which is not a failure.
+				return nil //nolint:nilerr // the error is just the shutdown itself
+			}
+
+			return err
+		}
+
 		return svcs.dispatcher.Start(gCtx)
 	})
 
@@ -523,6 +545,41 @@ func runServices(ctx context.Context, svcs *services) error {
 	logger.Info("DJAlgoRhythm stopped gracefully")
 
 	return nil
+}
+
+// authenticateSpotify logs the bot into Spotify, waiting for the owner to
+// authorize in a browser when there is no usable saved token. It waits as long
+// as it takes: an appliance may sit at this step until someone walks up to it.
+func (s *services) authenticateSpotify(ctx context.Context) error {
+	err := s.spotify.UseSavedToken(ctx)
+	if err == nil {
+		return nil
+	}
+
+	logger.Info("Spotify login required", zap.Error(err))
+
+	authURL := s.spotify.AuthURL()
+	printSpotifyLoginPrompt(authURL, config.Spotify.RedirectURL)
+	s.spotifyLogin(authURL)
+
+	if err := s.spotify.AwaitAuthorization(ctx, s.spotify.CallbackNeedsOwnListener(config.Server.Port)); err != nil {
+		return fmt.Errorf("failed to authenticate with Spotify: %w", err)
+	}
+
+	s.spotifyLogin("")
+
+	return nil
+}
+
+// printSpotifyLoginPrompt shows the consent URL on the terminal, for whoever
+// runs the bot without opening the chat as admin.
+func printSpotifyLoginPrompt(authURL, redirectURL string) {
+	fmt.Printf("\n🔐 Spotify Authorization Required\n")
+	fmt.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
+	fmt.Printf("Open this URL in a browser, or use the button in the chat as admin:\n\n")
+	fmt.Printf("  %s\n\n", authURL)
+	fmt.Printf("Spotify will redirect to %s\n", redirectURL)
+	fmt.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n")
 }
 
 // sayGoodbye posts the shutdown message and waits for it to go out.

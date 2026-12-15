@@ -42,6 +42,11 @@ export default {
   'loading.stillTrying':
     'Still trying. Invite links change when the DJ restarts — ask for a fresh one if this does not clear.',
 
+  // Shown while the bot is not logged into Spotify. Only admins get the button.
+  'spotify.adminPrompt': 'Spotify is not connected yet. Log in to start taking requests.',
+  'spotify.connect': 'Connect Spotify',
+  'spotify.guestWaiting': 'The DJ is still connecting Spotify. Requests start as soon as that is done.',
+
   // A single message.
   'message.privateTag': 'only you',
   'message.quoteGone': 'original message is no longer here',

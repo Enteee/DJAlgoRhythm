@@ -32,6 +32,10 @@ export default {
   'loading.stillTrying':
     'Versuche es weiter. Einladungslinks ändern sich beim Neustart — hol dir einen neuen, falls das bleibt.',
 
+  'spotify.adminPrompt': 'Spotify ist noch nicht verbunden. Melde dich an, damit Wünsche angenommen werden.',
+  'spotify.connect': 'Spotify verbinden',
+  'spotify.guestWaiting': 'Der DJ verbindet gerade Spotify. Wünsche gehen los, sobald das erledigt ist.',
+
   'message.privateTag': 'nur du',
   'message.quoteGone': 'Die ursprüngliche Nachricht ist nicht mehr da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktionen' },

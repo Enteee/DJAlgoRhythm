@@ -46,6 +46,8 @@ const (
 	eventNowPlaying = "nowPlaying"
 	// eventQueue carries the whole upcoming queue.
 	eventQueue = "queue"
+	// eventSpotify says whether the bot's Spotify account is connected.
+	eventSpotify = "spotify"
 )
 
 // Client-to-server envelope types.
@@ -174,6 +176,14 @@ type inviteLinks struct {
 	Admin string `json:"admin,omitempty"`
 }
 
+// wireSpotify is whether the bot is logged into its Spotify account. Only
+// administrators receive LoginURL: it carries this run's OAuth state, and
+// whoever completes it decides which account the room plays on.
+type wireSpotify struct {
+	Connected bool   `json:"connected"`
+	LoginURL  string `json:"loginUrl,omitempty"`
+}
+
 // serverEvent is the single envelope used for every server-to-client message.
 // A flat union keeps the client's dispatch to one switch on Type.
 type serverEvent struct {
@@ -198,6 +208,8 @@ type serverEvent struct {
 	// for the same reason: a client that dropped an event must not be left with
 	// a stale list.
 	Queue *wireQueue `json:"queue,omitempty"`
+	// Spotify is sent in hello and whenever the login state changes.
+	Spotify *wireSpotify `json:"spotify,omitempty"`
 
 	// MessageID is the subject of edited and deleted events.
 	MessageID string `json:"messageId,omitempty"`

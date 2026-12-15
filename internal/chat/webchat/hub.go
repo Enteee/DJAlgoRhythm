@@ -143,11 +143,14 @@ type Hub struct {
 	// to be connected when it changed.
 	nowPlaying *wireNowPlaying
 	// queue is the latest queue snapshot, kept here for the same reason.
-	queue      *wireQueue
-	nextConnID int64
-	users      map[string]*hubUser
-	questions  map[string]*pendingQuestion
-	watchers   map[string][]chan struct{}
+	queue *wireQueue
+	// spotifyLogin is the Spotify consent URL while the bot is not logged in,
+	// and empty once it is (or when nobody ever said otherwise).
+	spotifyLogin string
+	nextConnID   int64
+	users        map[string]*hubUser
+	questions    map[string]*pendingQuestion
+	watchers     map[string][]chan struct{}
 
 	handler func(*chat.Message)
 	// control is nil until main.go hands the hub the dispatcher, and stays nil
@@ -467,11 +470,13 @@ func (h *Hub) promote(userID string, role chat.Role) {
 
 	user.role = role
 	self := toWireUser(user)
-	// Now an administrator, so the admin invite is no longer withheld.
+	// Now an administrator, so the admin invite and the Spotify login are no
+	// longer withheld.
 	invites := h.invites
+	login := spotifyStatus(h.spotifyLogin, true)
 	h.mu.Unlock()
 
-	h.deliver(&serverEvent{Type: eventHello, Self: self, Invites: &invites}, userID)
+	h.deliver(&serverEvent{Type: eventHello, Self: self, Invites: &invites, Spotify: login}, userID)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
 }
 
@@ -512,6 +517,42 @@ func (h *Hub) publishQueue(queue *wireQueue) {
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventQueue, Queue: queue})
+}
+
+// spotifyStatus renders the login state for one viewer.
+func spotifyStatus(loginURL string, admin bool) *wireSpotify {
+	status := &wireSpotify{Connected: loginURL == ""}
+	if admin {
+		status.LoginURL = loginURL
+	}
+
+	return status
+}
+
+// publishSpotifyLogin records the login state and tells every client, giving
+// the consent URL to administrators only.
+func (h *Hub) publishSpotifyLogin(loginURL string) {
+	h.publishMu.Lock()
+	defer h.publishMu.Unlock()
+
+	type target struct {
+		conn  *connection
+		admin bool
+	}
+
+	h.mu.Lock()
+	h.spotifyLogin = loginURL
+
+	targets := make([]target, 0, len(h.conns))
+	for _, c := range h.conns {
+		user, ok := h.users[c.userID]
+		targets = append(targets, target{conn: c, admin: ok && user.role.IsAdmin()})
+	}
+	h.mu.Unlock()
+
+	for _, t := range targets {
+		t.conn.send(&serverEvent{Type: eventSpotify, Spotify: spotifyStatus(loginURL, t.admin)})
+	}
 }
 
 // publishNowPlaying records the latest playback snapshot and sends it to every

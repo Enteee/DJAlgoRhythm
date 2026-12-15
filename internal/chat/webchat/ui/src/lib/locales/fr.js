@@ -33,6 +33,10 @@ export default {
   'loading.stillTrying':
     "On réessaie. Les liens d'invitation changent au redémarrage — demandes-en un nouveau si ça persiste.",
 
+  'spotify.adminPrompt': "Spotify n'est pas encore connecté. Connecte-toi pour accepter les demandes.",
+  'spotify.connect': 'Connecter Spotify',
+  'spotify.guestWaiting': 'Le DJ connecte encore Spotify. Les demandes commencent dès que c\'est fait.',
+
   'message.privateTag': 'toi seul',
   'message.quoteGone': "Le message d'origine n'est plus là",
   'message.reactionCount': { one: '{count} réaction', other: '{count} réactions' },

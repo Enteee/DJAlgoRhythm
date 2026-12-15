@@ -33,6 +33,10 @@ export default {
   'loading.stillTrying':
     'Probiers witer. Iladigs-Links ändered bim Neustart — frog nach eme neue, wenn das blibt.',
 
+  'spotify.adminPrompt': 'Spotify isch no nöd verbunde. Mäld di aa, dass Wünsch aagno wärded.',
+  'spotify.connect': 'Spotify verbinde',
+  'spotify.guestWaiting': 'De DJ verbindet grad Spotify. Wünsch gönd los, sobald das erledigt isch.',
+
   'message.privateTag': 'nume du',
   'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktione' },

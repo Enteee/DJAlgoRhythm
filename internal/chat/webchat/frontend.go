@@ -124,6 +124,13 @@ func (f *Frontend) InviteLinks() (guest, admin string) {
 	return f.invites.links.Guest, f.invites.links.Admin
 }
 
+// SetSpotifyLogin tells the room whether the bot still has to be logged into
+// Spotify. A non-empty URL is the consent page, shown to administrators as a
+// button; empty means connected.
+func (f *Frontend) SetSpotifyLogin(loginURL string) {
+	f.hub.publishSpotifyLogin(loginURL)
+}
+
 // Start records the lifecycle context and logs how to join.
 func (f *Frontend) Start(ctx context.Context) error {
 	f.mu.Lock()

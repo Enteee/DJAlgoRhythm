@@ -41,6 +41,13 @@ class Room {
    */
   queue = $state([]);
   /**
+   * Whether the bot is logged into Spotify. loginUrl is only ever sent to
+   * administrators, who get the button that starts the login.
+   *
+   * @type {{connected: boolean, loginUrl?: string}}
+   */
+  spotify = $state({ connected: true });
+  /**
    * How many messages this client has sent. The chat log watches it to jump
    * back to the bottom on send, which is why it has to be reactive state.
    */
@@ -164,6 +171,9 @@ class Room {
       case 'queue':
         this.queue = event.queue?.entries ?? [];
         break;
+      case 'spotify':
+        this.spotify = event.spotify ?? { connected: true };
+        break;
       case 'error':
         this.flash(`error.${event.code || 'generic'}`);
         break;
@@ -198,6 +208,9 @@ class Room {
     }
     if (event.queue) {
       this.queue = event.queue.entries ?? [];
+    }
+    if (event.spotify) {
+      this.spotify = event.spotify;
     }
   }
 

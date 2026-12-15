@@ -3,15 +3,12 @@ package spotify
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"math/rand"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -69,13 +66,6 @@ const (
 	RepeatStateOff = "off"
 	// RepeatStateContext represents the "context" repeat state.
 	RepeatStateContext = "context"
-
-	// OAuth flow constants.
-	oauthShutdownTimeout    = 5 * time.Second
-	oauthTimeout            = 5 * time.Minute
-	oauthHTTPReadTimeout    = 10 * time.Second
-	oauthHTTPWriteTimeout   = 10 * time.Second
-	oauthServerStartupDelay = 100 * time.Millisecond
 )
 
 var (
@@ -92,6 +82,7 @@ type Client struct {
 	auth           *spotifyauth.Authenticator
 	llm            core.LLMProvider // LLM provider for search query generation
 	targetPlaylist string           // Playlist ID we're managing
+	authz          *authorization   // Logging in; client is set once it completes
 }
 
 // TokenData holds OAuth2 token information for Spotify authentication.
@@ -120,13 +111,16 @@ func NewClient(config *core.SpotifyConfig, logger *zap.Logger, llm core.LLMProvi
 		spotifyauth.WithClientSecret(config.ClientSecret),
 	)
 
-	return &Client{
+	c := &Client{
 		config:     config,
 		logger:     logger,
 		normalizer: fuzzy.NewNormalizer(),
 		auth:       auth,
 		llm:        llm,
 	}
+	c.authz = newAuthorization(c)
+
+	return c
 }
 
 // searchWithFiltering performs a Spotify search and filters out empty/invalid results.
@@ -294,27 +288,6 @@ func (c *Client) filterEmptyEpisodes(results *spotify.SearchResult) {
 
 	c.logFilterResults("episodes", skippedCount, len(validEpisodes))
 	results.Episodes.Episodes = validEpisodes
-}
-
-// Authenticate authenticates the client with Spotify using stored or new OAuth2 tokens.
-func (c *Client) Authenticate(ctx context.Context) error {
-	token, err := c.loadToken()
-	if err != nil {
-		c.logger.Info("No saved token found, starting OAuth flow")
-		return c.startOAuthFlow(ctx)
-	}
-
-	client := spotify.New(c.auth.Client(ctx, token))
-	c.client = client
-
-	user, err := client.CurrentUser(ctx)
-	if err != nil {
-		c.logger.Warn("Saved token invalid, starting OAuth flow", zap.Error(err))
-		return c.startOAuthFlow(ctx)
-	}
-
-	c.logger.Info("Authenticated successfully", zap.String("user", user.DisplayName))
-	return nil
 }
 
 // SearchTrack searches for tracks on Spotify using the provided query string.
@@ -1275,198 +1248,6 @@ func (c *Client) calculateRelevanceScore(track *core.Track, normalizedQuery stri
 	}
 
 	return score
-}
-
-func (c *Client) startOAuthFlow(ctx context.Context) error {
-	state := "djalgorhythm-auth-state"
-
-	// Start temporary callback server
-	codeChan := make(chan string, 1)
-	errChan := make(chan error, 1)
-	server := c.startCallbackServer(codeChan, errChan, state)
-
-	// Ensure server cleanup
-	//nolint:contextcheck // Cleanup must complete even if parent canceled.
-	defer func() {
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), oauthShutdownTimeout)
-		defer cancel()
-		if shutdownErr := server.Shutdown(shutdownCtx); shutdownErr != nil {
-			c.logger.Warn("Failed to shutdown OAuth callback server", zap.Error(shutdownErr))
-		}
-	}()
-
-	authURL := c.auth.AuthURL(state)
-	fmt.Printf("\n🔐 Spotify Authorization Required\n")
-	fmt.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
-	fmt.Printf("Please visit the following URL to authorize:\n\n")
-	fmt.Printf("  %s\n\n", authURL)
-	fmt.Printf("Waiting for authorization...\n")
-	fmt.Printf("(The browser will redirect to 127.0.0.1:8080/callback)\n")
-	fmt.Printf("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n")
-
-	// Wait for callback or timeout
-	select {
-	case code := <-codeChan:
-		fmt.Printf("✓ Authorization code received\n")
-		return c.completeOAuthFlow(ctx, code)
-	case err := <-errChan:
-		return fmt.Errorf("OAuth callback error: %w", err)
-	case <-time.After(oauthTimeout):
-		return errors.New("OAuth flow timed out after 5 minutes")
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-// startCallbackServer starts a temporary HTTP server to receive OAuth callback.
-func (c *Client) startCallbackServer(codeChan chan<- string, errChan chan<- error, expectedState string) *http.Server {
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		// Validate state parameter
-		state := r.URL.Query().Get("state")
-		if state != expectedState {
-			errChan <- errors.New("invalid state parameter in OAuth callback")
-			http.Error(w, "Invalid state parameter", http.StatusBadRequest)
-			return
-		}
-
-		// Get authorization code
-		code := r.URL.Query().Get("code")
-		if code == "" {
-			errChan <- errors.New("no authorization code in callback")
-			http.Error(w, "No authorization code", http.StatusBadRequest)
-			return
-		}
-
-		// Send success response to browser
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		successHTML := `<!DOCTYPE html>
-<html>
-<head>
-    <title>DJAlgoRhythm - Authorization Successful</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif; display: flex; justify-content: center;
-            align-items: center; height: 100vh; margin: 0;
-            background: linear-gradient(135deg, #1DB954 0%, #1ed760 100%);
-        }
-        .container { text-align: center; background: white; padding: 40px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        h1 { color: #1DB954; margin: 0 0 20px 0; }
-        p { color: #333; font-size: 18px; }
-        .icon { font-size: 60px; margin-bottom: 20px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="icon">✓</div>
-        <h1>Authorization Successful!</h1>
-        <p>DJAlgoRhythm has been authorized.</p>
-        <p>You can close this window and return to the terminal.</p>
-    </div>
-</body>
-</html>`
-		if _, writeErr := w.Write([]byte(successHTML)); writeErr != nil {
-			c.logger.Warn("Failed to write success response", zap.Error(writeErr))
-		}
-
-		// Send code to channel
-		codeChan <- code
-	})
-
-	// Parse redirect URL to get port for binding
-	redirectURL := c.config.RedirectURL
-	parsedURL, err := url.Parse(redirectURL)
-	if err != nil {
-		c.logger.Error("Failed to parse redirect URL", zap.Error(err))
-		errChan <- fmt.Errorf("invalid redirect URL: %w", err)
-		return nil
-	}
-
-	// Use OAuthBindHost for binding, extract port from RedirectURL
-	port := parsedURL.Port()
-	if port == "" {
-		port = "80"
-	}
-	addr := c.config.OAuthBindHost + ":" + port
-
-	server := &http.Server{
-		Addr:         addr,
-		Handler:      mux,
-		ReadTimeout:  oauthHTTPReadTimeout,
-		WriteTimeout: oauthHTTPWriteTimeout,
-	}
-
-	// Start server in background
-	go func() {
-		c.logger.Debug("Starting temporary OAuth callback server", zap.String("addr", addr))
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			errChan <- fmt.Errorf("callback server error: %w", err)
-		}
-	}()
-
-	// Give server time to start
-	time.Sleep(oauthServerStartupDelay)
-
-	return server
-}
-
-// completeOAuthFlow exchanges the authorization code for a token and initializes the client.
-func (c *Client) completeOAuthFlow(ctx context.Context, code string) error {
-	token, err := c.auth.Exchange(ctx, code)
-	if err != nil {
-		return fmt.Errorf("failed to exchange code for token: %w", err)
-	}
-
-	if saveErr := c.saveToken(token); saveErr != nil {
-		c.logger.Warn("Failed to save token", zap.Error(saveErr))
-	}
-
-	client := spotify.New(c.auth.Client(ctx, token))
-	c.client = client
-
-	user, err := client.CurrentUser(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to get current user: %w", err)
-	}
-
-	c.logger.Info("OAuth flow completed successfully", zap.String("user", user.DisplayName))
-	fmt.Printf("✓ Successfully authorized as: %s\n\n", user.DisplayName)
-	return nil
-}
-
-func (c *Client) loadToken() (*oauth2.Token, error) {
-	file, err := os.Open(c.config.TokenPath)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = file.Close()
-	}()
-
-	data, err := io.ReadAll(file)
-	if err != nil {
-		return nil, err
-	}
-
-	var tokenData TokenData
-	if err := json.Unmarshal(data, &tokenData); err != nil {
-		return nil, err
-	}
-
-	return tokenData.Token, nil
-}
-
-func (c *Client) saveToken(token *oauth2.Token) error {
-	tokenData := TokenData{Token: token}
-
-	data, err := json.MarshalIndent(tokenData, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(c.config.TokenPath, data, FilePermission)
 }
 
 // SetShuffle sets the shuffle state for the user's playback.

@@ -374,15 +374,19 @@ the QR code on a laptop or a TV, and let people scan it. See
 
 #### 🔐 **First Run: Spotify Authorization**
 
-On first startup, DJAlgoRhythm will guide you through Spotify OAuth:
+On first startup there is no saved token, so DJAlgoRhythm asks the owner to log in. It does not
+block: the web chat comes up straight away and requests start once the login is done.
 
-1. The terminal will display an authorization URL
-2. Open the URL in your browser
-3. Log in to Spotify and click "Agree"
-4. Your browser will redirect to `127.0.0.1:8080/callback` with a success message
-5. DJAlgoRhythm automatically receives the authorization and continues startup
+1. Open the **admin** invite link. A **Connect Spotify** banner appears (guests see that the DJ is
+   still connecting). The same URL is printed on the terminal.
+2. Log in to Spotify and click "Agree".
+3. Spotify redirects to the redirect URL (`http://127.0.0.1:8080/callback` by default), which the
+   bot's own web server answers. The token is saved to `--spotify-token-path` and the bot starts.
 
-**No manual code copy-paste needed!** The OAuth flow is fully automated with a temporary callback server.
+Spotify only allows plain-`http` redirect URIs on loopback, so with the default redirect URL the
+login has to happen in a browser on the machine running the bot. The redirect URI must be registered
+exactly in the Spotify developer dashboard. If its port differs from `--server-port`, a temporary
+listener on `--spotify-oauth-bind-host` serves the callback instead.
 
 🎉 **Additional Setup**: Share the guest invite link printed at startup and people can join by scanning it.
 

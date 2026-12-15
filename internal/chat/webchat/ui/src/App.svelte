@@ -7,6 +7,7 @@
   import NamePrompt from './lib/NamePrompt.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
+  import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { fade } from 'svelte/transition';
@@ -351,6 +352,8 @@
     </button>
   {/if}
 </header>
+
+<SpotifyBanner />
 
 {#if room.notice}
   <!-- Translated at render time rather than when it arrived, so a notice on
