@@ -745,8 +745,10 @@ you to type the device name before it overwrites anything.
 3. Log into the Spotify app (Super+S) and start playing something; DJAlgoRhythm only queues.
 4. On the big screen, press **Connect Spotify** and log in. The token is kept on the stick.
 
-Keys on the box: Super+B big screen, Super+C chat as admin, Super+S Spotify, Super+T terminal,
-F11 leaves fullscreen to reveal the panel. The power button shuts down cleanly.
+Keys on the box: Super+B big screen, Super+C chat as admin, Super+S Spotify, Super+D displays,
+Super+T terminal, F11 leaves fullscreen to reveal the panel. The power button shuts down cleanly.
+Displays (the bar's 🖥 button) sets resolution, scale, rotation and position for each HDMI output;
+every output beyond the first mirrors it, and switching one off ends its mirror.
 
 **Remote access:** set `DJALGORHYTHM_SSH_AUTHORIZED_KEYS` to your public key (several are
 separated by `;`) and you can `ssh root@<box>` from the upstream network. It is key-only, root

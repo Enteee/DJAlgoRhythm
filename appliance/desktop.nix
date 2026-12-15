@@ -12,7 +12,7 @@
 # origin only, without a prompt. Nothing is recorded or leaves the box.
 #
 # Keys: Super+B big screen, Super+C chat (admin), Super+S Spotify,
-# Super+T terminal, F11 toggles fullscreen. The panel at the bottom has the
+# Super+D displays, Super+T terminal, F11 toggles fullscreen. The panel at the bottom has the
 # same launchers; it is hidden while a window is fullscreen.
 {
   config,
@@ -154,6 +154,7 @@ let
       "custom/screen"
       "custom/chat"
       "custom/spotify"
+      "custom/displays"
       "custom/terminal"
     ];
     modules-center = [ "clock" ];
@@ -175,6 +176,15 @@ let
     "custom/spotify" = {
       format = "🎵 Spotify";
       on-click = lib.getExe pkgs.spotify;
+      tooltip = false;
+    };
+    # Resolution, refresh rate, scale, rotation, position and on/off for every
+    # connected output -- the NUC's two HDMI ports and whatever beamer is on
+    # them. Every enabled output beyond the first stays a mirror of it
+    # (djalgorhythm-mirror); switching one off here ends its mirror.
+    "custom/displays" = {
+      format = "🖥 Displays";
+      on-click = lib.getExe pkgs.wdisplays;
       tooltip = false;
     };
     "custom/terminal" = {
@@ -210,6 +220,7 @@ let
         <keybind key="W-b"><action name="Execute" command="${lib.getExe open} screen"/></keybind>
         <keybind key="W-c"><action name="Execute" command="${lib.getExe open} chat"/></keybind>
         <keybind key="W-s"><action name="Execute" command="${lib.getExe pkgs.spotify}"/></keybind>
+        <keybind key="W-d"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></keybind>
         <keybind key="W-t"><action name="Execute" command="${lib.getExe pkgs.foot}"/></keybind>
         <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
         <keybind key="A-Tab"><action name="NextWindow"/></keybind>
@@ -236,6 +247,7 @@ let
         <item label="Big screen"><action name="Execute" command="${lib.getExe open} screen"/></item>
         <item label="Chat (admin)"><action name="Execute" command="${lib.getExe open} chat"/></item>
         <item label="Spotify"><action name="Execute" command="${lib.getExe pkgs.spotify}"/></item>
+        <item label="Displays"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></item>
         <item label="Terminal"><action name="Execute" command="${lib.getExe pkgs.foot}"/></item>
         <separator/>
         <item label="Shut down"><action name="Execute" command="systemctl poweroff"/></item>
@@ -299,6 +311,7 @@ in
     pkgs.pavucontrol
     pkgs.wlr-randr
     pkgs.wl-mirror
+    pkgs.wdisplays
     open
   ];
 

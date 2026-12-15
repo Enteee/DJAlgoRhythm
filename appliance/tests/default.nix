@@ -373,6 +373,10 @@ in
           )
           # ...and Chromium may grant it to the room's origin alone.
           policy = box.succeed("cat /etc/chromium/policies/managed/extra.json")
+          # The panel offers display settings, and the tool behind it is there.
+          box.succeed("grep -q custom/displays /etc/xdg/waybar/config")
+          box.succeed("grep -q 'key=\"W-d\"' /etc/xdg/labwc/rc.xml")
+          box.succeed("command -v wdisplays")
           assert '"AudioCaptureAllowedUrls":["http://127.0.0.1:8080"]' in policy, policy
     '';
   };
