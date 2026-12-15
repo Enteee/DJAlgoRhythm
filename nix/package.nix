@@ -82,7 +82,12 @@ buildGoModule {
 
   vendorHash = "sha256-iaQIQoZgTtKznWMkwKHIB0I6ZrqM1exTR9sjPbWl2ro=";
 
-  subPackages = [ "cmd/djalgorhythm" ];
+  # The network helper only matters on the appliance, but it is the same
+  # module and costs a second small binary.
+  subPackages = [
+    "cmd/djalgorhythm"
+    "cmd/djalgorhythm-netd"
+  ];
 
   env.CGO_ENABLED = 0;
 
