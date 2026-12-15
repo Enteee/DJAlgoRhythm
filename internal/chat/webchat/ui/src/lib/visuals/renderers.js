@@ -111,8 +111,8 @@ void main() { gl_Position = vec4(position, 0.0, 1.0); }
 `;
 
 // Domain-warped fbm (the "warped noise" technique): noise whose input is
-// itself displaced by noise, which reads as smoke or liquid. The clock (sped
-// up by the mids) moves it, the bass brightens it, the highs add shimmer.
+// itself displaced by noise, which reads as smoke or liquid. The bass is its
+// light and colour, the mids how much it curls, the highs a fine shimmer.
 //
 // Deliberately no zoom and one slow drift direction: the first version pumped
 // the scale with the bass and let the layers flow against each other, and on a
@@ -122,6 +122,7 @@ precision mediump float;
 uniform vec2 resolution;
 uniform float time;
 uniform float bass;
+uniform float mid;
 uniform float high;
 uniform float pulse;
 uniform vec3 c0;
@@ -158,9 +159,12 @@ void main() {
   vec2 drift = vec2(0.035, 0.02) * time;
   vec2 p = uv * 2.4 + drift;
 
+  // The mids set how much the smoke curls: busier music, busier folds,
+  // without the picture moving towards or away from anyone.
+  float warp = 1.8 + 1.6 * mid;
   vec2 q = vec2(fbm(p), fbm(p + vec2(5.2, 1.3)));
-  vec2 r = vec2(fbm(p + 2.5 * q + vec2(1.7, 9.2) + 0.03 * time),
-                fbm(p + 2.5 * q + vec2(8.3, 2.8) + 0.03 * time));
+  vec2 r = vec2(fbm(p + warp * q + vec2(1.7, 9.2) + 0.03 * time),
+                fbm(p + warp * q + vec2(8.3, 2.8) + 0.03 * time));
   float f = fbm(p + 3.0 * r);
 
   vec3 colour = mix(c0, c1, clamp(f * 1.6, 0.0, 1.0));
@@ -170,7 +174,10 @@ void main() {
   // Shimmer in the bright folds only, so it never flashes the whole wall.
   colour += high * 0.18 * pow(f, 6.0);
 
-  float brightness = 0.5 + 0.22 * bass + 0.06 * pulse;
+  // The bass is light and colour, not motion: the smoke glows up and leans
+  // towards the cover's main colour on every kick.
+  colour = mix(colour, c0, 0.35 * bass);
+  float brightness = 0.38 + 0.5 * bass + 0.12 * pulse;
   gl_FragColor = vec4(colour * brightness * (0.6 + f), 1.0);
 }
 `;
@@ -218,6 +225,7 @@ export function shaderRenderer(canvas) {
     resolution: uniform('resolution'),
     time: uniform('time'),
     bass: uniform('bass'),
+    mid: uniform('mid'),
     high: uniform('high'),
     pulse: uniform('pulse'),
     colours: ['c0', 'c1', 'c2', 'c3'].map(uniform),
@@ -227,11 +235,12 @@ export function shaderRenderer(canvas) {
     scale: SHADER_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, time, bass, high, pulse }) {
+    draw({ palette, time, bass, mid, high, pulse }) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(at.resolution, canvas.width, canvas.height);
       gl.uniform1f(at.time, time);
       gl.uniform1f(at.bass, bass);
+      gl.uniform1f(at.mid, mid);
       gl.uniform1f(at.high, high);
       gl.uniform1f(at.pulse, pulse);
       at.colours.forEach((location, i) => {
