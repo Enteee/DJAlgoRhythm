@@ -65,16 +65,36 @@ function ground(context, width, height, palette, bass) {
   context.fillRect(0, 0, width, height);
 }
 
-/** Soft colour blobs drifting on slow Lissajous paths. */
+/**
+ * The mean of a slice of the spectrum, 0-1: the share of the bands from
+ * `from` to `to` (both 0-1 of the range).
+ */
+function slice(spectrum, from, to) {
+  const start = Math.floor(from * spectrum.length);
+  const end = Math.max(start + 1, Math.floor(to * spectrum.length));
+  let sum = 0;
+  for (let i = start; i < end; i++) sum += spectrum[i];
+  return sum / (end - start);
+}
+
+/**
+ * Soft colour blobs on slow Lissajous paths. Each listens to its own part of
+ * the spectrum -- the first to the bass, the last to the highs -- so they
+ * swell and glow independently as the music moves between registers, and
+ * all of them jump together on a beat.
+ */
 export function blobRenderer(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return null;
+
+  // Each blob's share of the spectrum (0-1 of the log range).
+  const bands = Array.from({ length: BLOB_COUNT }, (_, i) => [i / BLOB_COUNT, (i + 1) / BLOB_COUNT]);
 
   return {
     scale: BLOB_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, time, bass, pulse }) {
+    draw({ palette, time, bass, pulse, spectrum }) {
       const { width, height } = canvas;
       const size = Math.min(width, height);
 
@@ -85,16 +105,20 @@ export function blobRenderer(canvas) {
 
       for (let i = 0; i < BLOB_COUNT; i++) {
         const [r, g, b] = palette[i % palette.length];
+        const level = slice(spectrum, ...bands[i]);
         // Each blob its own pair of incommensurate frequencies, so the pattern
-        // never visibly repeats.
-        const x = width * (0.5 + 0.38 * Math.sin(time * (0.31 + i * 0.07) + i * 1.7));
-        const y = height * (0.5 + 0.34 * Math.cos(time * (0.23 + i * 0.05) + i * 2.3));
-        const radius = size * (0.42 + 0.08 * (i % 2)) * (1 + 0.25 * bass);
-        // Brightness lift on a beat, capped at 15%.
-        const alpha = 0.5 * (1 + 0.15 * pulse);
+        // never visibly repeats; the scene clock already runs faster with
+        // busier music.
+        const x = width * (0.5 + 0.38 * Math.sin(time * (0.6 + i * 0.13) + i * 1.7));
+        const y = height * (0.5 + 0.34 * Math.cos(time * (0.47 + i * 0.11) + i * 2.3));
+        // Its own register swells it by up to 60%, a beat by another 25%.
+        const radius = size * (0.3 + 0.06 * (i % 2)) * (1 + 0.6 * level + 0.25 * pulse + 0.15 * bass);
+        // Brightness follows the same register; capped so nothing flashes.
+        const alpha = Math.min(0.85, 0.22 + 0.5 * level + 0.12 * pulse);
 
         const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
         gradient.addColorStop(0, `rgba(${r},${g},${b},${alpha})`);
+        gradient.addColorStop(0.55, `rgba(${r},${g},${b},${alpha * 0.45})`);
         gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
         context.fillStyle = gradient;
         context.fillRect(0, 0, width, height);
@@ -114,9 +138,9 @@ void main() { gl_Position = vec4(position, 0.0, 1.0); }
 // itself displaced by noise, which reads as smoke or liquid. The bass is its
 // light and colour, the mids how much it curls, the highs a fine shimmer.
 //
-// Deliberately no zoom and one slow drift direction: the first version pumped
-// the scale with the bass and let the layers flow against each other, and on a
-// wall that size it made people dizzy (vection). Keep it that way.
+// The bass also pumps the scale. That reads as moving towards and away from
+// the wall, which some people find dizzying on a big screen; it was taken out
+// once and put back on request. If it bothers anyone, ZOOM is the knob.
 const FRAGMENT = `
 precision mediump float;
 uniform vec2 resolution;
@@ -155,9 +179,10 @@ float fbm(vec2 p) {
 
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * resolution) / min(resolution.x, resolution.y);
-  // One gentle drift, the same way for every layer.
+  // One gentle drift, the same way for every layer, and the bass zoom.
+  const float ZOOM = 0.7;
   vec2 drift = vec2(0.035, 0.02) * time;
-  vec2 p = uv * 2.4 + drift;
+  vec2 p = uv * (2.6 - ZOOM * bass) + drift;
 
   // The mids set how much the smoke curls: busier music, busier folds,
   // without the picture moving towards or away from anyone.
