@@ -103,6 +103,8 @@ class Room {
    // had nothing better: a stored choice or a browser hint is better
    // information about this person than the DJ's configuration.
   #langSettled = false;
+  // A passive page never tells the server its language; see connect().
+  #passiveLanguage = false;
 
   get isAdmin() {
     return this.self ? ADMIN_ROLES.has(this.self.role) : false;
@@ -114,9 +116,21 @@ class Room {
    * Also subscribes to language turns the person did not click: the rotating
    * language setting changes on a timer, and bot messages are rendered per
    * viewer, so the server has to hear about each one.
+   *
+   * `passiveLanguage` is for the big screen. The server keeps one language
+   * per person, and on the appliance the screen and the admin chat are the
+   * same person in the same browser: a screen that reported its rotation
+   * would switch the admin chat every minute, the chat would report its own
+   * language back, and the two would argue without end. A passive page shows
+   * its own language and leaves the server's alone.
+   *
+   * @param {{passiveLanguage?: boolean}} [options]
    */
-  connect() {
-    i18n.onAutoChange((lang) => this.setLang(lang));
+  connect({ passiveLanguage = false } = {}) {
+    this.#passiveLanguage = passiveLanguage;
+    if (!passiveLanguage) {
+      i18n.onAutoChange((lang) => this.setLang(lang));
+    }
 
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${scheme}://${location.host}/chat/ws`);
@@ -321,6 +335,8 @@ class Room {
    * restart, when it has forgotten the session.
    */
   #applyLang(lang) {
+    if (this.#passiveLanguage) return;
+
     if (!this.#langSettled) {
       this.#langSettled = true;
 

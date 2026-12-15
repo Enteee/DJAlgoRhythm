@@ -38,7 +38,9 @@
   );
   const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
 
-  room.connect();
+  // Its language rotates on its own and must not drag the admin chat along,
+  // which on the appliance is the same person (see room.connect).
+  room.connect({ passiveLanguage: true });
 
   // The music itself, where the appliance offers it; a calm stand-in elsewhere.
   const audio = new AudioLevels();
