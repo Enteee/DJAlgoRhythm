@@ -2,9 +2,14 @@
 # only pin in this repository, and devenv hands its nixpkgs in here (see the
 # build-appliance script in devenv.nix).
 #
-#   nix-build appliance -A image  --arg nixpkgs <path>   the USB stick image
-#   nix-build appliance -A system --arg nixpkgs <path>   the system closure
-#   nix-build appliance -A tests  --arg nixpkgs <path>   the VM tests
+#   nix-build appliance -A images.live       --arg nixpkgs <path>   the live stick
+#   nix-build appliance -A images.installer  --arg nixpkgs <path>   the installer stick
+#   nix-build appliance -A systems.disk      --arg nixpkgs <path>   what the installer installs
+#   nix-build appliance -A seal              --arg nixpkgs <path>   seals an image (seal.nix)
+#   nix-build appliance -A tests             --arg nixpkgs <path>   the VM tests
+#
+# The images are unencrypted; build-appliance seals a copy with the password
+# and the env file before writing it anywhere.
 {
   nixpkgs,
   version ? "dev",
@@ -14,23 +19,74 @@ let
   pkgs = import nixpkgs { inherit system; };
   djalgorhythm = pkgs.callPackage ../nix/package.nix { inherit version; };
 
-  # The image and the tests evaluate the same configuration; only the image
-  # adds the disk layout.
+  # Everything the media and the tests share.
   baseModules = [
     ./configuration.nix
     { djalgorhythm.appliance.package = djalgorhythm; }
   ];
 
-  appliance = import "${nixpkgs}/nixos/lib/eval-config.nix" {
-    inherit system;
-    modules = baseModules ++ [ ./image.nix ];
-  };
+  # One configuration, booted from three kinds of media (media.nix).
+  # `extra` adds modules, which is how the tests slim a medium down.
+  evalMedium =
+    medium: extra:
+    import "${nixpkgs}/nixos/lib/eval-config.nix" {
+      inherit system;
+      modules =
+        baseModules
+        ++ [
+          ./media.nix
+          { djalgorhythm.appliance.medium = medium; }
+        ]
+        ++ extra;
+    };
+
+  # The installer carries a disk system built with the same extra modules.
+  installerFor =
+    extra:
+    let
+      disk = evalMedium "disk" extra;
+    in
+    evalMedium "installer" (
+      extra
+      ++ [
+        ./installer.nix
+        {
+          djalgorhythm.appliance.installTarget = {
+            system = disk.config.system.build.toplevel;
+            uki = "${disk.config.system.build.uki}/${disk.config.system.boot.loader.ukiFile}";
+            inherit (disk.config.djalgorhythm.appliance) labels;
+          };
+        }
+      ]
+    );
+
+  live = evalMedium "live" [ ];
+  disk = evalMedium "disk" [ ];
+  installer = installerFor [ ];
+
+  seal = pkgs.callPackage ./seal.nix { };
 in
 {
-  inherit djalgorhythm;
-  system = appliance.config.system.build.toplevel;
-  image = appliance.config.system.build.image;
+  inherit djalgorhythm seal;
+
+  images = {
+    live = live.config.system.build.image;
+    installer = installer.config.system.build.image;
+  };
+
+  systems = {
+    live = live.config.system.build.toplevel;
+    disk = disk.config.system.build.toplevel;
+    installer = installer.config.system.build.toplevel;
+  };
+
   tests = import ./tests {
-    inherit pkgs baseModules;
+    inherit
+      pkgs
+      baseModules
+      evalMedium
+      installerFor
+      seal
+      ;
   };
 }

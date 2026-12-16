@@ -726,17 +726,32 @@ A party box you plug in: an Intel NUC that boots DJAlgoRhythm from a USB stick.
 - Only the box talks to the internet, through **Ethernet or USB tethering** from a phone.
   Guests on its WiFi reach the chat and nothing else.
 
-**Build and flash** from the devenv shell:
+**Build and flash** from the devenv shell, either the live stick (the appliance runs from it) or
+an installer that puts the appliance onto the NUC's internal disk:
 
 ```bash
-build-appliance --env .env --device /dev/sdX   # or --output djalgorhythm.img
+build-appliance --env .env --device /dev/sdX               # live stick
+build-appliance --env .env --device /dev/sdX --installer   # installer stick
 ```
 
-The `.env` needs `DJALGORHYTHM_WIFI_SSID` and `DJALGORHYTHM_WIFI_PSK` in addition to the
-Spotify and LLM settings (see the Appliance section of `.env.example`). It is copied onto the
-stick's FAT partition as `djalgorhythm.env`, never into the Nix store, so it can be edited there
-later from any computer. The script refuses devices that are not removable or USB, and asks
-you to type the device name before it overwrites anything.
+Add `--output file.img` instead of `--device` for an image file. The `.env` needs
+`DJALGORHYTHM_WIFI_SSID` and `DJALGORHYTHM_WIFI_PSK` in addition to the Spotify and LLM settings
+(see the Appliance section of `.env.example`).
+
+**Encrypted:** the stick's root is a LUKS volume holding the `.env` (your API keys). The script
+asks for a password and seals it in after the build, so neither ever enters the Nix store, and
+every boot asks for it on the NUC's keyboard. The prompt uses a **US keyboard layout**: on a
+Swiss or German keyboard, avoid `y`, `z` and symbols in the password. Change the configuration
+later by rebuilding, or over SSH in `/var/lib/djalgorhythm-secrets/djalgorhythm.env`.
+
+**Installer:** boot the NUC from the installer stick and type the password. It finds the one
+internal disk (and refuses if there are none or several), counts down 15 seconds (any key
+aborts), then partitions and encrypts it with the same password, copies the appliance and the
+configuration, and powers off. Remove the stick; from then on the NUC boots from its own disk
+and asks for the same password.
+
+The script refuses devices that are not removable or USB, and asks you to type the device name
+before it overwrites anything.
 
 **First boot:**
 

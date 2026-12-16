@@ -120,7 +120,6 @@ in
       claude-code
 
       # Appliance image: build-appliance and appliance-vm
-      mtools
       util-linux
       qemu
 
@@ -263,7 +262,7 @@ in
   };
 
   scripts.build-appliance = {
-    description = "Build the appliance image and flash it: build-appliance --env .env --device /dev/sdX";
+    description = "Build an encrypted appliance stick and flash it: build-appliance --env .env --device /dev/sdX [--installer]";
     exec = ''
       cd '${config.devenv.root}'
       exec ./scripts/build-appliance.sh --nixpkgs '${inputs.nixpkgs}' "$@"
@@ -271,7 +270,7 @@ in
   };
 
   scripts.appliance-vm = {
-    description = "Boot the appliance image in QEMU with UEFI: appliance-vm --env .env";
+    description = "Boot the appliance in QEMU with UEFI: appliance-vm --env .env [--installer]";
     exec = ''
       cd '${config.devenv.root}'
       exec ./scripts/appliance-vm.sh --nixpkgs '${inputs.nixpkgs}' --ovmf '${pkgs.OVMF.fd}' "$@"

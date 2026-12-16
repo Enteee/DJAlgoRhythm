@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Build the DJAlgoRhythm appliance image and flash it to a USB stick.
+# Build a DJAlgoRhythm appliance stick and flash it.
 #
-#   build-appliance --env .env --device /dev/sdX     build, configure, flash
-#   build-appliance --env .env --output stick.img    build and configure only
+#   build-appliance --env .env --device /dev/sdX                live stick
+#   build-appliance --env .env --device /dev/sdX --installer    installer stick
+#   build-appliance --env .env --output stick.img [...]         image file only
 #
-# The env file is copied onto the image's EFI system partition as
-# djalgorhythm.env after the build, with mtools: it never enters /nix/store,
-# and no mount or root is needed until the final write to the device.
+# The live stick is the appliance itself; the installer stick installs it onto
+# the NUC's internal disk without questions and powers off. Both have an
+# encrypted root holding the env file (the API keys): this script asks for a
+# password, and seals a copy of the built image with it and the env file
+# (appliance/seal.nix). Neither the password nor the env ever enters
+# /nix/store, and no root is needed until the final write to the device.
 #
 # Run it through devenv (`build-appliance ...`), which passes --nixpkgs.
 set -euo pipefail
@@ -26,18 +30,23 @@ device=""
 output=""
 assume_yes=false
 allow_incomplete=false
+installer=false
+password_file=""
 
 usage() {
 	cat <<'EOF'
 Usage: build-appliance --env FILE (--device /dev/sdX | --output FILE) [options]
 
-Builds the DJAlgoRhythm appliance image (NixOS for an Intel NUC, booted from
-the USB stick) and writes FILE onto it as djalgorhythm.env.
+Builds a DJAlgoRhythm appliance stick (NixOS for an Intel NUC): the live stick,
+or with --installer one that installs the appliance onto the NUC's internal
+disk. Its root is encrypted with a password you choose, and holds FILE.
 
   --env FILE           Your DJAlgoRhythm .env: Spotify, LLM and the WiFi
                        (DJALGORHYTHM_WIFI_SSID / DJALGORHYTHM_WIFI_PSK).
   --device DEV         Flash the image to this USB stick. Everything on it is lost.
   --output FILE        Write the image to FILE instead of flashing it.
+  --installer          Build the installer stick instead of the live stick.
+  --password-file F    Read the disk password from F instead of asking.
   --yes                Do not ask before overwriting DEV.
   --allow-incomplete   Build even if the env file misses required keys; the
                        box then shows what is missing until the file is fixed.
@@ -71,6 +80,14 @@ while [[ $# -gt 0 ]]; do
 	--yes)
 		assume_yes=true
 		shift
+		;;
+	--installer)
+		installer=true
+		shift
+		;;
+	--password-file)
+		password_file="$2"
+		shift 2
 		;;
 	--allow-incomplete)
 		allow_incomplete=true
@@ -174,7 +191,7 @@ check_device() {
 confirm_device() {
 	lsblk -o NAME,SIZE,MODEL,TRAN,LABEL "${device}"
 	echo
-	echo "Everything on ${device} will be erased."
+	echo "Everything on ${device} will be erased and replaced by the ${medium} stick."
 
 	if [[ "${assume_yes}" == true ]]; then
 		return
@@ -193,28 +210,59 @@ fi
 repo_root=$(git rev-parse --show-toplevel)
 version=$(git -C "${repo_root}" describe --always --dirty 2>/dev/null || echo dev)
 
-echo "Building the appliance image (${version})..."
-built=$(nix-build "${repo_root}/appliance" -A image --no-out-link \
+medium=live
+if [[ "${installer}" == true ]]; then
+	medium=installer
+fi
+
+# Big files (the image twice over while sealing) go to the user's cache rather
+# than /tmp, which is often a small tmpfs.
+cache="${XDG_CACHE_HOME:-${HOME}/.cache}/djalgorhythm-appliance"
+mkdir -p "${cache}"
+work=$(mktemp -d "${cache}/build.XXXXXX")
+trap 'rm -rf "${work}"' EXIT
+chmod 0700 "${work}"
+
+# ask_password: the disk password into ${work}/password, asked twice unless
+# --password-file gives it. The boot prompt uses a US keyboard layout.
+ask_password() {
+	local first second
+	if [[ -n "${password_file}" ]]; then
+		[[ -s "${password_file}" ]] || die "${password_file} is empty"
+		# Without a trailing newline, as typed at the boot prompt.
+		tr -d '\n' <"${password_file}" >"${work}/password"
+		return
+	fi
+
+	echo "Choose the password for the encrypted ${medium} stick."
+	echo "It is asked on every boot, with a US keyboard layout: on a Swiss or German"
+	echo "keyboard, avoid y, z and symbols, or type them where they are on a US one."
+	read -r -s -p "Password: " first
+	echo
+	read -r -s -p "Again: " second
+	echo
+	[[ -n "${first}" ]] || die "the password is empty"
+	[[ "${first}" == "${second}" ]] || die "the passwords differ"
+	printf '%s' "${first}" >"${work}/password"
+}
+
+ask_password
+chmod 0600 "${work}/password"
+
+echo "Building the ${medium} image (${version})..."
+built=$(nix-build "${repo_root}/appliance" -A "images.${medium}" --no-out-link \
 	--arg nixpkgs "${nixpkgs}" --argstr version "${version}")
 source_image=$(find "${built}" -maxdepth 1 -name '*.raw' -print -quit)
 [[ -n "${source_image}" ]] || die "no .raw image in ${built}"
+seal=$(nix-build "${repo_root}/appliance" -A seal --no-out-link --arg nixpkgs "${nixpkgs}")
 
-work=$(mktemp -d)
-trap 'rm -rf "${work}"' EXIT
-image="${work}/djalgorhythm.img"
+image="${work}/djalgorhythm-${medium}.img"
 cp --reflink=auto "${source_image}" "${image}"
 chmod u+w "${image}"
 
-# The ESP is the partition labelled djalgo-esp; mtools addresses it by byte
-# offset, so nothing has to be mounted.
-esp_offset=$(sfdisk --json "${image}" | jq -r '
-	.partitiontable as $t
-	| $t.partitions[] | select(.name == "djalgo-esp")
-	| .start * ($t.sectorsize // 512)')
-[[ -n "${esp_offset}" ]] || die "could not find the djalgo-esp partition in the image"
-
-MTOOLS_SKIP_CHECK=1 mcopy -o -i "${image}@@${esp_offset}" "${env_file}" ::djalgorhythm.env
-echo "Wrote ${env_file} to the image's ESP as djalgorhythm.env."
+# The env file and the password go into the image here, never into the store.
+"${seal}/bin/seal-image" "${image}" "${env_file}" "${work}/password"
+rm -f "${work}/password"
 
 if [[ -n "${output}" ]]; then
 	mv "${image}" "${output}"
@@ -235,6 +283,17 @@ confirm_device
 sudo dd if="${image}" of="${device}" bs=4M conv=fsync oflag=direct status=progress
 sync
 
+# The root partition takes the rest of the stick; the encrypted volume follows
+# it and the system grows its filesystem into the space on first boot.
+sudo "${seal}/bin/grow-root" "${device}"
+sync
+
 echo
-echo "Done. Boot the NUC from ${device}: on first start, log into the Spotify app"
-echo "and press Connect Spotify on the big screen."
+if [[ "${installer}" == true ]]; then
+	echo "Done. Boot the NUC from ${device} and type the password: after a 15 second"
+	echo "countdown it installs DJAlgoRhythm onto its internal disk and powers off."
+	echo "Remove the stick; from then on the NUC asks for the same password at boot."
+else
+	echo "Done. Boot the NUC from ${device} and type the password. On first start, log"
+	echo "into the Spotify app and press Connect Spotify on the big screen."
+fi

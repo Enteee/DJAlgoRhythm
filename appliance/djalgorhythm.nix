@@ -37,7 +37,7 @@ let
       missing=()
 
       if [[ ! -e ${lib.escapeShellArg cfg.envFile} ]]; then
-        missing+=("${cfg.envFile} does not exist (rebuild the stick with build-appliance --env)")
+        missing+=("${cfg.envFile} does not exist (rebuild with build-appliance --env, or create it over SSH)")
       fi
 
       for key in ${lib.escapeShellArgs requiredKeys}; do

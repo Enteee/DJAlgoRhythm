@@ -348,9 +348,15 @@ Two things exist because of that, and should not be removed:
   fixed-output hashes move with `go.sum` and `pnpm-lock.yaml`: after any dependency bump run
   `update-nix-hashes`, or the appliance stops building.
 - **`appliance/`** is a non-flake NixOS configuration (devenv hands it the one pinned
-  nixpkgs) for an Intel NUC booted from a USB stick: `image.nix` is the disk layout,
-  `configuration.nix` everything else, `tests/` the VM tests (`appliance-test`).
-- The box's secrets live in `djalgorhythm.env` on the stick's ESP, never in the store.
+  nixpkgs) for an Intel NUC: `media.nix` is the disk layout and boot (three media: the live
+  stick, the installer stick, the installed disk, with distinct partition labels),
+  `installer.nix` the installer, `seal.nix` the sealing, `configuration.nix` everything else,
+  `tests/` the VM tests (`appliance-test`).
+- The root is LUKS2. Images are built unencrypted; `seal-image` (run by build-appliance, and by
+  the media tests with a fixed test password) writes the env into the root and encrypts it in
+  place, unprivileged, so no password or key ever enters the store. Never move secrets back onto
+  the ESP.
+- The box's secrets live in `/var/lib/djalgorhythm-secrets/djalgorhythm.env`, never in the store.
   `djalgorhythm-config` checks it at boot; units skip (`ExecCondition`) rather than
   crash-loop while it is incomplete, and the kiosk shows what is missing.
 - SSH (`ssh.nix`) runs only when the env file names `DJALGORHYTHM_SSH_AUTHORIZED_KEYS`; it is

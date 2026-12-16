@@ -1,8 +1,20 @@
 # The few knobs the appliance modules share. Everything else is fixed on
 # purpose: an appliance that can be configured into a different shape has to
 # be tested in every shape.
-{ lib, ... }:
+{ config, lib, ... }:
 {
+  config.djalgorhythm.appliance.labels =
+    if config.djalgorhythm.appliance.medium == "disk" then
+      {
+        esp = "djalgo-disk-esp";
+        root = "djalgo-disk-root";
+      }
+    else
+      {
+        esp = "djalgo-esp";
+        root = "djalgo-root";
+      };
+
   options.djalgorhythm.appliance = {
     package = lib.mkOption {
       type = lib.types.package;
@@ -11,13 +23,44 @@
 
     envFile = lib.mkOption {
       type = lib.types.str;
-      default = "/boot/djalgorhythm.env";
+      default = "/var/lib/djalgorhythm-secrets/djalgorhythm.env";
       description = ''
-        The configuration file `build-appliance` copies onto the stick's EFI
-        system partition. It holds the Spotify and LLM credentials and the WiFi
-        name and password, so it lives outside /nix/store and the same image
-        works for anyone.
+        The configuration file holding the Spotify and LLM credentials and the
+        WiFi name and password. `build-appliance` writes it into the encrypted
+        root when it seals a medium, so it is never in /nix/store and never on
+        an unencrypted partition; later changes are a reflash or an edit over
+        SSH.
       '';
+    };
+
+    medium = lib.mkOption {
+      type = lib.types.enum [
+        "live"
+        "disk"
+        "installer"
+      ];
+      default = "live";
+      description = ''
+        What this system boots from: the live USB stick, the NUC's internal
+        disk (put there by the installer), or the installer stick itself. It
+        decides the partition labels, so an installed NUC never mounts the
+        stick's root while the stick is still plugged in.
+      '';
+    };
+
+    desktop = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        The kiosk desktop: labwc, the big screen, the Spotify app. Only the VM
+        tests that boot whole media turn it off, to keep their images small.
+      '';
+    };
+
+    labels = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      description = "The GPT partition labels of this medium's ESP and encrypted root.";
     };
 
     address = lib.mkOption {

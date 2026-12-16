@@ -3,7 +3,13 @@
 # place of the one build-appliance writes to the ESP.
 #
 #   nix-build appliance -A tests.wifi-portal --arg nixpkgs <path>
-{ pkgs, baseModules }:
+{
+  pkgs,
+  baseModules,
+  evalMedium,
+  installerFor,
+  seal,
+}:
 let
   inherit (pkgs) lib;
 
@@ -55,7 +61,7 @@ let
         memorySize = 3072;
         cores = 2;
       };
-      systemd.tmpfiles.rules = [ "L+ /boot/djalgorhythm.env - - - - ${env}" ];
+      systemd.tmpfiles.rules = [ "L+ /var/lib/djalgorhythm-secrets/djalgorhythm.env - - - - ${env}" ];
     };
 
   headless = {
@@ -84,6 +90,91 @@ let
         node.pkgsReadOnly = false;
       }
     );
+
+  # ---- Whole media: sealed images booted the way a NUC boots them ----------
+
+  qemu-common = import "${pkgs.path}/nixos/lib/qemu-common.nix" { inherit (pkgs) lib stdenv; };
+  qemu = qemu-common.qemuBinary pkgs.qemu_test;
+  qemuImg = "${pkgs.qemu_test}/bin/qemu-img";
+  password = "test-password";
+
+  # Small media: no desktop, and the test driver's backdoor so the test can
+  # look inside once a medium has booted.
+  slim = [
+    (
+      { modulesPath, ... }:
+      {
+        imports = [ "${modulesPath}/testing/test-instrumentation.nix" ];
+        djalgorhythm.appliance.desktop = false;
+        # A simulated radio, or hostapd waits for its device for ever.
+        boot.kernelModules = [ "mac80211_hwsim" ];
+        boot.extraModprobeConfig = "options mac80211_hwsim radios=1";
+      }
+    )
+  ];
+
+  # A medium's image, sealed with the test password and the complete env --
+  # what build-appliance does, here in a derivation (the only place a password
+  # is allowed into the store).
+  sealed =
+    name: image:
+    pkgs.runCommand "djalgorhythm-${name}-sealed" { nativeBuildInputs = [ seal ]; } ''
+      mkdir $out
+      cp "$(find ${image} -name '*.raw' | head -1)" $out/image.raw
+      chmod u+w $out/image.raw
+      printf '%s' '${password}' > password
+      seal-image $out/image.raw ${completeEnv} password
+    '';
+
+  liveSealed = sealed "live" (evalMedium "live" slim).config.system.build.image;
+  installerSealed = sealed "installer" (installerFor slim).config.system.build.image;
+
+  # QEMU as a NUC: UEFI, the stick on USB, internal disks on NVMe. Every disk
+  # is a qcow2 overlay the test script creates, so nothing in the store is
+  # written to and the stick can be bigger than its image.
+  startCommand =
+    {
+      stick ? null,
+      stickFormat ? "qcow2",
+      nvme ? [ ],
+    }:
+    lib.concatStringsSep " " (
+      [
+        qemu
+        "-m 3072"
+        "-drive if=pflash,format=raw,unit=0,readonly=on,file=${pkgs.OVMF.firmware}"
+        "-drive if=pflash,format=raw,unit=1,readonly=on,file=${pkgs.OVMF.variables}"
+        "-device qemu-xhci"
+      ]
+      ++ lib.optionals (stick != null) [
+        "-drive id=stick,file=${stick},if=none,format=${stickFormat}"
+        "-device usb-storage,drive=stick,removable=on"
+      ]
+      ++ lib.imap0 (
+        i: disk:
+        "-drive id=nvme${toString i},file=${disk},if=none,format=qcow2 -device nvme,serial=nvme${toString i},drive=nvme${toString i}"
+      ) nvme
+    );
+
+  # Python helpers shared by both media tests.
+  mediaHelpers = ''
+    import os, subprocess
+
+    tmp = os.environ.get("TMPDIR", "/tmp")
+
+    def overlay(name, backing=None, size="40G"):
+        path = os.path.join(tmp, name)
+        args = ["${qemuImg}", "create", "-q", "-f", "qcow2"]
+        if backing:
+            args += ["-b", backing, "-F", "raw"]
+        subprocess.run(args + [path, size], check=True)
+        return path
+
+    def unlock(machine, attempt="${password}"):
+        machine.wait_for_console_text("Please enter passphrase")
+        machine.send_console(attempt + "\n")
+  '';
+
 in
 {
   wifi-portal = test {
@@ -380,4 +471,114 @@ in
           assert '"AudioCaptureAllowedUrls":["http://127.0.0.1:8080"]' in policy, policy
     '';
   };
+
+  luks-live = test {
+    name = "djalgorhythm-appliance-luks-live";
+    nodes = { };
+    testScript = mediaHelpers + ''
+      # A 6G stick written the way build-appliance writes one: the sealed image,
+      # then the root partition grown over the rest.
+      stick = os.path.join(tmp, "stick.raw")
+      subprocess.run(["cp", "${liveSealed}/image.raw", stick], check=True)
+      os.chmod(stick, 0o644)
+      subprocess.run(["truncate", "-s", "6G", stick], check=True)
+      subprocess.run(["${seal}/bin/grow-root", stick], check=True)
+      live_cmd = "${
+        startCommand {
+          stick = "@STICK@";
+          stickFormat = "raw";
+        }
+      }"
+      live = create_machine(live_cmd.replace("@STICK@", stick), name="live")
+      live.start()
+
+      with subtest("a wrong password is refused, the right one unlocks"):
+          unlock(live, "not-the-password")
+          unlock(live)
+          live.wait_for_unit("multi-user.target")
+          live.succeed("findmnt -no SOURCE / | grep -qx /dev/mapper/root")
+          live.succeed("cryptsetup isLuks /dev/disk/by-partlabel/djalgo-root")
+
+      with subtest("the env file came in sealed, and nowhere else"):
+          live.succeed("test \"$(stat -c %a /var/lib/djalgorhythm-secrets/djalgorhythm.env)\" = 600")
+          live.wait_for_unit("djalgorhythm-config.service")
+          live.succeed("test ! -s /run/djalgorhythm-config/missing")
+          live.succeed("findmnt /boot")
+          live.fail("ls /boot/djalgorhythm.env")
+
+      with subtest("the filesystem fills the grown partition"):
+          size = int(live.succeed("lsblk -bno SIZE /dev/disk/by-partlabel/djalgo-root").strip())
+          assert size > 5 * 1024**3, f"root partition is {size} bytes, want it grown to ~6G"
+          fs = int(live.succeed("df -B1 --output=size / | tail -1").strip())
+          assert fs > 5 * 1024**3, f"root filesystem is {fs} bytes"
+    '';
+  };
+
+  installer = test {
+    name = "djalgorhythm-appliance-installer";
+    nodes = { };
+    testScript = mediaHelpers + ''
+      stick = overlay("installer.qcow2", "${installerSealed}/image.raw", "12G")
+      disk = overlay("nvme.qcow2")
+
+      with subtest("two internal disks: the installer refuses and touches neither"):
+          spare = overlay("spare.qcow2")
+          cmd = "${
+            startCommand {
+              stick = "@STICK@";
+              nvme = [
+                "@A@"
+                "@B@"
+              ];
+            }
+          }"
+          refuse = create_machine(cmd.replace("@STICK@", stick).replace("@A@", disk).replace("@B@", spare), name="refuse")
+          refuse.start()
+          unlock(refuse)
+          refuse.wait_for_console_text("Expected exactly one internal disk")
+          refuse.wait_for_unit("multi-user.target")
+          refuse.succeed("! blkid /dev/nvme0n1 /dev/nvme1n1")
+          # Leave an old system's LVM volume on the target, as a NUC that ran
+          # another OS has: the next boot activates it and it holds the disk.
+          refuse.succeed(
+              "pvcreate -q /dev/nvme0n1",
+              "vgcreate -q oldsystem /dev/nvme0n1",
+              "lvcreate -q -L 1G -n root oldsystem",
+              "mkfs.ext4 -q /dev/oldsystem/root",
+          )
+          refuse.shutdown()
+
+      with subtest("one internal disk: installed after the countdown, then powered off"):
+          cmd = "${
+            startCommand {
+              stick = "@STICK@";
+              nvme = [ "@A@" ];
+            }
+          }"
+          installer = create_machine(cmd.replace("@STICK@", stick).replace("@A@", disk), name="installer")
+          installer.start()
+          unlock(installer)
+          # Not asked again: the password from boot is reused.
+          installer.wait_for_console_text("Installing in")
+          installer.wait_for_console_text("Releasing what still uses")
+          installer.wait_for_console_text("Copying the system")
+          installer.wait_for_console_text("Installed. Remove the stick", timeout=1800)
+          installer.wait_for_shutdown()
+
+      with subtest("the NUC boots from its own disk with the same password"):
+          cmd = "${startCommand { nvme = [ "@A@" ]; }}"
+          nuc = create_machine(cmd.replace("@A@", disk), name="nuc")
+          nuc.start()
+          unlock(nuc)
+          nuc.wait_for_unit("multi-user.target")
+          nuc.succeed("findmnt -no SOURCE / | grep -qx /dev/mapper/root")
+          nuc.succeed("test -b /dev/disk/by-partlabel/djalgo-disk-root")
+          nuc.succeed("test -b /dev/disk/by-partlabel/djalgo-disk-esp")
+          nuc.succeed("test \"$(stat -c %a /var/lib/djalgorhythm-secrets/djalgorhythm.env)\" = 600")
+          nuc.wait_for_unit("djalgorhythm-config.service")
+          nuc.succeed("test ! -s /run/djalgorhythm-config/missing")
+          nuc.succeed("test -e /boot/EFI/Linux/*.efi")
+    '';
+  };
+
 }

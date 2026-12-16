@@ -260,133 +260,137 @@ let
   '';
 in
 {
-  nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "spotify" ];
+  # The VM tests that boot whole media leave the desktop out, to keep their
+  # images small; the stick and the installed NUC always have it.
+  config = lib.mkIf cfg.desktop {
+    nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "spotify" ];
 
-  users.users.${user} = {
-    isNormalUser = true;
-    description = "DJAlgoRhythm kiosk";
-    extraGroups = [
-      "video"
-      "audio"
-      "input"
-      # Reads the admin invite link the service writes.
-      "djalgorhythm"
-    ];
-  };
+    users.users.${user} = {
+      isNormalUser = true;
+      description = "DJAlgoRhythm kiosk";
+      extraGroups = [
+        "video"
+        "audio"
+        "input"
+        # Reads the admin invite link the service writes.
+        "djalgorhythm"
+      ];
+    };
 
-  # Logged in on every boot and after every logout; there is no one to type
-  # a password at a party.
-  services.greetd = {
-    enable = true;
-    settings = rec {
-      initial_session = {
-        command = lib.getExe pkgs.labwc;
-        inherit user;
+    # Logged in on every boot and after every logout; there is no one to type
+    # a password at a party.
+    services.greetd = {
+      enable = true;
+      settings = rec {
+        initial_session = {
+          command = lib.getExe pkgs.labwc;
+          inherit user;
+        };
+        default_session = initial_session;
       };
-      default_session = initial_session;
     };
-  };
 
-  programs.labwc.enable = true;
+    programs.labwc.enable = true;
 
-  # Only writes the policy file: the kiosk's microphone (the visuals source
-  # below) is granted to the room's own pages and nothing else -- not the
-  # Spotify login, not any page a guest could get the kiosk to open.
-  programs.chromium = {
-    enable = true;
-    extraOpts.AudioCaptureAllowedUrls = [ local ];
-  };
-  programs.xwayland.enable = true;
+    # Only writes the policy file: the kiosk's microphone (the visuals source
+    # below) is granted to the room's own pages and nothing else -- not the
+    # Spotify login, not any page a guest could get the kiosk to open.
+    programs.chromium = {
+      enable = true;
+      extraOpts.AudioCaptureAllowedUrls = [ local ];
+    };
+    programs.xwayland.enable = true;
 
-  environment.etc = {
-    "xdg/labwc/autostart".source = autostart;
-    "xdg/labwc/rc.xml".text = labwcRc;
-    "xdg/labwc/menu.xml".text = labwcMenu;
-    "xdg/waybar/config".text = waybarConfig;
-    "xdg/waybar/style.css".source = ./waybar.css;
-  };
+    environment.etc = {
+      "xdg/labwc/autostart".source = autostart;
+      "xdg/labwc/rc.xml".text = labwcRc;
+      "xdg/labwc/menu.xml".text = labwcMenu;
+      "xdg/waybar/config".text = waybarConfig;
+      "xdg/waybar/style.css".source = ./waybar.css;
+    };
 
-  environment.sessionVariables.NIXOS_OZONE_WL = "1";
+    environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
-  environment.systemPackages = [
-    pkgs.chromium
-    pkgs.spotify
-    pkgs.foot
-    pkgs.pavucontrol
-    pkgs.wlr-randr
-    pkgs.wl-mirror
-    pkgs.wdisplays
-    open
-  ];
+    environment.systemPackages = [
+      pkgs.chromium
+      pkgs.spotify
+      pkgs.foot
+      pkgs.pavucontrol
+      pkgs.wlr-randr
+      pkgs.wl-mirror
+      pkgs.wdisplays
+      open
+    ];
 
-  fonts.packages = [
-    pkgs.noto-fonts
-    # The chat is full of emoji reactions.
-    pkgs.noto-fonts-color-emoji
-  ];
+    fonts.packages = [
+      pkgs.noto-fonts
+      # The chat is full of emoji reactions.
+      pkgs.noto-fonts-color-emoji
+    ];
 
-  # On by default with a desktop, and it brings 700 MiB of speech synthesis
-  # voices that nothing here uses.
-  services.speechd.enable = false;
+    # On by default with a desktop, and it brings 700 MiB of speech synthesis
+    # voices that nothing here uses.
+    services.speechd.enable = false;
 
-  security.polkit.enable = true;
-  security.rtkit.enable = true;
+    security.polkit.enable = true;
+    security.rtkit.enable = true;
 
-  services.pipewire = {
-    enable = true;
-    alsa.enable = true;
-    pulse.enable = true;
-    # A beamer or TV with speakers takes over playback when it is plugged in;
-    # the headphone jack is the fallback.
-    # What the speakers play, offered as a microphone named "DJAlgoRhythm
-    # visuals" for the big screen's background to listen to. It follows the
-    # default output, so it keeps working when a beamer takes the audio, and it
-    # is passive: it never keeps an output awake on its own, and it plays
-    # nothing.
-    extraConfig.pipewire."60-djalgorhythm-visuals" = {
-      "context.modules" = [
-        {
-          name = "libpipewire-module-loopback";
-          args = {
-            "node.description" = "DJAlgoRhythm visuals";
-            "capture.props" = {
-              "node.name" = "djalgorhythm-visuals-capture";
-              # A fixed layout on both ends: without one the source has no
-              # format until something links to it, and pipewire-pulse (which
-              # is what Chromium asks) does not list it at all.
-              "audio.position" = [
-                "FL"
-                "FR"
-              ];
-              "stream.capture.sink" = true;
-              "node.passive" = true;
-            };
-            "playback.props" = {
-              "node.name" = "djalgorhythm-visuals";
+    services.pipewire = {
+      enable = true;
+      alsa.enable = true;
+      pulse.enable = true;
+      # A beamer or TV with speakers takes over playback when it is plugged in;
+      # the headphone jack is the fallback.
+      # What the speakers play, offered as a microphone named "DJAlgoRhythm
+      # visuals" for the big screen's background to listen to. It follows the
+      # default output, so it keeps working when a beamer takes the audio, and it
+      # is passive: it never keeps an output awake on its own, and it plays
+      # nothing.
+      extraConfig.pipewire."60-djalgorhythm-visuals" = {
+        "context.modules" = [
+          {
+            name = "libpipewire-module-loopback";
+            args = {
               "node.description" = "DJAlgoRhythm visuals";
-              "media.class" = "Audio/Source";
-              "audio.position" = [
-                "FL"
-                "FR"
-              ];
+              "capture.props" = {
+                "node.name" = "djalgorhythm-visuals-capture";
+                # A fixed layout on both ends: without one the source has no
+                # format until something links to it, and pipewire-pulse (which
+                # is what Chromium asks) does not list it at all.
+                "audio.position" = [
+                  "FL"
+                  "FR"
+                ];
+                "stream.capture.sink" = true;
+                "node.passive" = true;
+              };
+              "playback.props" = {
+                "node.name" = "djalgorhythm-visuals";
+                "node.description" = "DJAlgoRhythm visuals";
+                "media.class" = "Audio/Source";
+                "audio.position" = [
+                  "FL"
+                  "FR"
+                ];
+              };
             };
-          };
-        }
-      ];
+          }
+        ];
+      };
+
+      wireplumber.extraConfig."50-prefer-hdmi" = {
+        "monitor.alsa.rules" = [
+          {
+            matches = [ { "node.name" = "~alsa_output.*hdmi.*"; } ];
+            actions.update-props = {
+              "priority.session" = 2000;
+              "priority.driver" = 2000;
+            };
+          }
+        ];
+      };
     };
 
-    wireplumber.extraConfig."50-prefer-hdmi" = {
-      "monitor.alsa.rules" = [
-        {
-          matches = [ { "node.name" = "~alsa_output.*hdmi.*"; } ];
-          actions.update-props = {
-            "priority.session" = 2000;
-            "priority.driver" = 2000;
-          };
-        }
-      ];
-    };
+    time.timeZone = lib.mkDefault "Europe/Zurich";
   };
-
-  time.timeZone = lib.mkDefault "Europe/Zurich";
 }
