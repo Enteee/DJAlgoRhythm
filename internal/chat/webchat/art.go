@@ -12,6 +12,8 @@ import (
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/netx"
 )
 
 const (
@@ -74,7 +76,7 @@ func newArtStore(logger *zap.Logger) *artStore {
 
 	return &artStore{
 		logger:  logger,
-		client:  &http.Client{Timeout: artFetchTimeout},
+		client:  netx.NewHTTPClient(artFetchTimeout),
 		allowed: allowed,
 		cached:  cached,
 	}

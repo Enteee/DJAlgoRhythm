@@ -19,6 +19,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"djalgorhythm/internal/core"
+	"djalgorhythm/internal/netx"
 	"djalgorhythm/pkg/fuzzy"
 	"djalgorhythm/pkg/text"
 )
@@ -996,14 +997,12 @@ func (c *Client) resolveShortURL(shortURL string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), text.URLResolveTimeout)
 	defer cancel()
 
-	client := &http.Client{
-		Timeout: text.URLResolveTimeout,
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= text.MaxRedirects {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
+	client := netx.NewHTTPClient(text.URLResolveTimeout)
+	client.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
+		if len(via) >= text.MaxRedirects {
+			return http.ErrUseLastResponse
+		}
+		return nil
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, shortURL, http.NoBody)
@@ -1049,7 +1048,7 @@ func (c *Client) resolveWithPageContent(shortURL string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), text.URLResolveTimeout)
 	defer cancel()
 
-	client := &http.Client{Timeout: text.URLResolveTimeout}
+	client := netx.NewHTTPClient(text.URLResolveTimeout)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, shortURL, http.NoBody)
 	if err != nil {

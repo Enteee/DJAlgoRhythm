@@ -13,6 +13,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/core"
+	"djalgorhythm/internal/netx"
 )
 
 // How much room each question gets, and how much latitude the model has in
@@ -57,13 +58,20 @@ type openaiCompleter struct {
 }
 
 // newOpenAICompleter builds the OpenAI backend.
+//
+// The two constructors follow the same steps on two SDKs whose option types
+// cannot be shared.
+//
+//nolint:dupl // Same steps, distinct SDK types.
 func newOpenAICompleter(config *core.LLMConfig, logger *zap.Logger) (*openaiCompleter, error) {
 	key := config.KeyFor(providerOpenAI)
 	if key == "" {
 		return nil, errors.New("an OpenAI API key is required")
 	}
 
-	opts := []option.RequestOption{option.WithAPIKey(key)}
+	// netx's client fails fast on a connection whose uplink went away, and
+	// the SDK's retry then dials over the one that works.
+	opts := []option.RequestOption{option.WithAPIKey(key), option.WithHTTPClient(netx.NewHTTPClient(0))}
 
 	if config.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(config.BaseURL))

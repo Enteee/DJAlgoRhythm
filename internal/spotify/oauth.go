@@ -18,6 +18,8 @@ import (
 	"github.com/zmb3/spotify/v2"
 	"go.uber.org/zap"
 	"golang.org/x/oauth2"
+
+	"djalgorhythm/internal/netx"
 )
 
 // CallbackPath is where Spotify sends the browser back after the owner
@@ -32,6 +34,11 @@ const (
 	callbackShutdownTimeout = 5 * time.Second
 	// defaultHTTPPort is what a redirect URL without a port means.
 	defaultHTTPPort = 80
+	// apiRequestTimeout bounds every Web API request and token refresh. Without
+	// it a request on a connection whose network went away (the cable pulled
+	// while a phone's tethering takes over) waits forever, and every later
+	// request queues behind it.
+	apiRequestTimeout = 30 * time.Second
 )
 
 // ErrNoSavedToken means there is no usable token on disk, so the owner has to
@@ -60,6 +67,20 @@ type authorization struct {
 	whoAmI   func(ctx context.Context, token *oauth2.Token) (*spotify.Client, string, error)
 }
 
+// newAPIClient returns the HTTP client behind the Web API calls, on netx's
+// transport so a request on a dead uplink fails fast. The token source
+// refreshes with the context it was built with, long after the request that
+// completed the login has ended, so that context drops the cancellation and
+// carries the client the refreshes (and, as its base, the API calls) use.
+func newAPIClient(ctx context.Context, c *Client, token *oauth2.Token) *http.Client {
+	refreshCtx := context.WithValue(context.WithoutCancel(ctx), oauth2.HTTPClient,
+		netx.NewHTTPClient(apiRequestTimeout))
+	client := c.auth.Client(refreshCtx, token)
+	client.Timeout = apiRequestTimeout
+
+	return client
+}
+
 // newAuthorization prepares a login with a fresh random state.
 func newAuthorization(c *Client) *authorization {
 	return &authorization{
@@ -69,9 +90,7 @@ func newAuthorization(c *Client) *authorization {
 			return c.auth.Exchange(ctx, code)
 		},
 		whoAmI: func(ctx context.Context, token *oauth2.Token) (*spotify.Client, string, error) {
-			// The token source refreshes with the context it was built with,
-			// long after the request that completed the login has ended.
-			client := spotify.New(c.auth.Client(context.WithoutCancel(ctx), token))
+			client := spotify.New(newAPIClient(ctx, c, token))
 
 			user, err := client.CurrentUser(ctx)
 			if err != nil {

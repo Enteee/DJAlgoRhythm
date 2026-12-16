@@ -1,6 +1,6 @@
 # The party WiFi: a WPA2 access point on the box's own radio.
 #
-# The SSID and passphrase come from the env file on the ESP, by way of
+# The SSID and passphrase come from the encrypted env file, by way of
 # djalgorhythm-config (djalgorhythm.nix), so they are never in /nix/store and
 # one image fits everyone. The module's static `ssid` is a placeholder that the
 # runtime `ssid2` line overrides: hostapd keeps the last one it reads.

@@ -159,8 +159,36 @@ in
       linkConfig.RequiredForOnline = "no";
     };
 
-    # Ethernet, Android/iPhone USB tethering (rndis, cdc_ether, ipheth) and
-    # USB modems all show up under one of these names.
+    # A phone's USB tethering (Android: rndis_host or cdc_ncm; iPhone: ipheth)
+    # and a USB modem are standby uplinks: they spend mobile data, so their
+    # routes rank below any cable's and take over only while no cable is
+    # plugged in. Equal metrics would leave it to whichever came up last.
+    networks."15-upstream-metered" = {
+      matchConfig = {
+        Name = [
+          "en*"
+          "eth*"
+          "usb*"
+          "wwan*"
+        ];
+        Driver = [
+          "rndis_host"
+          "cdc_ncm"
+          "ipheth"
+          "cdc_mbim"
+          "qmi_wwan"
+        ];
+      };
+      networkConfig = {
+        DHCP = "yes";
+        IPv6AcceptRA = true;
+      };
+      dhcpV4Config.RouteMetric = 600;
+      ipv6AcceptRAConfig.RouteMetric = 600;
+      linkConfig.RequiredForOnline = "routable";
+    };
+
+    # Ethernet, built in or USB, and anything else upstream-shaped.
     networks."20-upstream" = {
       matchConfig.Name = [
         "en*"
@@ -172,6 +200,8 @@ in
         DHCP = "yes";
         IPv6AcceptRA = true;
       };
+      dhcpV4Config.RouteMetric = 100;
+      ipv6AcceptRAConfig.RouteMetric = 100;
       linkConfig.RequiredForOnline = "routable";
     };
 
