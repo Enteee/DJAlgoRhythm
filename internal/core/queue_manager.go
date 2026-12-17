@@ -403,6 +403,12 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 	d.pushMutex.Lock()
 	defer d.pushMutex.Unlock()
 
+	// A request Spotify already reached through the playlist must not be
+	// handed to it a second time.
+	if currentTrackID, err := d.spotify.GetCurrentTrackID(ctx); err == nil {
+		d.settlePlayingRequest(ctx, currentTrackID)
+	}
+
 	if d.ownsWhatPlaysNext(ctx) {
 		d.logger.Debug("Our track is already next, nothing to push")
 

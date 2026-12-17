@@ -45,11 +45,22 @@ func (d *Dispatcher) GetShadowQueueSize() int {
 // addToShadowQueue records a track we have just handed to Spotify.
 //
 // anchor is the track that was playing at that moment. Reconciliation later asks
-// whether the player has left that anchor, which is how it tells "not yet" from
-// "already gone" without comparing track IDs between ticks.
+// whether the player has left the track this one goes in behind, which is how it
+// tells "not yet" from "already gone" without comparing track IDs between ticks.
+//
+// With something of ours already waiting, that is not the playing track but
+// the last one we queued: Spotify's queue is a line. Anchoring to the playing
+// track instead meant that the moment the first entry started, the second
+// looked skipped and was dropped while it was still waiting. From then on
+// Spotify held one more track than we knew of; every push vanished from the
+// room's queue at the next song change and played a song later than shown.
 func (d *Dispatcher) addToShadowQueue(track *Track, source, anchor string) {
 	d.shadowQueueMutex.Lock()
 	defer d.shadowQueueMutex.Unlock()
+
+	if waiting := len(d.shadowQueue); waiting > 0 {
+		anchor = d.shadowQueue[waiting-1].TrackID
+	}
 
 	d.shadowQueue = append(d.shadowQueue, ShadowQueueItem{
 		TrackID:            track.ID,

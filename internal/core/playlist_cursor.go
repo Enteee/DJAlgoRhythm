@@ -24,6 +24,7 @@ const (
 	commitReasonQueued  = "queued to Spotify"
 	commitReasonRemoved = "removed by an administrator"
 	commitReasonHistory = "played before this run"
+	commitReasonReached = "reached by Spotify through the playlist"
 )
 
 // commitRecord is why and when a track left the running order.

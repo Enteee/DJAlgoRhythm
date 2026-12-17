@@ -143,6 +143,12 @@ func (d *Dispatcher) publishNowPlaying(ctx context.Context) {
 		return
 	}
 
+	// The display poll sees track changes first; a request playing already
+	// leaves the "Up next" list here rather than at the next queue tick.
+	if next != nil {
+		d.settlePlayingRequest(ctx, next.TrackID)
+	}
+
 	d.nowPlaying.mu.Lock()
 	unchanged := sameNowPlaying(d.nowPlaying.current, next)
 	if !unchanged {

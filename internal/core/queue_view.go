@@ -305,6 +305,31 @@ func (d *Dispatcher) promotePending(ctx context.Context, trackID string) {
 	d.publishQueue(ctx)
 }
 
+// settlePlayingRequest takes a request out of the room's queue once Spotify is
+// playing it without having been handed it.
+//
+// A request is appended to the playlist, and Spotify plays the playlist on
+// its own whenever nothing was queued: a request that lands right after the
+// playing track is reached that way, before the push lead comes around. It
+// used to stay pending regardless, was handed to Spotify at the end of the
+// song and played a second time, and while it sat there the queue was never
+// empty, so the autodj never stepped in.
+func (d *Dispatcher) settlePlayingRequest(ctx context.Context, currentTrackID string) {
+	if currentTrackID == "" {
+		return
+	}
+
+	if _, waiting := d.pending.entryIDForTrack(currentTrackID); !waiting {
+		return
+	}
+
+	d.committed.commit(currentTrackID, commitReasonReached, false)
+	d.promotePending(ctx, currentTrackID)
+
+	d.logger.Info("A requested track started through the playlist; it is no longer waiting",
+		zap.String("trackID", currentTrackID))
+}
+
 // enqueueRequest records an accepted request in the pending queue so that the
 // room can see it, vote on it and reorder it.
 //

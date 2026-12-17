@@ -40,8 +40,8 @@ func assertShadow(t *testing.T, d *Dispatcher, want ...string) {
 // Progression used to be detected by comparing the playing track with the one
 // seen on the previous tick, which is silently equal when a track follows
 // itself. The entry never drained, so we went on believing we owned what played
-// next and pushed nothing more — and with the Spotify-queue sync gone there is
-// no coarser sweep to rescue it either. Only the age reaper would, eventually.
+// next and pushed nothing more. Now the second copy waits behind the first, and
+// drains as soon as the player moves on from it.
 func TestATrackFollowingItselfStillDrains(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
 
@@ -59,10 +59,44 @@ func TestATrackFollowingItselfStillDrains(t *testing.T) {
 
 	assertShadow(t, dispatcher, "b")
 
-	// The same track again. Nothing about the playing ID has changed, which is
-	// exactly the case the old check could not see.
-	if drained := dispatcher.reconcileShadowQueue("b"); drained != 1 {
-		t.Fatalf("drained %d on the repeat, want 1", drained)
+	// Still "b" on the next tick: the first copy playing on, as far as anyone
+	// can tell, so the second must stay.
+	if drained := dispatcher.reconcileShadowQueue("b"); drained != 0 {
+		t.Fatalf("drained %d while a copy of it was still playing, want 0", drained)
+	}
+
+	// Once the player has moved on, the second copy has been and gone.
+	if drained := dispatcher.reconcileShadowQueue("c"); drained != 1 {
+		t.Fatalf("drained %d after the player moved on, want 1", drained)
+	}
+
+	assertShadow(t, dispatcher)
+}
+
+// TestASecondQueuedTrackWaitsForTheFirst is the off-by-one a priority request
+// caused at a party: it went in behind a request already handed to Spotify,
+// both anchored to the playing track, and once the first started the second
+// looked skipped. It was dropped while still waiting, and from then on every
+// track we pushed disappeared from the room's queue a song early.
+func TestASecondQueuedTrackWaitsForTheFirst(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+
+	dispatcher.addToShadowQueue(track("butterflies", 3), sourceRequest, "insta")
+	dispatcher.addToShadowQueue(track("macarena", 3), sourcePriority, "insta")
+
+	if drained := dispatcher.reconcileShadowQueue("butterflies"); drained != 1 {
+		t.Fatalf("drained %d when the first started, want 1", drained)
+	}
+
+	// The next tick, the first still playing: the second is still waiting.
+	if drained := dispatcher.reconcileShadowQueue("butterflies"); drained != 0 {
+		t.Fatalf("drained %d while the track it waits behind plays, want 0", drained)
+	}
+
+	assertShadow(t, dispatcher, "macarena")
+
+	if drained := dispatcher.reconcileShadowQueue("macarena"); drained != 1 {
+		t.Fatalf("drained %d when it started, want 1", drained)
 	}
 
 	assertShadow(t, dispatcher)
