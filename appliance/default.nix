@@ -6,6 +6,7 @@
 #   nix-build appliance -A images.installer  --arg nixpkgs <path>   the installer stick
 #   nix-build appliance -A images.wiper      --arg nixpkgs <path>   erases every disk but itself
 #   nix-build appliance -A systems.disk      --arg nixpkgs <path>   what the installer installs
+#   nix-build appliance -A ukis.disk         --arg nixpkgs <path>   its boot image (in-place updates)
 #   nix-build appliance -A seal              --arg nixpkgs <path>   seals an image (seal.nix)
 #   nix-build appliance -A tests             --arg nixpkgs <path>   the VM tests
 #
@@ -92,6 +93,10 @@ in
     installer = installer.config.system.build.toplevel;
     wiper = wiper.config.system.build.toplevel;
   };
+
+  # The installed system's boot image, for updating a NUC in place: it goes on
+  # the ESP as EFI/Linux/<ukiFile>, next to systems.disk in the store.
+  ukis.disk = disk.config.system.build.uki;
 
   tests = import ./tests {
     inherit
