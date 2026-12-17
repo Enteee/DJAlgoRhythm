@@ -351,7 +351,9 @@ Two things exist because of that, and should not be removed:
   nixpkgs) for an Intel NUC: `media.nix` is the disk layout and boot (three media: the live
   stick, the installer stick, the installed disk, with distinct partition labels),
   `installer.nix` the installer, `seal.nix` the sealing, `configuration.nix` everything else,
-  `tests/` the VM tests (`appliance-test`).
+  `tests/` the VM tests (`appliance-test`). `wiper.nix` is a separate minimal system, not a
+  medium of the appliance (`build-appliance --wiper`): it erases every disk except itself
+  (`djalgo-wipe-*` labels), is never sealed and must never carry the env file.
 - The root is LUKS2. Images are built unencrypted; `seal-image` (run by build-appliance, and by
   the media tests with a fixed test password) writes the env into the root and encrypts it in
   place, unprivileged, so no password or key ever enters the store. Never move secrets back onto

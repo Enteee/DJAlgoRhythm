@@ -262,7 +262,7 @@ in
   };
 
   scripts.build-appliance = {
-    description = "Build an encrypted appliance stick and flash it: build-appliance --env .env --device /dev/sdX [--installer]";
+    description = "Build an appliance stick and flash it: build-appliance --env .env --device /dev/sdX [--installer], or --device /dev/sdX --wiper";
     exec = ''
       cd '${config.devenv.root}'
       exec ./scripts/build-appliance.sh --nixpkgs '${inputs.nixpkgs}' "$@"
@@ -278,7 +278,7 @@ in
   };
 
   scripts.appliance-test = {
-    description = "Run the appliance VM tests (wifi-portal, setup, desktop); pass a name to run one";
+    description = "Run the appliance VM tests (wifi-portal, setup, desktop, wiper, ...); pass a name to run one";
     exec = ''
       cd '${config.devenv.root}'
       exec nix-build appliance --no-out-link --arg nixpkgs '${inputs.nixpkgs}' -A "tests''${1:+.$1}"

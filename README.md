@@ -750,6 +750,15 @@ aborts), then partitions and encrypts it with the same password, copies the appl
 configuration, and powers off. Remove the stick; from then on the NUC boots from its own disk
 and asks for the same password.
 
+**Wiper:** `build-appliance --device /dev/sdX --wiper` makes a stick that is not the appliance at
+all: booted, it lists every disk of the machine except itself, counts down 30 seconds (any key
+aborts), and erases them all at once with a progress bar per disk: seven passes of random data,
+then the drive's own secure erase where it has one (NVMe sanitize or secure format, ATA Security
+Erase), a discard, and blank partition tables. Then it powers off. It asks no password and needs
+no `.env`. Any other stick plugged in is erased too. On SSDs only the firmware erase reaches
+blocks the controller has remapped; a drive the BIOS has frozen gets the overwrite alone, and its
+bar says so.
+
 The script refuses devices that are not removable or USB, and asks you to type the device name
 before it overwrites anything.
 

@@ -8,6 +8,7 @@
   baseModules,
   evalMedium,
   installerFor,
+  evalWiper,
   seal,
 }:
 let
@@ -128,6 +129,22 @@ let
 
   liveSealed = sealed "live" (evalMedium "live" slim).config.system.build.image;
   installerSealed = sealed "installer" (installerFor slim).config.system.build.image;
+
+  # The wiper is never sealed; the test only needs the driver's backdoor.
+  # Two passes rather than seven keep it quick and still show they repeat.
+  wiperImage =
+    (evalWiper [
+      (
+        { modulesPath, ... }:
+        {
+          imports = [ "${modulesPath}/testing/test-instrumentation.nix" ];
+          djalgorhythm.wiper.passes = 2;
+          # The wiper talks on /dev/console, which is the last console= given;
+          # the instrumentation ends on tty0, so the driver would see nothing.
+          boot.kernelParams = lib.mkAfter [ "console=ttyS0" ];
+        }
+      )
+    ]).config.system.build.image;
 
   # QEMU as a NUC: UEFI, the stick on USB, internal disks on NVMe. Every disk
   # is a qcow2 overlay the test script creates, so nothing in the store is
@@ -578,6 +595,71 @@ in
           nuc.wait_for_unit("djalgorhythm-config.service")
           nuc.succeed("test ! -s /run/djalgorhythm-config/missing")
           nuc.succeed("test -e /boot/EFI/Linux/*.efi")
+    '';
+  };
+
+  wiper = test {
+    name = "djalgorhythm-appliance-wiper";
+    nodes = { };
+    testScript = mediaHelpers + ''
+      import glob
+      raw = glob.glob("${wiperImage}/*.raw")[0]
+      stick = overlay("wiper.qcow2", raw, "4G")
+      # A disk with an old system's LVM, and one with a plain partition table
+      # whose size is no whole number of MiB (the backup GPT must go too).
+      lvm = overlay("lvm.qcow2", size="1G")
+      odd = overlay("odd.qcow2", size="1073742336")
+      cmd = "${
+        startCommand {
+          stick = "@STICK@";
+          nvme = [
+            "@A@"
+            "@B@"
+          ];
+        }
+      }".replace("@STICK@", stick).replace("@A@", lvm).replace("@B@", odd)
+
+      def boot(name):
+          machine = create_machine(cmd, name=name)
+          machine.start()
+          machine.wait_for_console_text("Wiping in")
+          return machine
+
+      with subtest("any key aborts, and nothing is touched"):
+          setup = boot("setup")
+          setup.send_console("x")
+          setup.wait_for_console_text("Aborted; no disk was touched")
+          setup.wait_for_unit("multi-user.target")
+          # The stick itself is never a candidate.
+          setup.succeed("test -b /dev/disk/by-partlabel/djalgo-wipe-root")
+          setup.succeed(
+              "pvcreate -q /dev/nvme0n1",
+              "vgcreate -q oldsystem /dev/nvme0n1",
+              "lvcreate -q -L 512M -n root oldsystem",
+              "mkfs.ext4 -q /dev/oldsystem/root",
+              "printf 'label: gpt\\n,\\n' | sfdisk -q /dev/nvme1n1",
+              "udevadm settle",
+              "mkfs.ext4 -q /dev/nvme1n1p1",
+          )
+          setup.shutdown()
+
+      with subtest("after the countdown every disk but the stick is wiped, then it powers off"):
+          wiper = boot("wiper")
+          wiper.wait_for_console_text("Releasing what still uses")
+          wiper.wait_for_console_text(r"nvme0n1 +\[[#.]+\] +\d+%  pass 2/2")
+          wiper.wait_for_console_text(r"nvme1n1 +\[[#.]+\] +\d+%  pass 2/2")
+          wiper.wait_for_console_text("All disks wiped", timeout=600)
+          wiper.wait_for_shutdown()
+
+      with subtest("nothing is left on the disks; the stick still boots"):
+          check = boot("check")
+          check.send_console("x")
+          check.wait_for_unit("multi-user.target")
+          check.succeed("! blkid -p /dev/nvme0n1 /dev/nvme1n1")
+          check.succeed("! sfdisk -d /dev/nvme1n1")
+          check.succeed("! vgs oldsystem")
+          check.succeed("test -b /dev/disk/by-partlabel/djalgo-wipe-root")
+          check.shutdown()
     '';
   };
 

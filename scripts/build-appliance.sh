@@ -3,6 +3,7 @@
 #
 #   build-appliance --env .env --device /dev/sdX                live stick
 #   build-appliance --env .env --device /dev/sdX --installer    installer stick
+#   build-appliance --device /dev/sdX --wiper                   wiper stick
 #   build-appliance --env .env --output stick.img [...]         image file only
 #
 # The live stick is the appliance itself; the installer stick installs it onto
@@ -11,6 +12,10 @@
 # password, and seals a copy of the built image with it and the env file
 # (appliance/seal.nix). Neither the password nor the env ever enters
 # /nix/store, and no root is needed until the final write to the device.
+#
+# The wiper stick is not the appliance: it erases every disk of the machine it
+# boots on except itself (random overwrite, then the drive's own secure erase)
+# and powers off. It needs no env file and no password (appliance/wiper.nix).
 #
 # Run it through devenv (`build-appliance ...`), which passes --nixpkgs.
 set -euo pipefail
@@ -31,11 +36,13 @@ output=""
 assume_yes=false
 allow_incomplete=false
 installer=false
+wiper=false
 password_file=""
 
 usage() {
 	cat <<'EOF'
 Usage: build-appliance --env FILE (--device /dev/sdX | --output FILE) [options]
+       build-appliance --wiper (--device /dev/sdX | --output FILE) [--yes]
 
 Builds a DJAlgoRhythm appliance stick (NixOS for an Intel NUC): the live stick,
 or with --installer one that installs the appliance onto the NUC's internal
@@ -46,6 +53,10 @@ disk. Its root is encrypted with a password you choose, and holds FILE.
   --device DEV         Flash the image to this USB stick. Everything on it is lost.
   --output FILE        Write the image to FILE instead of flashing it.
   --installer          Build the installer stick instead of the live stick.
+  --wiper              Build a stick that ERASES EVERY DISK of the machine it
+                       boots on (7 random passes, then the drive's own secure
+                       erase where it has one) and powers off. No DJAlgoRhythm,
+                       no --env, no password.
   --password-file F    Read the disk password from F instead of asking.
   --yes                Do not ask before overwriting DEV.
   --allow-incomplete   Build even if the env file misses required keys; the
@@ -85,6 +96,10 @@ while [[ $# -gt 0 ]]; do
 		installer=true
 		shift
 		;;
+	--wiper)
+		wiper=true
+		shift
+		;;
 	--password-file)
 		password_file="$2"
 		shift 2
@@ -105,8 +120,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "${nixpkgs}" ]] || die "--nixpkgs is missing; run this through devenv as 'build-appliance'"
-[[ -n "${env_file}" ]] || die "--env is required (see --help)"
-[[ -r "${env_file}" ]] || die "cannot read ${env_file}"
+if [[ "${wiper}" == true ]]; then
+	[[ "${installer}" == false ]] || die "--wiper and --installer exclude each other"
+	[[ -z "${env_file}" && -z "${password_file}" ]] || die "the wiper stick takes no --env and no --password-file"
+else
+	[[ -n "${env_file}" ]] || die "--env is required (see --help)"
+	[[ -r "${env_file}" ]] || die "cannot read ${env_file}"
+fi
 if [[ -n "${device}" && -n "${output}" ]] || [[ -z "${device}" && -z "${output}" ]]; then
 	die "give exactly one of --device or --output"
 fi
@@ -202,7 +222,9 @@ confirm_device() {
 	[[ "${answer}" == "${device}" ]] || die "aborted"
 }
 
-check_env
+if [[ "${wiper}" == false ]]; then
+	check_env
+fi
 if [[ -n "${device}" ]]; then
 	check_device
 fi
@@ -213,6 +235,8 @@ version=$(git -C "${repo_root}" describe --always --dirty 2>/dev/null || echo de
 medium=live
 if [[ "${installer}" == true ]]; then
 	medium=installer
+elif [[ "${wiper}" == true ]]; then
+	medium=wiper
 fi
 
 # Big files (the image twice over while sealing) go to the user's cache rather
@@ -246,8 +270,10 @@ ask_password() {
 	printf '%s' "${first}" >"${work}/password"
 }
 
-ask_password
-chmod 0600 "${work}/password"
+if [[ "${wiper}" == false ]]; then
+	ask_password
+	chmod 0600 "${work}/password"
+fi
 
 echo "Building the ${medium} image (${version})..."
 built=$(nix-build "${repo_root}/appliance" -A "images.${medium}" --no-out-link \
@@ -261,8 +287,11 @@ cp --reflink=auto "${source_image}" "${image}"
 chmod u+w "${image}"
 
 # The env file and the password go into the image here, never into the store.
-"${seal}/bin/seal-image" "${image}" "${env_file}" "${work}/password"
-rm -f "${work}/password"
+# The wiper holds nothing secret and is written as built.
+if [[ "${wiper}" == false ]]; then
+	"${seal}/bin/seal-image" "${image}" "${env_file}" "${work}/password"
+	rm -f "${work}/password"
+fi
 
 if [[ -n "${output}" ]]; then
 	mv "${image}" "${output}"
@@ -284,12 +313,19 @@ sudo dd if="${image}" of="${device}" bs=4M conv=fsync oflag=direct status=progre
 sync
 
 # The root partition takes the rest of the stick; the encrypted volume follows
-# it and the system grows its filesystem into the space on first boot.
-sudo "${seal}/bin/grow-root" "${device}"
-sync
+# it and the system grows its filesystem into the space on first boot. The
+# wiper needs no room and is left as built.
+if [[ "${wiper}" == false ]]; then
+	sudo "${seal}/bin/grow-root" "${device}"
+	sync
+fi
 
 echo
-if [[ "${installer}" == true ]]; then
+if [[ "${wiper}" == true ]]; then
+	echo "Done. Booting a machine from ${device} ERASES ALL ITS DISKS after a 30 second"
+	echo "countdown (any key aborts): 7 random passes, then the drives' own secure erase,"
+	echo "then it powers off. No password is asked. Label the stick."
+elif [[ "${installer}" == true ]]; then
 	echo "Done. Boot the NUC from ${device} and type the password: after a 15 second"
 	echo "countdown it installs DJAlgoRhythm onto its internal disk and powers off."
 	echo "Remove the stick; from then on the NUC asks for the same password at boot."

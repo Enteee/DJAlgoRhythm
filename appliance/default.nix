@@ -4,12 +4,14 @@
 #
 #   nix-build appliance -A images.live       --arg nixpkgs <path>   the live stick
 #   nix-build appliance -A images.installer  --arg nixpkgs <path>   the installer stick
+#   nix-build appliance -A images.wiper      --arg nixpkgs <path>   erases every disk but itself
 #   nix-build appliance -A systems.disk      --arg nixpkgs <path>   what the installer installs
 #   nix-build appliance -A seal              --arg nixpkgs <path>   seals an image (seal.nix)
 #   nix-build appliance -A tests             --arg nixpkgs <path>   the VM tests
 #
 # The images are unencrypted; build-appliance seals a copy with the password
-# and the env file before writing it anywhere.
+# and the env file before writing it anywhere. The wiper is not the appliance
+# at all and is never sealed: it holds nothing secret.
 {
   nixpkgs,
   version ? "dev",
@@ -64,6 +66,15 @@ let
   disk = evalMedium "disk" [ ];
   installer = installerFor [ ];
 
+  # Not a medium of the appliance: its own minimal system (wiper.nix).
+  evalWiper =
+    extra:
+    import "${nixpkgs}/nixos/lib/eval-config.nix" {
+      inherit system;
+      modules = [ ./wiper.nix ] ++ extra;
+    };
+  wiper = evalWiper [ ];
+
   seal = pkgs.callPackage ./seal.nix { };
 in
 {
@@ -72,12 +83,14 @@ in
   images = {
     live = live.config.system.build.image;
     installer = installer.config.system.build.image;
+    wiper = wiper.config.system.build.image;
   };
 
   systems = {
     live = live.config.system.build.toplevel;
     disk = disk.config.system.build.toplevel;
     installer = installer.config.system.build.toplevel;
+    wiper = wiper.config.system.build.toplevel;
   };
 
   tests = import ./tests {
@@ -86,6 +99,7 @@ in
       baseModules
       evalMedium
       installerFor
+      evalWiper
       seal
       ;
   };
