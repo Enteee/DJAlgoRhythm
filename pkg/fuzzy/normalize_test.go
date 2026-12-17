@@ -85,6 +85,21 @@ func TestNormalizer_NormalizeTitle(t *testing.T) {
 			expected: "song title",
 		},
 		{
+			name:     "Title with bare ft",
+			input:    "Song Title ft. Artist",
+			expected: "song title",
+		},
+		{
+			name:     "A word ending in ft is not a featuring",
+			input:    "Daft Punk Da Funk",
+			expected: "daft punk da funk",
+		},
+		{
+			name:     "Nor in the middle of a query",
+			input:    "Taylor Swift Shake It Off",
+			expected: "taylor swift shake it off",
+		},
+		{
 			name:     "Title with remix",
 			input:    "Song Title (Remix)",
 			expected: "song title",

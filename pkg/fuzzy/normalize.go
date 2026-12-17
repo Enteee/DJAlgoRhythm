@@ -18,7 +18,9 @@ const (
 )
 
 var (
-	featRegex    = regexp.MustCompile(`(?i)\s*[\(\[]?\s*(?:feat\.?|ft\.?|featuring)\s+[^\)\]]*[\)\]]?\s*`)
+	// The word boundary matters: without it the "ft" ending "Daft" or "Swift"
+	// read as "featuring", and "Daft Punk Da Funk" was searched for as "da".
+	featRegex    = regexp.MustCompile(`(?i)\s*[\(\[]?\s*\b(?:feat\.?|ft\.?|featuring)\s+[^\)\]]*[\)\]]?\s*`)
 	remixRegex   = regexp.MustCompile(`(?i)\s*[\(\[][^)\]]*remix[^)\]]*[\)\]]\s*`)
 	versionRegex = regexp.MustCompile(
 		`(?i)\s*[\(\[][^)\]]*(remaster|remastered|deluxe|extended|radio edit|clean|explicit)[^)\]]*[\)\]]\s*`,
