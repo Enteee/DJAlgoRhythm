@@ -151,6 +151,18 @@
           />
           <button type="submit" class="primary">{t('question.send')}</button>
         </form>
+      {:else if message.question.kind === 'choice'}
+        <!-- The last option is the way out ("None of those"), so it looks
+             like the other questions' "No". -->
+        {#each message.question.options ?? [] as option, index (index)}
+          <button
+            type="button"
+            class={index === message.question.options.length - 1 ? 'secondary' : 'primary'}
+            onclick={() => room.answer(message.question.id, { choice: index })}
+          >
+            {option}
+          </button>
+        {/each}
       {:else}
         <button
           type="button"

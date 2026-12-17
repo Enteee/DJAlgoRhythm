@@ -83,6 +83,8 @@ func (d *Dispatcher) llmDisambiguate(ctx context.Context, msgCtx *MessageContext
 	d.logger.Debug("Stage 0: Extracting song request from message", zap.String("text", msgCtx.Input.Text))
 
 	normalizedQuery := msgCtx.Input.Text
+	defer func() { msgCtx.SearchQuery = normalizedQuery }()
+
 	if d.llm != nil {
 		if extractedQuery, err := d.llm.ExtractSongQuery(ctx, msgCtx.Input.Text); err != nil {
 			d.logger.Warn("Extraction failed; falling back to raw text", zap.Error(err))

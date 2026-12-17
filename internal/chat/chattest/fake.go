@@ -77,6 +77,9 @@ type FakeFrontend struct {
 	SendErr error
 	// AskReply is returned by AskUser.
 	AskReply string
+	// ChoiceReply is returned by AwaitChoice; NewFake starts it at
+	// chat.NoChoice, a timeout.
+	ChoiceReply int
 
 	sent            []SentMessage
 	reactions       []AppliedReaction
@@ -84,6 +87,7 @@ type FakeFrontend struct {
 	deletions       []DeletedMessage
 	canceled        []string
 	asked           []AskedQuestion
+	choices         []OfferedChoice
 	nextID          int
 	handler         func(*chat.Message)
 	decisionHandler func(ctx context.Context, trackID string, approved bool)
@@ -96,6 +100,8 @@ func NewFake() *FakeFrontend {
 	return &FakeFrontend{
 		Admins: make(map[string]bool),
 		Bot:    &chat.User{ID: "bot", DisplayName: "DJAlgoRhythm", IsBot: true},
+
+		ChoiceReply: chat.NoChoice,
 	}
 }
 
@@ -270,6 +276,35 @@ func (f *FakeFrontend) AwaitApproval(_ context.Context, _ *chat.Message, _ i18n.
 	defer f.mu.Unlock()
 
 	return f.ApproveReply, nil
+}
+
+// OfferedChoice is one AwaitChoice call: who was asked, what, and with which
+// options.
+type OfferedChoice struct {
+	UserID  string
+	Prompt  i18n.Text
+	Options []i18n.Text
+}
+
+// AwaitChoice records the question and returns the scripted choice.
+func (f *FakeFrontend) AwaitChoice(_ context.Context, origin *chat.Message, prompt i18n.Text,
+	options []i18n.Text, _ int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.choices = append(f.choices, OfferedChoice{
+		UserID: origin.SenderID, Prompt: prompt, Options: append([]i18n.Text(nil), options...),
+	})
+
+	return f.ChoiceReply, nil
+}
+
+// Choices returns a copy of every recorded AwaitChoice call.
+func (f *FakeFrontend) Choices() []OfferedChoice {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]OfferedChoice(nil), f.choices...)
 }
 
 // AwaitAdminApproval returns the scripted admin answer.

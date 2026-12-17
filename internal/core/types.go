@@ -110,6 +110,9 @@ const (
 	StateClarifyAsk
 	// StateGiveUp indicates giving up on processing the message.
 	StateGiveUp
+	// StateChooseAlternative indicates the requester rejected the best match
+	// and is picking from the next few.
+	StateChooseAlternative
 )
 
 // MessageContext holds the state and data for a message being processed by the orchestrator.
@@ -124,6 +127,9 @@ type MessageContext struct {
 	TimeoutAt  time.Time
 	IsPriority bool
 	TrackMood  string
+	// SearchQuery is what the request was searched for: the song the model
+	// read out of the message, or the message itself.
+	SearchQuery string
 }
 
 // SpotifyClient defines the interface for interacting with the Spotify Web API.

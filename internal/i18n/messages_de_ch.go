@@ -17,6 +17,12 @@ var swissGermanMessages = map[string]string{
 	"error.playlist.add_failed":      "Ha's Lied nid chönne zur Playliste hinzuefüege.",
 
 	// Questions and prompts
+	"prompt.alternatives":  "Nöd de Richtig? Villicht eine vo dene:\n\n%[1]s\n\nWelle meinsch?",
+	"prompt.alternative":   "%[1]d. [%[2]s - %[3]s](%[4]s)%[5]s%[6]s",
+	"prompt.none_of_those": "Keine devo",
+	"prompt.refine_request": "Schad, nöd gfunde. " +
+		"Probier's nomal mit Künstler und Titel, oder schick mer de Spotify-Link vom Lied. " +
+		"Do chasch danach sueche: [uf Spotify sueche](%[1]s)",
 	"prompt.which_song":        "Weles Lied meinsch de gnau?",
 	"prompt.enhanced_approval": "🎵 Gfunde: [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track-Stimmig: %[6]s\n\nIsch das z'richtige?",
 

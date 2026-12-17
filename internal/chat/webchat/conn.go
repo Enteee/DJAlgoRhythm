@@ -177,7 +177,7 @@ func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAct
 	case actionSetName:
 		return h.setName(c.userID, action.Name)
 	case actionAnswer:
-		return h.answerQuestion(c.userID, action.QuestionID, action.Answer, action.Approved)
+		return h.answerQuestion(c.userID, action.QuestionID, action)
 	default:
 		return h.handlePlaybackAction(ctx, c, action)
 	}

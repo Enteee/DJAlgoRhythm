@@ -197,6 +197,8 @@ type questionSpec struct {
 	// recipients, when non-empty, posts one private copy per user instead of a
 	// single public message, which keeps admin approval out of the room's view.
 	recipients []string
+	// options are a choice question's button labels.
+	options []i18n.Text
 }
 
 // postQuestion records a prompt awaiting an answer and posts the message(s)
@@ -204,12 +206,14 @@ type questionSpec struct {
 func (h *Hub) postQuestion(spec *questionSpec) (question *pendingQuestion, messageIDs []string) {
 	h.mu.Lock()
 	question = &pendingQuestion{
-		id:         "q" + h.nextID(),
-		kind:       spec.kind,
-		targetUser: spec.targetUser,
-		adminOnly:  spec.adminOnly,
-		boolAnswer: make(chan bool, 1),
-		textAnswer: make(chan string, 1),
+		id:           "q" + h.nextID(),
+		kind:         spec.kind,
+		targetUser:   spec.targetUser,
+		adminOnly:    spec.adminOnly,
+		options:      spec.options,
+		boolAnswer:   make(chan bool, 1),
+		textAnswer:   make(chan string, 1),
+		choiceAnswer: make(chan int, 1),
 	}
 	h.questions[question.id] = question
 	h.mu.Unlock()
@@ -260,7 +264,7 @@ func (h *Hub) authorizeAnswer(question *pendingQuestion, userID string, role cha
 }
 
 // answerQuestion records a client's answer to a pending question.
-func (h *Hub) answerQuestion(userID, questionID, answer string, approved bool) error {
+func (h *Hub) answerQuestion(userID, questionID string, action *clientAction) error {
 	h.mu.Lock()
 	question, ok := h.questions[questionID]
 	if !ok || question.resolved {
@@ -280,19 +284,43 @@ func (h *Hub) answerQuestion(userID, questionID, answer string, approved bool) e
 		return err
 	}
 
+	if !question.accepts(action) {
+		h.mu.Unlock()
+
+		return errInvalidChoice
+	}
+
 	question.resolved = true
 	h.mu.Unlock()
 
-	// Buffered channels, so neither send can block even if the waiter is gone.
-	if question.kind == questionText {
-		question.textAnswer <- answer
-	} else {
-		question.boolAnswer <- approved
-	}
+	question.deliver(action)
 
 	h.broadcast(&serverEvent{Type: eventResolved, QuestionID: questionID})
 
 	return nil
+}
+
+// accepts reports whether action is a well-formed answer to question: a choice
+// question needs one of its options' indexes.
+func (question *pendingQuestion) accepts(action *clientAction) bool {
+	if question.kind != questionChoice {
+		return true
+	}
+
+	return action.Choice != nil && *action.Choice >= 0 && *action.Choice < len(question.options)
+}
+
+// deliver hands an accepted answer to whoever waits on the question. The
+// channels are buffered, so no send can block even if the waiter is gone.
+func (question *pendingQuestion) deliver(action *clientAction) {
+	switch question.kind {
+	case questionText:
+		question.textAnswer <- action.Answer
+	case questionChoice:
+		question.choiceAnswer <- *action.Choice
+	default:
+		question.boolAnswer <- action.Approved
+	}
 }
 
 // resolveQuestion marks a question answered without an answer, which is what

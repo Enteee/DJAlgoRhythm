@@ -24,6 +24,8 @@ const (
 	questionQueue = "queue"
 	// questionText asks one specific user a free-text question.
 	questionText = "text"
+	// questionChoice asks the original requester to pick one of a few options.
+	questionChoice = "choice"
 )
 
 // Server-to-client envelope types.
@@ -123,6 +125,9 @@ type wireQuestion struct {
 	TargetID string `json:"targetId,omitempty"`
 	// AdminOnly marks questions answerable by any administrator.
 	AdminOnly bool `json:"adminOnly,omitempty"`
+	// Options are a choice question's button labels, in the viewer's language.
+	// The answer is an option's index.
+	Options []string `json:"options,omitempty"`
 }
 
 // wireMessage is a message as seen by clients.
@@ -265,6 +270,9 @@ type clientAction struct {
 	QuestionID string `json:"questionId,omitempty"`
 	Approved   bool   `json:"approved,omitempty"`
 	Answer     string `json:"answer,omitempty"`
+	// Choice is the index picked for a choice question. A pointer, because 0
+	// is the first option rather than no answer.
+	Choice *int `json:"choice,omitempty"`
 	// EntryID is the queue entry a vote or removal applies to.
 	EntryID string `json:"entryId,omitempty"`
 	// Vote is 1, -1 or 0. Re-sending the same direction clears it.

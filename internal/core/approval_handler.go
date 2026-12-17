@@ -72,7 +72,7 @@ func (d *Dispatcher) promptEnhancedApproval(ctx context.Context, msgCtx *Message
 	if approved {
 		d.handleEnhancedApproval(ctx, msgCtx, originalMsg)
 	} else {
-		d.askWhichSong(ctx, msgCtx, originalMsg)
+		d.offerAlternatives(ctx, msgCtx, originalMsg)
 	}
 }
 
@@ -85,8 +85,15 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 
 	best := msgCtx.Candidates[0]
 
-	// For enhanced tracks, we already have validated Spotify data
-	// Try to find the exact track ID from our previous search
+	// The candidate came out of a Spotify search and carries its ID: that is
+	// exactly the track the requester saw and agreed to (or picked from the
+	// alternatives), where searching again by name could land on another
+	// version of it.
+	if best.ID != "" {
+		d.addConfirmedTrack(ctx, msgCtx, originalMsg, best.ID)
+		return
+	}
+
 	tracks, err := d.spotify.SearchTrack(ctx, fmt.Sprintf("%s %s", best.Artist, best.Title))
 	if err != nil || len(tracks) == 0 {
 		d.replyError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))
@@ -107,6 +114,12 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 		trackID = tracks[0].ID
 	}
 
+	d.addConfirmedTrack(ctx, msgCtx, originalMsg, trackID)
+}
+
+// addConfirmedTrack adds a track the requester has confirmed.
+func (d *Dispatcher) addConfirmedTrack(ctx context.Context, msgCtx *MessageContext,
+	originalMsg *chat.Message, trackID string) {
 	// Claimed, not merely checked. Between asking and recording lies an
 	// approval round trip, and two people asking for the same track both got
 	// through that gap and both were approved.

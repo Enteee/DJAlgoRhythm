@@ -394,8 +394,8 @@ class Room {
     this.#send({ type: 'setName', name: trimmed });
   }
 
-  answer(questionId, { approved = false, answer = '' } = {}) {
-    this.#send({ type: 'answer', questionId, approved, answer });
+  answer(questionId, { approved = false, answer = '', choice } = {}) {
+    this.#send({ type: 'answer', questionId, approved, answer, choice });
   }
 
   /** Throttled so each keystroke does not become a frame. */

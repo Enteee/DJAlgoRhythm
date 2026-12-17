@@ -20,6 +20,12 @@ var frenchMessages = map[string]string{
 	"error.playlist.add_failed":      "Je n'ai pas réussi à ajouter le morceau à la playlist.",
 
 	// Questions and prompts
+	"prompt.alternatives":  "Pas celui-là ? Peut-être l'un de ceux-ci :\n\n%[1]s\n\nLequel tu veux ?",
+	"prompt.alternative":   "%[1]d. [%[3]s de %[2]s](%[4]s)%[5]s%[6]s",
+	"prompt.none_of_those": "Aucun de ceux-là",
+	"prompt.refine_request": "Dommage, je ne l'ai pas trouvé. " +
+		"Réessaie avec l'artiste et le titre, ou envoie-moi le lien Spotify du morceau. " +
+		"Tu peux le chercher ici : [chercher sur Spotify](%[1]s)",
 	"prompt.which_song": "De quel morceau tu parles ?",
 	"prompt.enhanced_approval": "🎵 Trouvé : [%[2]s de %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Ambiance : %[6]s\n\n" +
 		"C'est bien celui-là ?",

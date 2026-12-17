@@ -28,6 +28,9 @@ const (
 	ReactionYawning    Reaction = "🥱"
 )
 
+// NoChoice is what AwaitChoice returns when the question timed out.
+const NoChoice = -1
+
 // Role describes a member's privilege level within a chat room.
 type Role string
 
@@ -109,6 +112,12 @@ type Frontend interface {
 	// AwaitApproval asks the origin message's sender to confirm a track.
 	// Only that sender's answer counts. Returns false on timeout.
 	AwaitApproval(ctx context.Context, origin *Message, prompt i18n.Text, timeoutSec int) (approved bool, err error)
+
+	// AwaitChoice asks the origin message's sender to pick one of options,
+	// shown as buttons under prompt. Only that sender's answer counts. Returns
+	// the chosen option's index, or NoChoice on timeout.
+	AwaitChoice(ctx context.Context, origin *Message, prompt i18n.Text, options []i18n.Text,
+		timeoutSec int) (choice int, err error)
 
 	// AwaitAdminApproval asks the room's admins to approve a track; the first
 	// answer wins. Returns false on timeout.

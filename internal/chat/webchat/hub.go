@@ -36,6 +36,7 @@ var (
 	errUnknownQuestion = errors.New("webchat: unknown or already answered question")
 	errNotYourQuestion = errors.New("webchat: question is addressed to someone else")
 	errAdminOnly       = errors.New("webchat: administrators only")
+	errInvalidChoice   = errors.New("webchat: not one of the options")
 	errEmptyMessage    = errors.New("webchat: message is empty")
 	errNameRequired    = errors.New("webchat: choose a display name first")
 	errNoQueueControl  = errors.New("webchat: queue control is unavailable")
@@ -98,10 +99,13 @@ type pendingQuestion struct {
 	// targetUser, when non-empty, is the only user whose answer counts.
 	targetUser string
 	// adminOnly restricts answering to administrators.
-	adminOnly  bool
-	boolAnswer chan bool
-	textAnswer chan string
-	resolved   bool
+	adminOnly bool
+	// options are a choice question's button labels.
+	options      []i18n.Text
+	boolAnswer   chan bool
+	textAnswer   chan string
+	choiceAnswer chan int
+	resolved     bool
 }
 
 // QueueController is the playback control the web chat needs. It is satisfied
@@ -264,7 +268,7 @@ func (h *Hub) reactionsFor(messageID string) []wireReaction {
 //
 // The prompt is not carried: it is the message's own text, and neither client
 // ever read the duplicate copy this used to send.
-func (h *Hub) questionFor(msg *storedMessage) *wireQuestion {
+func (h *Hub) questionFor(msg *storedMessage, l *i18n.Localizer) *wireQuestion {
 	if msg.questionID == "" {
 		return nil
 	}
@@ -274,11 +278,17 @@ func (h *Hub) questionFor(msg *storedMessage) *wireQuestion {
 		return nil
 	}
 
+	var options []string
+	for _, option := range question.options {
+		options = append(options, l.Render(option))
+	}
+
 	return &wireQuestion{
 		ID:        question.id,
 		Kind:      question.kind,
 		TargetID:  question.targetUser,
 		AdminOnly: question.adminOnly,
+		Options:   options,
 	}
 }
 
@@ -305,7 +315,7 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 		Timestamp:  msg.timestamp.UnixMilli(),
 		Private:    msg.visibleTo != "",
 		Reactions:  h.reactionsFor(msg.id),
-		Question:   h.questionFor(msg),
+		Question:   h.questionFor(msg, l),
 	}
 }
 

@@ -31,6 +31,34 @@ func (f *Frontend) AwaitApproval(ctx context.Context, origin *chat.Message, prom
 	return waitForBool(ctx, question, timeoutSec), nil
 }
 
+// AwaitChoice asks the origin message's sender to pick one of options. Like
+// AwaitApproval the prompt is private to them and quotes their request; the
+// options are buttons, labeled in the sender's language.
+func (f *Frontend) AwaitChoice(ctx context.Context, origin *chat.Message, prompt i18n.Text,
+	options []i18n.Text, timeoutSec int) (int, error) {
+	question, _ := f.hub.postQuestion(&questionSpec{
+		kind:       questionChoice,
+		prompt:     prompt,
+		targetUser: origin.SenderID,
+		replyTo:    origin.ID,
+		recipients: []string{origin.SenderID},
+		options:    options,
+	})
+	defer f.hub.retireQuestion(question)
+
+	timeout := time.NewTimer(time.Duration(timeoutSec) * time.Second)
+	defer timeout.Stop()
+
+	select {
+	case choice := <-question.choiceAnswer:
+		return choice, nil
+	case <-timeout.C:
+		return chat.NoChoice, nil
+	case <-ctx.Done():
+		return chat.NoChoice, nil
+	}
+}
+
 // AwaitAdminApproval asks the room's administrators to approve a track. Each
 // administrator gets a private prompt, so the decision stays out of the room's
 // view; the first answer wins.
