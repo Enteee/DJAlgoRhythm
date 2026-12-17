@@ -4,7 +4,9 @@
   // nothing on it is interactive: what is playing, what is next, the chat as
   // it happens, and the QR code that gets a phone into it: the WiFi's when there
   // is one, since its captive portal opens the chat, otherwise the chat's own.
+  import LyricsBar from './lib/LyricsBar.svelte';
   import Message from './lib/Message.svelte';
+  import ProgressBar from './lib/ProgressBar.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import Qr from './lib/Qr.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
@@ -58,6 +60,10 @@
   // ?demo moves the background as if something were playing, to judge the
   // looks on a beamer without music.
   const demo = params.has('demo');
+  // ?lyricsdebug shows how the lyrics' timing check is going.
+  const lyricsDebug = params.has('lyricsdebug');
+  /** The lyrics bar's height, kept free at the bottom so it covers nothing. */
+  let lyricsHeight = $state(0);
   const look = $derived.by(() => {
     if (LOOKS.includes(pinnedLook)) return pinnedLook;
 
@@ -84,7 +90,7 @@
 
 <Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} />
 
-<div class="screen">
+<div class="screen" style:padding-bottom={lyricsHeight ? `calc(${lyricsHeight}px + 0.5rem)` : null}>
   <section class="now" aria-label={t('screen.nowPlaying')}>
     <SpotifyBanner />
 
@@ -96,6 +102,7 @@
           {:else}
             <div class="cover placeholder" aria-hidden="true">♪</div>
           {/if}
+          <ProgressBar {track} />
           <h1 class="title">{track.title}</h1>
           <p class="artist">{track.artist}</p>
           {#if track.requestedBy}
@@ -175,6 +182,8 @@
     {/if}
   </aside>
 </div>
+
+<LyricsBar {audio} debug={lyricsDebug} bind:height={lyricsHeight} />
 
 <style>
   /* Scale with the display rather than the browser default: the same page has

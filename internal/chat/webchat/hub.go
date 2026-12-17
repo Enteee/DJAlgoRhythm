@@ -153,6 +153,9 @@ type Hub struct {
 	nowPlaying *wireNowPlaying
 	// queue is the latest queue snapshot, kept here for the same reason.
 	queue *wireQueue
+	// lyrics and playback are the latest snapshots, for the same reason.
+	lyrics   *wireLyrics
+	playback *wirePlayback
 	// spotifyLogin is the Spotify consent URL while the bot is not logged in,
 	// and empty once it is (or when nobody ever said otherwise).
 	spotifyLogin string
@@ -606,4 +609,23 @@ func (h *Hub) publishNowPlaying(track *wireNowPlaying) {
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventNowPlaying, NowPlaying: track, NowPlayingKnown: true})
+}
+
+// publishLyrics records the playing track's lyrics and sends them to every
+// client.
+func (h *Hub) publishLyrics(lyrics *wireLyrics) {
+	h.mu.Lock()
+	h.lyrics = lyrics
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventLyrics, Lyrics: lyrics})
+}
+
+// publishPlayback records a moment of playback and sends it to every client.
+func (h *Hub) publishPlayback(state *wirePlayback) {
+	h.mu.Lock()
+	h.playback = state
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventPlayback, Playback: state})
 }

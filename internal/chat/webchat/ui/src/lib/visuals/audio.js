@@ -72,6 +72,63 @@ export function bandEdges(count, sampleRate, fftSize, [low, high] = SPECTRUM_HZ)
   return edges;
 }
 
+/** Where most sung energy lies, and the music range it is measured against. */
+const VOICE_HZ = [300, 3000];
+const MUSIC_HZ = [60, 12000];
+/** The analyser's byte scale: 0 is minDecibels, 255 maxDecibels (defaults). */
+const MIN_DB = -100;
+const MAX_DB = -30;
+/**
+ * Below this average byte level over the music range the box hears nothing
+ * worth judging: silence, or the music playing elsewhere (a Chromecast group).
+ */
+const AUDIBLE_LEVEL = 24;
+
+/**
+ * Whether a frame carries music at all, from its average byte level over the
+ * music range.
+ *
+ * @param {Uint8Array} bins getByteFrequencyData output
+ */
+export function audible(bins, sampleRate, fftSize) {
+  const hzPerBin = sampleRate / fftSize;
+  const from = Math.ceil(MUSIC_HZ[0] / hzPerBin);
+  const to = Math.min(bins.length - 1, Math.floor(MUSIC_HZ[1] / hzPerBin));
+  let sum = 0;
+
+  for (let bin = from; bin <= to; bin++) sum += bins[bin];
+
+  return sum / (to - from + 1) >= AUDIBLE_LEVEL;
+}
+
+/**
+ * The share of the music's power that lies where voices sing, 0-1. It rises
+ * while someone sings and falls in instrumental passages, which is what the
+ * big screen compares with the lyrics' timing. Not a voice detector: a lead
+ * guitar raises it too, which is why only the correlation over half a minute
+ * counts, never a single reading.
+ *
+ * @param {Uint8Array} bins getByteFrequencyData output
+ * @returns {number}
+ */
+export function vocalRatio(bins, sampleRate, fftSize) {
+  const hzPerBin = sampleRate / fftSize;
+  const power = (byte) => 10 ** ((MIN_DB + (byte / 255) * (MAX_DB - MIN_DB)) / 10);
+
+  let voice = 0;
+  let total = 0;
+
+  for (let bin = Math.ceil(MUSIC_HZ[0] / hzPerBin); bin <= MUSIC_HZ[1] / hzPerBin && bin < bins.length; bin++) {
+    const p = power(bins[bin]);
+    const hz = bin * hzPerBin;
+
+    total += p;
+    if (hz >= VOICE_HZ[0] && hz <= VOICE_HZ[1]) voice += p;
+  }
+
+  return total > 0 ? voice / total : 0;
+}
+
 export class AudioLevels {
   /** Whether real audio is driving the levels. */
   active = false;
@@ -182,6 +239,26 @@ export class AudioLevels {
     if (beat) this.#lastBeat = now;
 
     return { bass, mid, high, beat };
+  }
+
+  /**
+   * The current vocalRatio and whether anything is audible, or null without a
+   * real source (nothing to check lyrics against). Reads a fresh frame of its
+   * own, so it can be sampled on a timer independent of the animation.
+   *
+   * @returns {{ratio: number, audible: boolean} | null}
+   */
+  vocal() {
+    if (!this.active) return null;
+
+    this.#analyser.getByteFrequencyData(this.#bins);
+
+    const rate = this.#context.sampleRate;
+
+    return {
+      ratio: vocalRatio(this.#bins, rate, FFT_SIZE),
+      audible: audible(this.#bins, rate, FFT_SIZE),
+    };
   }
 
   /**

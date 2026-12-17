@@ -38,6 +38,19 @@ class Room {
    */
   nowPlaying = $state(null);
   /**
+   * The playing track's synced lyrics; lines is empty when it has none.
+   *
+   * @type {{trackId: string, lines: Array<{atMs: number, text: string}>} | null}
+   */
+  lyrics = $state(null);
+  /**
+   * The last playback position the server sent, stamped with when it
+   * arrived; lib/lyrics.js counts on from there.
+   *
+   * @type {{trackId: string, positionMs: number, playing: boolean, receivedAt: number} | null}
+   */
+  playback = $state(null);
+  /**
    * The upcoming queue, committed entries first. Arrives as a snapshot in
    * hello and whole on every change, like presence and now-playing.
    *
@@ -196,6 +209,12 @@ class Room {
       case 'queue':
         this.queue = event.queue?.entries ?? [];
         break;
+      case 'lyrics':
+        this.lyrics = event.lyrics ?? null;
+        break;
+      case 'playback':
+        this.#applyPlayback(event.playback);
+        break;
       case 'spotify':
         this.spotify = event.spotify ?? { connected: true };
         break;
@@ -247,6 +266,12 @@ class Room {
     }
     if (event.queue) {
       this.queue = event.queue.entries ?? [];
+    }
+    if (event.lyrics) {
+      this.lyrics = event.lyrics;
+    }
+    if (event.playback) {
+      this.#applyPlayback(event.playback);
     }
     if (event.spotify) {
       this.spotify = event.spotify;
@@ -324,6 +349,11 @@ class Room {
     this.#noticeTimer = setTimeout(() => {
       this.notice = null;
     }, NOTICE_CLEAR_MS);
+  }
+
+  /** Stamps a position with its arrival, which is what counting on needs. */
+  #applyPlayback(playback) {
+    this.playback = playback ? { ...playback, receivedAt: performance.now() } : null;
   }
 
   /**

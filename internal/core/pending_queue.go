@@ -47,9 +47,9 @@ type PendingEntry struct {
 	// Votes records each voter's direction so a vote can be changed or undone,
 	// and so one person cannot vote twice.
 	Votes map[string]int
-	// sequence preserves insertion order, which breaks score ties so an
+	// Sequence preserves insertion order, which breaks score ties so an
 	// unvoted room behaves like a plain first-in-first-out queue.
-	sequence int64
+	Sequence int64
 	QueuedAt time.Time
 }
 
@@ -72,11 +72,76 @@ type pendingQueue struct {
 	entries  []*PendingEntry
 	sequence int64
 	nextID   int64
+	// changed is signaled after every change, for whoever saves the queue;
+	// one buffered slot coalesces a burst into one save.
+	changed chan struct{}
 }
 
 // newPendingQueue returns an empty queue.
 func newPendingQueue() *pendingQueue {
-	return &pendingQueue{}
+	return &pendingQueue{changed: make(chan struct{}, 1)}
+}
+
+// changedLocked signals a change without ever blocking. Callers hold q.mu.
+func (q *pendingQueue) changedLocked() {
+	q.notifyChanged()
+}
+
+// notifyChanged signals a change to something saved along with the queue.
+func (q *pendingQueue) notifyChanged() {
+	select {
+	case q.changed <- struct{}{}:
+	default:
+	}
+}
+
+// saved returns everything a restart needs to carry on: the entries in order,
+// and the counters that keep new IDs and tie-breaks after the restored ones.
+func (q *pendingQueue) saved() (entries []PendingEntry, nextID, sequence int64) {
+	entries = q.snapshot()
+
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	return entries, q.nextID, q.sequence
+}
+
+// restore puts back a saved queue, keeping only entries keep accepts, and
+// reports how many it kept. Entries a fresh process has already gained (none,
+// normally) stay; a saved track already waiting is not added twice.
+func (q *pendingQueue) restore(saved *SavedQueue, keep func(*PendingEntry) bool) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	q.nextID = max(q.nextID, saved.NextID)
+	q.sequence = max(q.sequence, saved.Sequence)
+
+	waiting := make(map[string]bool, len(q.entries))
+	for _, entry := range q.entries {
+		waiting[entry.Track.ID] = true
+	}
+
+	kept := 0
+
+	for i := range saved.Entries {
+		entry := saved.Entries[i]
+		if waiting[entry.Track.ID] || !keep(&entry) {
+			continue
+		}
+
+		if entry.Votes == nil {
+			entry.Votes = make(map[string]int)
+		}
+
+		waiting[entry.Track.ID] = true
+		q.entries = append(q.entries, &entry)
+		kept++
+	}
+
+	q.sortLocked()
+	q.changedLocked()
+
+	return kept
 }
 
 // add appends a request.
@@ -105,12 +170,13 @@ func (q *pendingQueue) add(track *Track, requestedBy string) *PendingEntry {
 		Track:       *track,
 		RequestedBy: requestedBy,
 		Votes:       make(map[string]int),
-		sequence:    q.sequence,
+		Sequence:    q.sequence,
 		QueuedAt:    time.Now(),
 	}
 
 	q.entries = append(q.entries, entry)
 	q.sortLocked()
+	q.changedLocked()
 
 	return entry
 }
@@ -143,6 +209,7 @@ func (q *pendingQueue) vote(entryID, userID string, direction int) error {
 
 	entry.Score += direction - previous
 	q.sortLocked()
+	q.changedLocked()
 
 	return nil
 }
@@ -158,6 +225,7 @@ func (q *pendingQueue) remove(entryID string) (*PendingEntry, error) {
 		}
 
 		q.entries = append(q.entries[:i], q.entries[i+1:]...)
+		q.changedLocked()
 
 		return entry, nil
 	}
@@ -182,6 +250,7 @@ func (q *pendingQueue) promote(trackID string) *PendingEntry {
 		}
 
 		q.entries = append(q.entries[:i], q.entries[i+1:]...)
+		q.changedLocked()
 
 		return entry
 	}
@@ -247,7 +316,7 @@ func (q *pendingQueue) sortLocked() {
 			return left.Score > right.Score
 		}
 
-		return left.sequence < right.sequence
+		return left.Sequence < right.Sequence
 	})
 }
 
@@ -313,6 +382,7 @@ func (q *pendingQueue) setVote(entryID, userID string, direction int) error {
 
 	entry.Score += direction - previous
 	q.sortLocked()
+	q.changedLocked()
 
 	return nil
 }

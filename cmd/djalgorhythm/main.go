@@ -26,6 +26,9 @@ import (
 	httpserver "djalgorhythm/internal/http"
 	"djalgorhythm/internal/i18n"
 	"djalgorhythm/internal/llm"
+	"djalgorhythm/internal/lyrics"
+	"djalgorhythm/internal/playback"
+	"djalgorhythm/internal/queuedb"
 	"djalgorhythm/internal/spotify"
 	"djalgorhythm/internal/store"
 )
@@ -93,6 +96,10 @@ func init() {
 		"Write the guest and admin invite links to this file as JSON at startup")
 	rootCmd.PersistentFlags().String("webchat-devices-socket", "",
 		"Unix socket of the appliance's network helper; enables the admins' Devices panel")
+	rootCmd.PersistentFlags().Bool("lyrics", true,
+		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view")
+	rootCmd.PersistentFlags().String("playback-state-file", "",
+		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
 	rootCmd.PersistentFlags().String("wifi-ssid", "",
 		"Party WiFi name, shown as a join QR code on the /chat/screen big-screen view")
 	rootCmd.PersistentFlags().String("wifi-psk", "",
@@ -129,6 +136,8 @@ func init() {
 		"Shadow queue maintenance interval in minutes")
 	rootCmd.PersistentFlags().Int("shadow-queue-max-age-mins", defaultShadowQueueMaxAgeMinutes,
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
+	rootCmd.PersistentFlags().String("queue-db", "",
+		"SQLite file the room's waiting requests are kept in across restarts; empty keeps them in memory only")
 	rootCmd.PersistentFlags().Int("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
 		"How long a played track stays out of the playlist walk before it may come round again, in hours")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
@@ -196,6 +205,8 @@ func configureChat(cfg *core.Config) {
 	cfg.Webchat.OpenJoin = viper.GetBool("webchat-open-join")
 	cfg.Webchat.InviteFile = viper.GetString("webchat-invite-file")
 	cfg.Webchat.DevicesSocket = viper.GetString("webchat-devices-socket")
+	cfg.Webchat.Lyrics = viper.GetBool("lyrics")
+	cfg.Webchat.PlaybackStateFile = viper.GetString("playback-state-file")
 	cfg.Webchat.WifiSSID = viper.GetString("wifi-ssid")
 	cfg.Webchat.WifiPSK = viper.GetString("wifi-psk")
 }
@@ -269,6 +280,7 @@ func configureApp(cfg *core.Config) {
 			cfg.App.ShadowQueueMaxAgeMinutes, core.DefaultShadowQueueMaxAgeMinutes)
 		cfg.App.ShadowQueueMaxAgeMinutes = core.DefaultShadowQueueMaxAgeMinutes
 	}
+	cfg.App.QueueDBPath = viper.GetString("queue-db")
 	cfg.App.CommittedTrackMaxAgeHours = viper.GetInt("committed-track-max-age-hours")
 	if cfg.App.CommittedTrackMaxAgeHours <= 0 {
 		fmt.Printf("Warning: Invalid committed track max age (%d), using default (%d)\n",
@@ -380,17 +392,17 @@ type services struct {
 func initializeServices(ctx context.Context) (*services, error) {
 	dedup := store.NewDedupStore(defaultDedupStoreCapacity, defaultDedupStoreFalsePositiveRate)
 
-	selected, err := createWebchatFrontend()
-	if err != nil {
-		return nil, err
-	}
-
 	llmProvider, err := createLLMProvider(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	spotifyClient := spotify.NewClient(&config.Spotify, logger.Named("spotify"), llmProvider)
+
+	selected, err := createWebchatFrontend(playbackSource(spotifyClient))
+	if err != nil {
+		return nil, err
+	}
 
 	// Create music link manager for multi-provider support.
 	musicLinkMgr := core.NewMusicLinkManagerAdapter()
@@ -408,6 +420,15 @@ func initializeServices(ctx context.Context) (*services, error) {
 	httpServer := httpserver.NewServer(&config.Server, logger.Named("http"), mounts...)
 	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
+
+	if config.App.QueueDBPath != "" {
+		queueDB, err := queuedb.Open(ctx, config.App.QueueDBPath)
+		if err != nil {
+			return nil, fmt.Errorf("queue database: %w", err)
+		}
+
+		dispatcher.SetQueueStore(queueDB)
+	}
 
 	// The playback polls stay idle until something registers interest, which is
 	// what these two do.
@@ -439,8 +460,35 @@ type chatFrontend struct {
 	controlWith func(webchat.QueueController)
 }
 
-func createWebchatFrontend() (*chatFrontend, error) {
+// playbackSourcePollEvery is how often the Web API is asked for the position
+// when the Spotify app's own is not available; the lyrics count on in between.
+const playbackSourcePollEvery = 3 * time.Second
+
+// playbackSource is where lyrics take the position from: the file the
+// appliance's helper writes from the Spotify app (precise, local), else the
+// Web API (coarse, rate-limited).
+func playbackSource(spotifyClient *spotify.Client) playback.Source {
+	api := &playback.Throttled{
+		Source: playback.SourceFunc(spotifyClient.PlaybackState),
+		Every:  playbackSourcePollEvery,
+	}
+
+	if config.Webchat.PlaybackStateFile == "" {
+		return api
+	}
+
+	return playback.Fallback{Primary: playback.FileSource{Path: config.Webchat.PlaybackStateFile}, Secondary: api}
+}
+
+func createWebchatFrontend(position playback.Source) (*chatFrontend, error) {
 	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
+
+	// An interface holding a nil *lyrics.Client is not nil, so it is only
+	// set when lyrics are on.
+	var finder webchat.LyricsFinder
+	if config.Webchat.Lyrics {
+		finder = lyrics.NewClient(lyrics.DefaultBaseURL)
+	}
 
 	frontend, err := webchat.NewFrontend(&webchat.Config{
 		PublicURL:         publicURL,
@@ -453,6 +501,8 @@ func createWebchatFrontend() (*chatFrontend, error) {
 		WifiSSID:          config.Webchat.WifiSSID,
 		WifiPSK:           config.Webchat.WifiPSK,
 		DevicesSocket:     config.Webchat.DevicesSocket,
+		Lyrics:            finder,
+		Playback:          position,
 	}, logger.Named("webchat"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
@@ -741,7 +791,7 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret,\n")
 	content.WriteString("##      --webchat-open-join, --webchat-invite-file, --webchat-devices-socket,\n")
-	content.WriteString("##      --wifi-ssid, --wifi-psk\n")
+	content.WriteString("##      --wifi-ssid, --wifi-psk, --lyrics, --playback-state-file\n")
 
 	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
 	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
@@ -767,6 +817,12 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## can read the password. The appliance's access point uses the same two.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-ssid"))
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-psk"))
+	content.WriteString("## Time-synced lyrics on /chat/screen, looked up on lrclib.net (each playing\n")
+	content.WriteString("## track's artist, title, album and duration are sent there). Default: true\n")
+	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("lyrics"))
+	content.WriteString("## File the Spotify app's own playback position is written to, for lyrics in\n")
+	content.WriteString("## time. Empty uses the Web API's, which is coarser. Appliance only.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("playback-state-file"))
 
 	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
 
@@ -919,7 +975,8 @@ func generateAppQueueSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Queue Management - Ensures continuous playback\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --queue-ahead-duration-secs, --queue-push-lead-secs, --queue-check-interval-secs\n")
+	content.WriteString("## CLI: --queue-ahead-duration-secs, --queue-push-lead-secs, --queue-check-interval-secs,\n")
+	content.WriteString("##      --queue-db\n")
 
 	queueAheadDefault := getDefaultValueString(cmd, "queue-ahead-duration-secs")
 	queuePushLeadDefault := getDefaultValueString(cmd, "queue-push-lead-secs")
@@ -936,6 +993,10 @@ func generateAppQueueSection(content *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("queue-check-interval-secs"), queueCheckDefault)
 	content.WriteString("## Warning timeout for queue sync issues (default: 30)\n")
 	fmt.Fprintf(content, "%s=30\n", flagToEnvVar("queue-sync-warning-timeout-minutes"))
+	content.WriteString("## SQLite file the waiting requests (order, votes, who asked) are saved to\n")
+	content.WriteString("## after every change and restored from at startup. Empty keeps them in\n")
+	content.WriteString("## memory only, and a restart loses them.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("queue-db"))
 	content.WriteString("\n")
 }
 

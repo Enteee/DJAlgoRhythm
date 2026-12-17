@@ -11,6 +11,7 @@ import (
 	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/i18n"
+	"djalgorhythm/internal/playback"
 )
 
 const (
@@ -58,6 +59,12 @@ type Config struct {
 	DevicesSocket string
 	// Devices overrides DevicesSocket with a controller of its own; for tests.
 	Devices DeviceController
+	// Lyrics finds synced lyrics for the playing track, for the big screen;
+	// nil turns lyrics off.
+	Lyrics LyricsFinder
+	// Playback reports where in the playing track playback is; the screen's
+	// progress bar and the lyrics follow it.
+	Playback playback.Source
 }
 
 // Frontend is a self-hosted web chat that implements chat.Frontend.
@@ -69,6 +76,7 @@ type Frontend struct {
 	sessions  *sessionCodec
 	invites   *invites
 	art       *artStore
+	lyrics    *lyricsTracker
 
 	mu      sync.RWMutex
 	baseCtx context.Context //nolint:containedctx // bounds async queue-decision waiters
@@ -124,6 +132,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 		sessions:  newSessionCodec(secret, isHTTPS(config.PublicURL)),
 		invites:   invites,
 		art:       art,
+		lyrics:    newLyricsTracker(config.Lyrics, config.Playback, hub, logger),
 		baseCtx:   context.Background(),
 	}, nil
 }
@@ -167,6 +176,10 @@ func (f *Frontend) Start(ctx context.Context) error {
 // canceled, which is the contract the dispatcher depends on.
 func (f *Frontend) Listen(ctx context.Context, handler func(*chat.Message)) error {
 	f.hub.setMessageHandler(handler)
+
+	if f.lyrics != nil {
+		go f.lyrics.run(ctx)
+	}
 
 	<-ctx.Done()
 
@@ -300,6 +313,14 @@ func (f *Frontend) Close() {
 // needs is a persistent panel to render into rather than a chat transcript.
 // main.go wires it to the dispatcher's now-playing observer.
 func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
+	if f.lyrics != nil {
+		f.mu.RLock()
+		ctx := f.baseCtx
+		f.mu.RUnlock()
+
+		f.lyrics.trackChanged(ctx, track)
+	}
+
 	if track == nil {
 		f.hub.publishNowPlaying(nil)
 
@@ -307,6 +328,8 @@ func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 	}
 
 	wire := &wireNowPlaying{
+		TrackID:     track.TrackID,
+		DurationMs:  track.Duration.Milliseconds(),
 		Title:       track.Title,
 		Artist:      track.Artist,
 		Album:       track.Album,

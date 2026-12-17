@@ -469,6 +469,12 @@ in
           box.sleep(15)
           box.screenshot("big-screen")
 
+      with subtest("the Spotify app's position is published for the lyrics"):
+          # Spotify does not play in a VM, so no state.json appears; the
+          # helper runs and the service can read where it would write.
+          box.wait_until_succeeds("pgrep -u dj -f djalgorhythm-playback", timeout=60)
+          box.succeed("test \"$(stat -c '%a %U %G' /run/djalgorhythm-player)\" = '750 dj djalgorhythm'")
+
       with subtest("the big screen can hear the music, and only it"):
           # The virtual microphone the background listens to is offered as a
           # source where Chromium looks for one: PipeWire's PulseAudio side.

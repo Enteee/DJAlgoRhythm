@@ -68,6 +68,11 @@ type WebchatConfig struct {
 	// DevicesSocket, when set, is the appliance network helper's Unix socket,
 	// and admins get a Devices panel to grant WiFi devices internet.
 	DevicesSocket string
+	// Lyrics shows time-synced lyrics from lrclib.net on the big screen.
+	Lyrics bool
+	// PlaybackStateFile is where the appliance's helper writes the Spotify
+	// app's playback position; empty falls back to the Web API's.
+	PlaybackStateFile string
 	// WifiSSID and WifiPSK describe the network guests join, shown as a QR
 	// code on the big screen. Empty SSID shows none. Everyone in the room can
 	// read them, so only set them for a network the room may share.
@@ -172,10 +177,13 @@ type AppConfig struct {
 	QueueCheckIntervalSecs             int // Queue check interval in seconds
 	ShadowQueueMaintenanceIntervalSecs int // Shadow queue maintenance interval in seconds
 	ShadowQueueMaxAgeMinutes           int // Ceiling on how long a queued track may sit unreconciled
-	CommittedTrackMaxAgeHours          int // How long a played track stays out of the playlist walk
-	QueueSyncWarningTimeoutMinutes     int // Timeout for queue sync warning in minutes
-	FloodLimitPerMinute                int // Maximum messages per user per minute (default: 6)
-	NowPlayingIntervalSecs             int // How often to refresh the now-playing display
+	// QueueDBPath is the SQLite file the waiting requests are kept in across
+	// restarts; empty keeps them in memory only.
+	QueueDBPath                    string
+	CommittedTrackMaxAgeHours      int // How long a played track stays out of the playlist walk
+	QueueSyncWarningTimeoutMinutes int // Timeout for queue sync warning in minutes
+	FloodLimitPerMinute            int // Maximum messages per user per minute (default: 6)
+	NowPlayingIntervalSecs         int // How often to refresh the now-playing display
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.
@@ -185,6 +193,7 @@ func DefaultConfig() *Config {
 		Chat: ChatConfig{},
 		Webchat: WebchatConfig{
 			HistoryLimit: DefaultWebchatHistoryLimit,
+			Lyrics:       true,
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config

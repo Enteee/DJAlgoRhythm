@@ -29,6 +29,9 @@ type NowPlaying struct {
 	Album   string
 	// ArtworkURL is the album cover, empty when the release has none.
 	ArtworkURL string
+	// Duration is the track's length. Lyrics are matched by it: the versions
+	// of one song (radio edit, album, live) differ in length.
+	Duration time.Duration
 	// RequestedBy is the display name of whoever asked for this track, empty
 	// when unknown. It is only known for tracks requested during this run:
 	// anything already in the playlist at startup, anything the bot queued
@@ -75,6 +78,7 @@ func (d *Dispatcher) rememberRequester(trackID, requesterName string) {
 	}
 
 	d.requesters.Add(trackID, requesterName)
+	d.pending.notifyChanged() // saved with the queue
 }
 
 // requesterFor returns who asked for a track, or "" when unknown.
@@ -185,6 +189,7 @@ func (d *Dispatcher) readNowPlaying(ctx context.Context) (*NowPlaying, bool) {
 		Artist:      track.Artist,
 		Album:       track.Album,
 		ArtworkURL:  track.ArtworkURL,
+		Duration:    track.Duration,
 		RequestedBy: d.requesterFor(track.ID),
 	}, true
 }

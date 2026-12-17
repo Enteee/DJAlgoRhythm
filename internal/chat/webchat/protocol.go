@@ -54,6 +54,10 @@ const (
 	eventSpotify = "spotify"
 	// eventDevices answers an admin's listDevices with the WiFi's devices.
 	eventDevices = "devices"
+	// eventLyrics carries the playing track's synced lyrics, or none.
+	eventLyrics = "lyrics"
+	// eventPlayback carries where in the playing track playback is.
+	eventPlayback = "playback"
 )
 
 // Client-to-server envelope types.
@@ -115,6 +119,27 @@ type wireReaction struct {
 	Users     []string `json:"users"`
 }
 
+// wireLyrics are one track's synced lyrics.
+type wireLyrics struct {
+	TrackID string          `json:"trackId"`
+	Lines   []wireLyricLine `json:"lines"`
+}
+
+// wireLyricLine is a line and when it starts; empty text marks a pause.
+type wireLyricLine struct {
+	AtMs int64  `json:"atMs"`
+	Text string `json:"text"`
+}
+
+// wirePlayback is a moment of playback. Clients count on from when it
+// arrives, which on the box itself is within milliseconds of when it was
+// measured.
+type wirePlayback struct {
+	TrackID    string `json:"trackId"`
+	PositionMs int64  `json:"positionMs"`
+	Playing    bool   `json:"playing"`
+}
+
 // wireQuestion is a prompt awaiting an answer.
 type wireQuestion struct {
 	ID     string `json:"id"`
@@ -148,9 +173,15 @@ type wireMessage struct {
 // wireNowPlaying is the currently playing track as seen by clients. A nil
 // *wireNowPlaying means nothing is playing.
 type wireNowPlaying struct {
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
-	Album  string `json:"album,omitempty"`
+	// TrackID matches the playback events' trackId, so a position is only
+	// ever drawn against the track it belongs to.
+	TrackID string `json:"trackId,omitempty"`
+	Title   string `json:"title"`
+	Artist  string `json:"artist"`
+	Album   string `json:"album,omitempty"`
+	// DurationMs is the track's length, zero when unknown: the screen's
+	// progress bar measures against it.
+	DurationMs int64 `json:"durationMs,omitempty"`
 	// RequestedBy is empty when nobody in this run asked for the track.
 	RequestedBy string `json:"requestedBy,omitempty"`
 	// ArtPath is a same-origin path this server proxies the album cover from,
@@ -238,6 +269,12 @@ type serverEvent struct {
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.
 	Wifi *wireWifi `json:"wifi,omitempty"`
+	// Lyrics are sent in hello and whenever the playing track's lyrics are
+	// known; Lines is empty when it has none.
+	Lyrics *wireLyrics `json:"lyrics,omitempty"`
+	// Playback is sent in hello and whenever the position is news: a new
+	// track, play or pause, a seek, and every few seconds.
+	Playback *wirePlayback `json:"playback,omitempty"`
 	// DeviceControl tells an admin's hello that the Devices panel works here.
 	DeviceControl bool `json:"deviceControl,omitempty"`
 	// Devices answers listDevices; a pointer so an empty list still arrives.

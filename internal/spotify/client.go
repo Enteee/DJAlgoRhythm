@@ -20,6 +20,7 @@ import (
 
 	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/netx"
+	"djalgorhythm/internal/playback"
 	"djalgorhythm/pkg/fuzzy"
 	"djalgorhythm/pkg/text"
 )
@@ -1321,6 +1322,31 @@ func (c *Client) GetCurrentTrackRemainingTime(ctx context.Context) (time.Duratio
 		zap.Int("durationMs", state.Item.Duration))
 
 	return remaining, nil
+}
+
+// PlaybackState reports the playing track and how far into it playback is,
+// for lyrics. It is the coarse fallback to the Spotify app's own position
+// (playback.FileSource): one API round trip old, and a seek is only seen on
+// the next call.
+func (c *Client) PlaybackState(ctx context.Context) (playback.State, error) {
+	if c.client == nil {
+		return playback.State{}, playback.ErrUnavailable
+	}
+
+	state, err := c.client.PlayerState(ctx)
+	if err != nil {
+		return playback.State{}, fmt.Errorf("%w: %w", playback.ErrUnavailable, err)
+	}
+
+	if state == nil || state.Item == nil {
+		return playback.State{}, playback.ErrUnavailable
+	}
+
+	return playback.State{
+		TrackID:  string(state.Item.ID),
+		Position: time.Duration(state.Progress) * time.Millisecond,
+		Playing:  state.Playing,
+	}, nil
 }
 
 // HasActiveDevice checks if there are any active Spotify devices available for playback.

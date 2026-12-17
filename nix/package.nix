@@ -80,7 +80,7 @@ buildGoModule {
     ]) (fs.maybeMissing (uiRoot + "/node_modules"));
   };
 
-  vendorHash = "sha256-u3U/qVBv0ydLUBSJHJU4GcaiNnOtIK5Uo4PvpFR0bHg=";
+  vendorHash = "sha256-Ijs8TG6Vl1bABJnzykfPfVhJN5z+SbdsjbT/9wVNZlg=";
 
   # The network helper only matters on the appliance, but it is the same
   # module and costs a second small binary.

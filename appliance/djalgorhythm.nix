@@ -143,6 +143,8 @@ in
         --webchat-open-join \
         --webchat-invite-file /run/djalgorhythm/invites.json \
         --webchat-devices-socket ${cfg.devicesSocket} \
+        --playback-state-file ${cfg.playbackStateFile} \
+        --queue-db ${stateDir}/state.db \
         --log-format json
     '';
 

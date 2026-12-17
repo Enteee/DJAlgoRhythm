@@ -1,10 +1,12 @@
 <script>
   import { room } from './room.svelte.js';
+  import ProgressBar from './ProgressBar.svelte';
 
   const track = $derived(room.nowPlaying);
 </script>
 
 {#if track}
+  <div class="wrap">
   <div class="now" title={`${track.title} — ${track.artist}`}>
     <span class="note" aria-hidden="true">♪</span>
     <span class="text">
@@ -16,9 +18,17 @@
       {/if}
     </span>
   </div>
+  <ProgressBar {track} compact />
+  </div>
 {/if}
 
 <style>
+  .wrap {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
   .now {
     display: flex;
     align-items: baseline;

@@ -370,6 +370,16 @@ Two things exist because of that, and should not be removed:
 - `djalgorhythm-netd` (`netd.nix`, `internal/netd`) is the only root part the chat can drive: it
   keeps granted MACs in `/var/lib/djalgorhythm-netd/granted` and in the `granted` nft sets of
   the portal and isolation tables, and re-applies them when nftables reloads.
+- Karaoke lyrics: `internal/lyrics` finds them on LRCLIB and rejects any whose duration or timing
+  cannot be the playing version (Spotify's own lyrics are not in its public API; never use the
+  internal endpoint). The position comes from the Spotify app's MPRIS, which only the kiosk user's
+  session bus offers: `djalgorhythm-playback` (desktop.nix) writes it to `playbackStateFile`, and
+  `internal/playback` reads that, falling back to the Web API. The big screen checks the timing
+  against the vocal energy it hears (`ui/src/lib/lyrics.js`) and hides lyrics that fail.
+- The room's waiting requests survive restarts: `internal/queuedb` (pure-Go SQLite, no cgo) saves
+  them after every change through `core.QueueStore`, and `restoreQueue` drops on startup any whose
+  track the play history shows has played since. The appliance pins `--queue-db` to
+  `/var/lib/djalgorhythm/state.db`.
 - The appliance pins its own wiring (bind address, public URL, open join, invite file, token
   path, redirect URL) as flags or script exports so the env file cannot override them. A new
   config option the appliance depends on needs the same treatment in

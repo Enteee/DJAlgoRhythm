@@ -62,6 +62,12 @@ type Dispatcher struct {
 	pending *pendingQueue
 	queue   queueState
 
+	// queueStore keeps the waiting requests across restarts; nil keeps them
+	// in memory only.
+	queueStore QueueStore
+	// persistence is the save loop's lifetime: Stop ends it after a last save.
+	persistence persistenceState
+
 	messageContexts map[string]*MessageContext
 	contextMutex    sync.RWMutex
 
@@ -160,6 +166,11 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	// room's queue.
 	d.frontend.SetReactionHandler(d.handleReaction)
 
+	// The requests that were waiting when the last run ended, minus anything
+	// the play history just read shows has played since.
+	d.restoreQueue(ctx)
+	d.startQueuePersistence(ctx)
+
 	// Send startup message to the group
 	d.sendStartupMessage(ctx)
 
@@ -191,6 +202,8 @@ func (d *Dispatcher) Stop(ctx context.Context) error {
 	// told it to stop. Harmless at process exit, but it leaks in any test or
 	// embedding that builds a dispatcher and then discards it.
 	d.floodgate.Stop()
+
+	d.stopQueuePersistence(ctx)
 
 	return nil
 }

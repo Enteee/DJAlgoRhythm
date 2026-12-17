@@ -534,11 +534,14 @@ Flags:
       --llm-provider string                          LLM provider (openai, anthropic, ollama) - REQUIRED
       --log-format string                            log format (json, text) (default "text")
       --log-level string                             log level (debug, info, warn, error) (default "info")
+      --lyrics                                       Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view (default true)
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
       --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
+      --playback-state-file string                   File the Spotify app's playback position is written to (appliance); else the Web API's is used
       --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
       --queue-ahead-duration-secs int                How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)
+      --queue-db string                              SQLite file the room's waiting requests are kept in across restarts; empty keeps them in memory only
       --queue-push-lead-secs int                     How long before the current song ends the next one is handed to Spotify, in seconds (default 15)
       --queue-track-approval-timeout-secs int        Queue track approval timeout in seconds (default 30)
       --server-host string                           HTTP server host (default "127.0.0.1")
@@ -721,6 +724,16 @@ A party box you plug in: an Intel NUC that boots DJAlgoRhythm from a USB stick.
   now playing, the queue, the chat, and a QR code for the WiFi, whose portal opens the chat.
   **Every HDMI output shows the same picture**, so a beamer can be plugged in at any time.
   Behind it, a background in the cover's colours moves with the music the box is playing.
+- **Karaoke lyrics** run along the bottom of the big screen for songs that have time-synced
+  lyrics on [LRCLIB](https://lrclib.net). Only the version whose length matches is used. The
+  box then checks the timing against the singing it hears: lyrics that fit get a small offset
+  corrected, lyrics of a different take disappear. The position comes from the Spotify app
+  itself, to the millisecond. `?lyricsdebug` on `/chat/screen` shows the check;
+  `DJALGORHYTHM_LYRICS=false` turns lyrics off (artist, title, album and duration of each
+  playing song are otherwise sent to lrclib.net).
+- The room's **queue survives a reboot**: waiting requests, their votes and who asked are saved
+  to `/var/lib/djalgorhythm/state.db` (SQLite) after every change. Requests that Spotify played
+  while the box was off are dropped on startup.
 - The official **Spotify app** runs on the desktop as the playing device. Audio goes to HDMI when
   a beamer or TV with speakers is connected, otherwise to the headphone jack.
 - Only the box talks to the internet, through **Ethernet or USB tethering** from a phone.

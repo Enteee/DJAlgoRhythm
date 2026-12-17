@@ -137,10 +137,47 @@ let
     '';
   };
 
+  # The Spotify app's position for the big screen's lyrics. It runs in the
+  # kiosk session because that is where the app's MPRIS interface is: on the
+  # kiosk user's session bus, which the djalgorhythm service cannot reach
+  # (ProtectHome, and the bus only takes its own user). Four times a second it
+  # writes track, position and play state to a file the service reads; a file
+  # that stops changing means the helper or the app is gone, and the service
+  # falls back to the Web API.
+  playback = pkgs.writeShellApplication {
+    name = "djalgorhythm-playback";
+    runtimeInputs = [
+      pkgs.systemd
+      pkgs.jq
+      pkgs.coreutils
+    ];
+    text = ''
+      out=${cfg.playbackStateFile}
+      tmp="$out.tmp"
+
+      while true; do
+        if properties=$(busctl --user --json=short get-property org.mpris.MediaPlayer2.spotify \
+          /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player Position PlaybackStatus Metadata 2>/dev/null); then
+          # mpris:trackid is /com/spotify/track/<id> or spotify:track:<id>.
+          if jq -cs --argjson at "$(date +%s%3N)" '{
+              positionMs: ((.[0].data / 1000) | floor),
+              playing: (.[1].data == "Playing"),
+              trackId: (.[2].data["mpris:trackid"].data // "" | split("/") | last | split(":") | last),
+              sampledAtMs: $at
+            }' <<<"$properties" >"$tmp"; then
+            mv -f "$tmp" "$out"
+          fi
+        fi
+        sleep 0.25
+      done
+    '';
+  };
+
   autostart = pkgs.writeShellScript "labwc-autostart" ''
     ${lib.getExe pkgs.waybar} >/dev/null 2>&1 &
     ${lib.getExe mirror} &
     ${lib.getExe pkgs.spotify} >/dev/null 2>&1 &
+    (while true; do ${lib.getExe playback}; sleep 2; done) >/dev/null 2>&1 &
     # After Spotify, so the big screen opens on top of it.
     sleep 3
     ${lib.getExe kiosk} &
@@ -264,6 +301,11 @@ in
   # images small; the stick and the installed NUC always have it.
   config = lib.mkIf cfg.desktop {
     nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "spotify" ];
+
+    # The playback helper writes here; the service reads through its group.
+    systemd.tmpfiles.rules = [
+      "d ${dirOf cfg.playbackStateFile} 0750 ${user} djalgorhythm -"
+    ];
 
     users.users.${user} = {
       isNormalUser = true;

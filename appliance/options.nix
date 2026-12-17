@@ -121,5 +121,16 @@
       readOnly = true;
       description = "The desktop user that is logged in automatically.";
     };
+
+    playbackStateFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/run/djalgorhythm-player/state.json";
+      readOnly = true;
+      description = ''
+        Where djalgorhythm-playback (desktop.nix) writes the Spotify app's
+        playback position, for lyrics in time. Its directory belongs to the
+        kiosk user and the djalgorhythm group.
+      '';
+    };
   };
 }
