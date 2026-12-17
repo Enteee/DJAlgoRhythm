@@ -20,13 +20,13 @@ var germanMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.alternatives":  "Nicht der Richtige? Vielleicht einer von diesen:\n\n%[1]s\n\nWelchen meinst du?",
-	"prompt.alternative":   "%[1]d. [%[3]s von %[2]s](%[4]s)%[5]s%[6]s",
+	"prompt.alternative":   "%[1]d. [**%[3]s**](%[4]s) · %[2]s%[5]s%[6]s",
 	"prompt.none_of_those": "Keiner davon",
 	"prompt.refine_request": "Schade, nicht gefunden. " +
 		"Versuch es nochmal mit Künstler und Titel, oder schick mir den Spotify-Link zum Song. " +
 		"Hier kannst du danach suchen: [auf Spotify suchen](%[1]s)",
 	"prompt.which_song": "Welchen Song meinst du damit?",
-	"prompt.enhanced_approval": "🎵 Gefunden: [%[2]s von %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Stimmung: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Gefunden: [**%[2]s**](%[5]s) · %[1]s%[3]s%[4]s\n\n🎯 Stimmung: %[6]s\n\n" +
 		"Ist das der Richtige?",
 
 	// Format helpers composed into the prompts above

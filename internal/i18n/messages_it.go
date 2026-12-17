@@ -16,13 +16,13 @@ var italianMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.alternatives":  "Non è questo? Forse uno di questi:\n\n%[1]s\n\nQuale intendi?",
-	"prompt.alternative":   "%[1]d. [%[3]s di %[2]s](%[4]s)%[5]s%[6]s",
+	"prompt.alternative":   "%[1]d. [**%[3]s**](%[4]s) · %[2]s%[5]s%[6]s",
 	"prompt.none_of_those": "Nessuno di questi",
 	"prompt.refine_request": "Peccato, non l'ho trovato. " +
 		"Riprova con artista e titolo, oppure mandami il link Spotify del brano. " +
 		"Puoi cercarlo qui: [cerca su Spotify](%[1]s)",
 	"prompt.which_song": "Quale brano intendi?",
-	"prompt.enhanced_approval": "🎵 Trovato: [%[2]s di %[1]s](%[5]s)%[3]s%[4]s\n\n🎯 Atmosfera: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Trovato: [**%[2]s**](%[5]s) · %[1]s%[3]s%[4]s\n\n🎯 Atmosfera: %[6]s\n\n" +
 		"È questo che cercavi?",
 
 	// Format helpers composed into the prompts above

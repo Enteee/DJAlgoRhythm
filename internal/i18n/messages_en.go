@@ -21,13 +21,13 @@ var englishMessages = map[string]string{
 
 	// Questions and prompts
 	"prompt.alternatives":  "Not that one? Maybe one of these:\n\n%[1]s\n\nWhich one do you mean?",
-	"prompt.alternative":   "%[1]d. [%[2]s - %[3]s](%[4]s)%[5]s%[6]s",
+	"prompt.alternative":   "%[1]d. [**%[3]s**](%[4]s) · %[2]s%[5]s%[6]s",
 	"prompt.none_of_those": "None of those",
 	"prompt.refine_request": "Sorry, I couldn't find it. " +
 		"Try again with the artist and the title, or send me the song's Spotify link. " +
 		"You can look for it here: [search Spotify](%[1]s)",
 	"prompt.which_song": "Which song do you mean by that?",
-	"prompt.enhanced_approval": "🎵 Found: [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track mood: %[6]s\n\n" +
+	"prompt.enhanced_approval": "🎵 Found: [**%[2]s**](%[5]s) · %[1]s%[3]s%[4]s\n\n🎯 Track mood: %[6]s\n\n" +
 		"Is this what you're looking for?",
 
 	// Format helpers composed into the prompts above

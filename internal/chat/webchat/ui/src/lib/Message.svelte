@@ -1,6 +1,7 @@
 <script>
   import { room } from './room.svelte.js';
-  import { i18n, linkify, t, unlink } from './i18n.svelte.js';
+  import { i18n, t } from './i18n.svelte.js';
+  import { linkify, unlink } from './markup.js';
 
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
@@ -56,7 +57,8 @@
         href={part.href}
         target="_blank"
         rel="noopener noreferrer"
-      >{part.text}</a>{:else}{part.text}{/if}{/each}
+      >{#if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}</a
+      >{:else if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
   </p>
 
   <footer>

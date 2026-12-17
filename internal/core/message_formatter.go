@@ -155,8 +155,11 @@ func (d *Dispatcher) withMention(msg *chat.Message, message i18n.Text) i18n.Text
 //
 // The substitutes are Texts rather than English constants: a German viewer
 // should read "Unbekannter Künstler", not "Unknown".
+//
+// The names are escaped for the chat's markup, where **…** is bold: a title
+// like "F**k You" must not open bold, nor close the bold around itself.
 func (d *Dispatcher) trackNames(track *Track) (artist, title any) {
-	artist, title = track.Artist, track.Title
+	artist, title = escapeMarkup(track.Artist), escapeMarkup(track.Title)
 
 	if track.Artist == "" {
 		artist = i18n.T("format.unknown_artist")
@@ -167,6 +170,15 @@ func (d *Dispatcher) trackNames(track *Track) (artist, title any) {
 	}
 
 	return artist, title
+}
+
+// markupEscaper escapes the characters the chat's bot markup gives meaning to
+// beyond links: the asterisks of **bold**, and the backslash that escapes them.
+var markupEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`)
+
+// escapeMarkup makes a name from Spotify show as written in a bot message.
+func escapeMarkup(name string) string {
+	return markupEscaper.Replace(name)
 }
 
 // formatCommunityApprovalMessage formats the community approval message with track details (for channel).
@@ -193,7 +205,7 @@ func (d *Dispatcher) trackAlbum(track *Track) i18n.Text {
 		return nil
 	}
 
-	return i18n.T("format.album", track.Album)
+	return i18n.T("format.album", escapeMarkup(track.Album))
 }
 
 func (d *Dispatcher) trackYear(track *Track) i18n.Text {
