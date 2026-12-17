@@ -280,3 +280,48 @@ func (r *testRoom) joinWithHeader(t *testing.T, token, acceptLanguage string) st
 
 	return ""
 }
+
+// TestTwoPagesOfOnePersonKeepTheirOwnLanguages is the kiosk's flicker. The big
+// screen and the admin chat, or two chat windows, are one person in one
+// browser. With one language per person, a page that asked for its own
+// switched every other page of that person, each answered with its own, and
+// the room was re-rendered back and forth without end.
+func TestTwoPagesOfOnePersonKeepTheirOwnLanguages(t *testing.T) {
+	room := newTestRoom(t, nil)
+
+	cookie := room.joinWithLang(t, room.frontend.invites.guestToken, i18n.German)
+	first := room.connectUnnamed(t, cookie)
+	first.chooseName(t, "kiosk")
+	second := room.connectUnnamed(t, cookie)
+
+	isReplay := func(e *serverEvent) bool { return e.Type == eventHello && e.Self != nil }
+
+	second.send(t, &clientAction{Type: actionSetLang, Lang: i18n.Italian})
+	second.await(t, isReplay)
+	first.send(t, &clientAction{Type: actionSetLang, Lang: i18n.French})
+	first.await(t, isReplay)
+
+	if _, err := room.frontend.SendText(context.Background(), RoomID, "", i18n.T("success.duplicate")); err != nil {
+		t.Fatalf("SendText: %v", err)
+	}
+
+	// The second page reads on to the new message. A replay before it would
+	// be the first page's switch reaching it, which it would answer with its
+	// own language: the start of the argument.
+	onSecond := second.await(t, func(e *serverEvent) bool {
+		if isReplay(e) {
+			t.Fatalf("the other page's switch replayed this page's room in %q", e.Self.Lang)
+		}
+
+		return e.Type == eventMessage && e.Message != nil && e.Message.Kind == kindBot
+	}).Message.Text
+	onFirst := first.awaitMessage(t, func(m *wireMessage) bool { return m.Kind == kindBot }).Text
+
+	if want := i18n.For(i18n.Italian).T("success.duplicate"); onSecond != want {
+		t.Errorf("second page got %q, want Italian %q", onSecond, want)
+	}
+
+	if want := i18n.For(i18n.French).T("success.duplicate"); onFirst != want {
+		t.Errorf("first page got %q, want French %q", onFirst, want)
+	}
+}

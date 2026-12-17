@@ -31,6 +31,15 @@ type connection struct {
 	id     int64
 	userID string
 	out    chan *serverEvent
+	// lang is what this page last asked to read the room in; empty until it
+	// asks, and then the person's language applies. Guarded by h.mu.
+	//
+	// Per page, not per person: on the appliance the big screen and the admin
+	// chat are one person in one browser, and a second chat window may be
+	// open too. With one language per person, every page that asked for its
+	// own switched all the others, each answered with its own, and the pages
+	// re-rendered the room back and forth without end.
+	lang string
 
 	closeOnce sync.Once
 	cancel    context.CancelFunc
@@ -187,7 +196,7 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 	case actionSkipTrack:
 		return h.skipTrack(ctx, c.userID)
 	case actionSetLang:
-		return h.setLang(c.userID, action.Lang)
+		return h.setLang(c, action.Lang)
 	case actionSetRole:
 		return h.setRole(c.userID, action.UserID, action.Admin)
 	case actionListDevices:

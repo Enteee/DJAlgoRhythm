@@ -29,7 +29,7 @@ func (h *Hub) fanoutLocked(audience string, render func(*i18n.Localizer) *server
 			continue
 		}
 
-		lang := h.langLocked(c.userID)
+		lang := h.connLangLocked(c)
 		byLang[lang] = append(byLang[lang], c)
 	}
 
@@ -61,14 +61,27 @@ func (h *Hub) langLocked(userID string) string {
 	return h.defaultLang
 }
 
-// setLang records the language a participant reads the room in and replays
-// their view of it.
+// connLangLocked returns the language one page reads the room in: its own
+// choice, or else its person's. Callers must hold h.mu.
+func (h *Hub) connLangLocked(c *connection) string {
+	if c.lang != "" {
+		return c.lang
+	}
+
+	return h.langLocked(c.userID)
+}
+
+// setLang records the language a page reads the room in and replays its view
+// of it. The person's language follows too, as the default for pages they
+// open later and for what reaches them outside the room view, but their other
+// open pages keep theirs and get no replay: answering that replay with their
+// own language is how two pages used to argue without end.
 //
 // The replay is a hello carrying self and history: everything already on their
 // screen was rendered in the old language, and re-sending the backlog is the
 // only way it follows the switch. The client replaces its message list wholesale
 // when a hello carries history, so this needs no new event type.
-func (h *Hub) setLang(userID, lang string) error {
+func (h *Hub) setLang(c *connection, lang string) error {
 	canonical, ok := i18n.NormalizeOK(lang)
 	if !ok {
 		return errUnknownLanguage
@@ -76,7 +89,7 @@ func (h *Hub) setLang(userID, lang string) error {
 
 	h.mu.Lock()
 
-	user, known := h.users[userID]
+	user, known := h.users[c.userID]
 	if !known {
 		h.mu.Unlock()
 
@@ -84,16 +97,17 @@ func (h *Hub) setLang(userID, lang string) error {
 	}
 
 	user.lang = canonical
+	c.lang = canonical
 	localizer := i18n.For(canonical)
 
 	replay := &serverEvent{
 		Type:    eventHello,
 		Self:    toWireUser(user),
-		History: h.historyFor(userID, localizer),
+		History: h.historyFor(c.userID, localizer),
 	}
 	h.mu.Unlock()
 
-	h.deliver(replay, userID)
+	c.send(replay)
 
 	return nil
 }
