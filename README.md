@@ -53,11 +53,12 @@ Open the admin link from the log, press **Connect Spotify**, start playing. Shar
 
 ## 📦 Party box
 
-A NUC, a USB stick, done: own WiFi, captive portal, kiosk on the TV, encrypted keys.
+Any x86-64 PC with UEFI and a WiFi card that can host a network. Flash a stick, boot it: own WiFi,
+captive portal, kiosk on the TV, encrypted keys.
 
 ```bash
 build-appliance --env .env --device /dev/sdX               # live stick
-build-appliance --env .env --device /dev/sdX --installer   # install onto the NUC
+build-appliance --env .env --device /dev/sdX --installer   # install onto its disk
 build-appliance --device /dev/sdX --wiper                  # ⚠️ wipe every disk of a machine
 ```
 
