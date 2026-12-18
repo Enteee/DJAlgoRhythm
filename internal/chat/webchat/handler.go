@@ -49,6 +49,13 @@ var uiFiles embed.FS
 // fallbackPage is a minimal self-contained client used when the SPA bundle has
 // not been built. It keeps the room usable from a plain checkout.
 //
+// favicon is the tab icon, embedded from its source rather than from the
+// bundle Vite copies it into: it then exists in every build, including the
+// tests' and a checkout without the UI built, and the fallback page has one too.
+//
+//go:embed ui/public/favicon.png
+var favicon []byte
+
 //go:embed fallback.html
 var fallbackPage []byte
 
@@ -239,17 +246,8 @@ func (f *Frontend) handleAssets(w http.ResponseWriter, r *http.Request) {
 // the binary does, and a party is a lot of phones fetching it at once over one
 // access point.
 func (f *Frontend) handleFavicon(w http.ResponseWriter, r *http.Request) {
-	icon, err := uiFiles.ReadFile("public/favicon.png")
-	if err != nil {
-		// A build without the bundle serves the fallback page, which has no
-		// icon to offer.
-		http.NotFound(w, r)
-
-		return
-	}
-
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 
-	http.ServeContent(w, r, "favicon.png", time.Time{}, bytes.NewReader(icon))
+	http.ServeContent(w, r, "favicon.png", time.Time{}, bytes.NewReader(favicon))
 }

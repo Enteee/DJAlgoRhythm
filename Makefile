@@ -315,7 +315,8 @@ audit-sarif: ## Run govulncheck with SARIF output and check for vulnerabilities
 	@if command -v govulncheck > /dev/null; then \
 		govulncheck -format sarif ./... > govulncheck.sarif || true; \
 		if command -v jq > /dev/null; then \
-			jq '.runs[]?.tool.driver.rules[]?.properties.tags |= unique' govulncheck.sarif > govulncheck-clean.sarif; \
+			jq '.runs[]?.tool.driver.rules[]?.properties.tags |= unique | (.runs[]?.results[]? | select(.stacks) | .stacks) |= unique' \
+				govulncheck.sarif > govulncheck-clean.sarif; \
 			mv govulncheck-clean.sarif govulncheck.sarif; \
 		else \
 			echo "jq not found. Skipping SARIF cleanup."; \
