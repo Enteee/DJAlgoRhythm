@@ -1,0 +1,254 @@
+//go:build screenshots
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/chat/webchat"
+	"djalgorhythm/internal/core"
+	"djalgorhythm/internal/i18n"
+	"djalgorhythm/internal/lyrics"
+	"djalgorhythm/internal/playback"
+)
+
+// playingID is the made-up song on the turntable.
+const playingID = "midnight-static"
+
+// party is the staged evening: its tracks, its lyrics, where the song is,
+// and the message IDs the guests need to react to.
+type party struct {
+	covers  string
+	started time.Time
+
+	mu  sync.Mutex
+	ids map[string]string // message text, or "reply:<title>", to its ID
+}
+
+func newParty(covers string) *party {
+	return &party{covers: covers, started: time.Now(), ids: map[string]string{}}
+}
+
+func (p *party) track(n int, id, artist, title, album string, year int, length time.Duration) core.Track {
+	return core.Track{
+		ID: id, Artist: artist, Title: title, Album: album, Year: year, Duration: length,
+		URL:        "https://open.spotify.com/track/" + id,
+		ArtworkURL: fmt.Sprintf("%s/cover/%d.png", p.covers, n),
+	}
+}
+
+// Position is 74 seconds into the playing song when the party starts, and
+// counts on from there: the big screen is mid-chorus when it is photographed.
+func (p *party) Position(context.Context) (playback.State, error) {
+	return playback.State{
+		TrackID:  playingID,
+		Position: 74*time.Second + time.Since(p.started),
+		Playing:  true,
+	}, nil
+}
+
+// Find knows the lyrics of exactly one song, which nobody else has written.
+func (p *party) Find(_ context.Context, query lyrics.Query) (*lyrics.Lyrics, error) {
+	if query.Title != "Midnight Static" {
+		return nil, nil
+	}
+
+	verses := []string{
+		"City lights are humming low", "Every window's got a glow",
+		"We're the static on the radio", "Turn it up and let it go",
+		"Midnight, midnight static", "Dancing through the frequencies",
+		"Nobody's going home tonight", "Hold the signal, hold it tight",
+	}
+
+	const lineEvery = 4 * time.Second
+
+	var lines []lyrics.Line
+	for at := time.Duration(0); at < 4*time.Minute; at += lineEvery {
+		lines = append(lines, lyrics.Line{At: at, Text: verses[int(at/lineEvery)%len(verses)]})
+	}
+
+	return &lyrics.Lyrics{Lines: lines}, nil
+}
+
+func (p *party) remember(key, id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ids[key] = id
+}
+
+func (p *party) idOf(key string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ids[key]
+}
+
+// bot answers the room the way the dispatcher would, from the real catalog,
+// for the handful of requests this party makes.
+func (p *party) bot(ctx context.Context, frontend *webchat.Frontend) func(*chat.Message) {
+	added := map[string]core.Track{
+		"https://open.spotify.com/track/0ofHAoxe9vBkTCp2UQIavz": p.track(2, "dreams", "Fleetwood Mac", "Dreams", "Rumours", 1977, 257*time.Second),
+		"mets du Stromae":                     p.track(3, "alors", "Stromae", "Alors on danse", "Cheese", 2010, 207*time.Second),
+		"something to dance to, robyn maybe?": p.track(4, "dancing", "Robyn", "Dancing On My Own", "Body Talk", 2010, 287*time.Second),
+	}
+	found := p.track(5, "shakeitoff", "Taylor Swift", "Shake It Off", "1989", 2014, 219*time.Second)
+
+	return func(msg *chat.Message) {
+		p.remember(msg.Text, msg.ID)
+
+		if track, ok := added[msg.Text]; ok {
+			text := i18n.T("success.track_added", track.Artist, track.Title, track.URL)
+			id, _ := frontend.SendText(ctx, msg.ChatID, msg.ID, text)
+			p.remember("reply:"+track.Title, id)
+		}
+
+		if strings.HasPrefix(msg.Text, "something upbeat by taylor swift") {
+			prompt := i18n.T("prompt.enhanced_approval", found.Artist, found.Title,
+				i18n.T("format.album", found.Album), i18n.T("format.year", found.Year), found.URL,
+				"bright, bouncy pop")
+			go func() { _, _ = frontend.AwaitApproval(ctx, msg, prompt, 600) }()
+		}
+	}
+}
+
+// stage fills the room: now playing, the queue, guests talking and reacting.
+func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink string) error {
+	frontend.SetSpotifyLogin("")
+	frontend.UpdateNowPlaying(&core.NowPlaying{
+		TrackID: playingID, Title: "Midnight Static", Artist: "Neon Harbor", Album: "Afterglow City",
+		ArtworkURL: p.covers + "/cover/1.png", Duration: 228 * time.Second, RequestedBy: "Lena",
+	})
+	frontend.UpdateQueue(p.queue())
+
+	_, _ = frontend.SendText(ctx, webchat.RoomID, "", i18n.T("bot.startup", "https://open.spotify.com/playlist/demo"))
+
+	guests := map[string]*guest{}
+	for _, name := range []string{"Lena", "Jonas", "Mia", "Noah"} {
+		g, err := join(ctx, guestLink, name, p)
+		if err != nil {
+			return err
+		}
+		guests[name] = g
+	}
+
+	script := []struct{ who, text string }{
+		{"Lena", "who's ready?? 🎉"},
+		{"Jonas", "https://open.spotify.com/track/0ofHAoxe9vBkTCp2UQIavz"},
+		{"Mia", "mets du Stromae"},
+		{"Noah", "something to dance to, robyn maybe?"},
+		{"Lena", "this song is SO good 😍"},
+	}
+	for _, line := range script {
+		guests[line.who].do(ctx, map[string]any{"type": "send", "text": line.text})
+		time.Sleep(300 * time.Millisecond)
+	}
+
+	reactions := []struct{ who, key, emoji string }{
+		{"Mia", "who's ready?? 🎉", "🎉"}, {"Noah", "who's ready?? 🎉", "🎉"},
+		{"Lena", "reply:Dreams", "🔥"}, {"Mia", "reply:Dreams", "🔥"}, {"Noah", "reply:Dreams", "❤️"},
+		{"Lena", "reply:Alors on danse", "💃"}, {"Jonas", "reply:Alors on danse", "💃"},
+		{"Jonas", "this song is SO good 😍", "🙌"},
+	}
+	for _, r := range reactions {
+		if id := p.idOf(r.key); id != "" {
+			guests[r.who].do(ctx, map[string]any{"type": "react", "messageId": id, "emoji": r.emoji})
+		}
+	}
+
+	time.Sleep(time.Second)
+
+	return nil
+}
+
+func (p *party) queue() *core.QueueView {
+	now := time.Now()
+	entry := func(seq int64, t core.Track, by string, score int) core.PendingEntry {
+		return core.PendingEntry{ID: t.ID, Track: t, RequestedBy: by, Score: score, Sequence: seq,
+			Votes: map[string]int{}, QueuedAt: now}
+	}
+
+	return &core.QueueView{
+		Committed: []core.CommittedEntry{{
+			Track:       p.track(6, "onemoretime", "Daft Punk", "One More Time", "Discovery", 2000, 320*time.Second),
+			RequestedBy: "Lena", PlaysIn: 154 * time.Second,
+		}},
+		Pending: []core.PendingEntry{
+			entry(1, p.track(2, "dreams", "Fleetwood Mac", "Dreams", "Rumours", 1977, 257*time.Second), "Jonas", 3),
+			entry(2, p.track(3, "alors", "Stromae", "Alors on danse", "Cheese", 2010, 207*time.Second), "Mia", 2),
+			entry(3, p.track(4, "dancing", "Robyn", "Dancing On My Own", "Body Talk", 2010, 287*time.Second), "Noah", 1),
+			entry(4, p.track(7, "wanna", "Arctic Monkeys", "Do I Wanna Know?", "AM", 2013, 272*time.Second), "Sam", 0),
+		},
+		PendingStartsIn: 474 * time.Second,
+	}
+}
+
+// guest is one phone in the room: a WebSocket with a session cookie.
+type guest struct {
+	conn *websocket.Conn
+}
+
+func join(ctx context.Context, guestLink, name string, p *party) (*guest, error) {
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+
+	resp, err := client.Get(guestLink)
+	if err != nil {
+		return nil, err
+	}
+	_ = resp.Body.Close()
+
+	link, _ := url.Parse(guestLink)
+	header := http.Header{}
+	for _, c := range jar.Cookies(link) {
+		header.Add("Cookie", c.String())
+	}
+
+	conn, _, err := websocket.Dial(ctx, "ws://"+link.Host+"/chat/ws", &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		return nil, err
+	}
+	conn.SetReadLimit(-1)
+
+	g := &guest{conn: conn}
+	go g.listen(ctx, p)
+	g.do(ctx, map[string]any{"type": "setName", "name": name})
+	g.do(ctx, map[string]any{"type": "setLang", "lang": "en"})
+
+	return g, nil
+}
+
+func (g *guest) do(ctx context.Context, action map[string]any) {
+	data, _ := json.Marshal(action)
+	_ = g.conn.Write(ctx, websocket.MessageText, data)
+}
+
+// listen learns message IDs, so the guests can react to what others said.
+func (g *guest) listen(ctx context.Context, p *party) {
+	for {
+		_, data, err := g.conn.Read(ctx)
+		if err != nil {
+			return
+		}
+
+		var event struct {
+			Type    string `json:"type"`
+			Message *struct {
+				ID   string `json:"id"`
+				Text string `json:"text"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(data, &event) == nil && event.Message != nil {
+			p.remember(event.Message.Text, event.Message.ID)
+		}
+	}
+}

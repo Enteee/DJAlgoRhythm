@@ -284,6 +284,18 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   recipient. A test fails if anything in `internal/core` constructs a Localizer. The web chat UI
   has its own catalogs under `internal/chat/webchat/ui/src/lib/locales/`, checked by
   `make check-locales`
+- **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
+  `core.QueueStore` by `internal/queuedb` when `--queue-db` is set
+- **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
+  in the track playback is, for the big screen
+- **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
+  switching uplinks under a running process
+- **Store** (`internal/store`) - Dedup store (Bloom filter + LRU cache)
+- **HTTP server** (`internal/http`) - Service page, `/healthz`, `/readyz`, `/metrics`
+  (`djalgorhythm_playlist_size`); the web chat mounts `/join`, `/chat`, `/chat/ws`, `/chat/screen`
+  and the cover proxy `/chat/art/`, and the Spotify login returns to `/callback`
+- **Link resolvers** (`pkg/musiclink`) - YouTube and SoundCloud (oEmbed) and Apple Music (iTunes
+  lookup) use APIs; Tidal, Beatport and Amazon Music scrape HTML and break when those pages change
 
 ### Testing Strategy
 
@@ -292,6 +304,23 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   `RunComplianceSuite` as the contract every implementation must satisfy
 - **Race detection** enabled by default in `make test`
 - **Test-specific patterns**: Mock external dependencies, test error conditions
+
+### README and screenshots
+
+The README is for people deciding whether to throw a party with this: short, concrete, and
+pictures over prose. Instructions for working on the code belong in this file, not there. Keep
+README claims true to the code (check the flag, the message catalog, the protocol) and keep it
+from regrowing paragraphs.
+
+- The `### CLI Flags` block must match `--help` exactly; `make check-help-sync` compares them.
+  It sits inside a `<details>` and must stay under that heading.
+- The screenshots in `docs/screenshots/` are generated, not taken by hand: `make screenshots`
+  (`go run -tags screenshots ./scripts/screenshots -serve` keeps the staged room open). It runs
+  the real `webchat.Frontend` and UI with a scripted party, real catalog messages, generated cover
+  art and a made-up song with made-up lyrics, and drives headless Chromium (`CHROMIUM` overrides
+  the binary) over the DevTools protocol. It needs no Spotify, AI or internet. Regenerate them
+  when the UI changes visibly. The `screenshots` build tag keeps it out of lint and tests.
+- Never put real song lyrics or real album art into the screenshots.
 
 ## Important Implementation Details
 
