@@ -9,7 +9,6 @@
 
 [![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat&logo=go)](https://golang.org/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Spotify](https://img.shields.io/badge/Spotify-Premium-1DB954?style=flat&logo=spotify)](https://spotify.com/)
 
 <img src="docs/screenshots/big-screen.png"
   alt="The big screen: now playing, up next, the chat, a WiFi QR code and karaoke lyrics"/>
