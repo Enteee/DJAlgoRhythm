@@ -110,3 +110,59 @@ export function activityOf(taste) {
 
   return out;
 }
+
+/** The fewest members a crew needs on the wall, as on the server (minCrewSize). */
+export const MIN_CREW = 3;
+
+/**
+ * Who wears which crew on the wall: a member only if their links tie them to
+ * at least MIN_CREW present members of that crew, themselves included.
+ *
+ * The server forms crews over everyone who voted tonight, so a crew can hang
+ * together through someone who has left; the wall only draws links between
+ * people who are here, and those members sat under the crew's name with no
+ * line to anyone in it. Here each crew's present members are split by the
+ * links among themselves, and only groups big enough to be a crew keep its
+ * colour and name. A crew that splits into two such groups keeps both.
+ *
+ * @param {{crews?: Array<{id: string, members: string[]}>, edges?: Array<{a: string, b: string}>} | null} taste
+ * @param {Set<string>} present user IDs on the wall
+ * @returns {Map<string, string>} user ID to crew ID
+ */
+export function crewMembership(taste, present) {
+  const out = new Map();
+
+  for (const crew of taste?.crews ?? []) {
+    const members = new Set(crew.members.filter((id) => present.has(id)));
+    const next = new Map([...members].map((id) => [id, []]));
+    for (const edge of taste?.edges ?? []) {
+      if (members.has(edge.a) && members.has(edge.b)) {
+        next.get(edge.a).push(edge.b);
+        next.get(edge.b).push(edge.a);
+      }
+    }
+
+    const seen = new Set();
+    for (const start of members) {
+      if (seen.has(start)) continue;
+
+      const group = [];
+      const todo = [start];
+      seen.add(start);
+      while (todo.length) {
+        const id = todo.pop();
+        group.push(id);
+        for (const other of next.get(id)) {
+          if (!seen.has(other)) {
+            seen.add(other);
+            todo.push(other);
+          }
+        }
+      }
+
+      if (group.length >= MIN_CREW) for (const id of group) out.set(id, crew.id);
+    }
+  }
+
+  return out;
+}

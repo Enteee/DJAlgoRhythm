@@ -10,6 +10,10 @@
 // The map has depth: every node has a z as well, the same forces act in all
 // three dimensions, and whoever is behind the playing song is pulled towards
 // the viewer. projected() turns it in 3D and draws it in perspective.
+//
+// What is drawn, and pulled on, is a backbone of the links (backbone()): each
+// song links all its supporters, so a big party would be a hairball. The
+// crews and awards come from the server, from every link.
 
 /** Pairwise push at the reference size; larger spreads the map out. */
 const REPULSION = 2600;
@@ -499,4 +503,72 @@ export function projected(node, angle, width, height, zoom = 1, reach = Math.min
     y: Math.min(Math.max(y, MARGIN_TOP), Math.max(height - MARGIN_BOTTOM, MARGIN_TOP)),
     depth,
   };
+}
+
+/** How many links each person keeps in the drawn backbone, beyond the ones that keep them connected. */
+export const BACKBONE_PER_PERSON = 4;
+
+/**
+ * The links worth drawing: a backbone that keeps the graph readable however
+ * big the party gets. Every song links all its supporters, so twenty fans of
+ * one song make 190 links, and the strong ones drown.
+ *
+ * First the strongest links that keep everyone connected (a maximum spanning
+ * forest: nobody with a link becomes an island, and separate groups stay
+ * separate); then the strongest of the rest while both ends have fewer than
+ * perPerson; and every link `keep` asks for, whatever the budget. Ties go by
+ * key, so the result does not flicker between equal links or depend on the
+ * input's order. Returned in the input's order, for stable drawing.
+ *
+ * @template {{a: string, b: string, weight: number}} E
+ * @param {E[]} edges
+ * @param {number} perPerson
+ * @param {(edge: E) => boolean} [keep]
+ * @returns {E[]}
+ */
+export function backbone(edges, perPerson, keep = () => false) {
+  const sorted = [...edges].sort((x, y) => {
+    if (y.weight !== x.weight) return y.weight - x.weight;
+    const kx = edgeKey(x.a, x.b);
+    const ky = edgeKey(y.a, y.b);
+    return kx < ky ? -1 : kx > ky ? 1 : 0;
+  });
+
+  // Union-find over the people, for the forest.
+  const parent = new Map();
+  const find = (id) => {
+    let root = id;
+    while (parent.has(root) && parent.get(root) !== root) root = parent.get(root);
+    // Path compression: point everyone on the way straight at the root.
+    while (id !== root) {
+      const next = parent.get(id) ?? root;
+      parent.set(id, root);
+      id = next;
+    }
+    parent.set(root, root);
+    return root;
+  };
+
+  const kept = new Set();
+  const degree = new Map();
+  const take = (edge) => {
+    kept.add(edge);
+    degree.set(edge.a, (degree.get(edge.a) ?? 0) + 1);
+    degree.set(edge.b, (degree.get(edge.b) ?? 0) + 1);
+  };
+
+  for (const edge of sorted) {
+    const ra = find(edge.a);
+    const rb = find(edge.b);
+    if (ra === rb) continue;
+    parent.set(ra, rb);
+    take(edge);
+  }
+
+  for (const edge of sorted) {
+    if (kept.has(edge)) continue;
+    if (keep(edge) || ((degree.get(edge.a) ?? 0) < perPerson && (degree.get(edge.b) ?? 0) < perPerson)) take(edge);
+  }
+
+  return edges.filter((edge) => kept.has(edge));
 }

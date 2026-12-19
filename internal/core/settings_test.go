@@ -151,3 +151,23 @@ func TestTheScreensLanguagesStartFromTheFlag(t *testing.T) {
 		t.Fatalf("starting screen languages = %v, want %v", got, want)
 	}
 }
+
+func TestPrivateMessagesStartFromTheFlagAndSwitchLive(t *testing.T) {
+	dispatcher := newSettingsTestDispatcher(t)
+	dispatcher.config.Webchat.PrivateMessages = true
+
+	if !dispatcher.Settings().PrivateMessages {
+		t.Fatal("private messages started off although the flag says on")
+	}
+
+	off := dispatcher.Settings()
+	off.PrivateMessages = false
+
+	if err := dispatcher.UpdateSettings(context.Background(), off); err != nil {
+		t.Fatal(err)
+	}
+
+	if dispatcher.Settings().PrivateMessages {
+		t.Fatal("switching private messages off did not take")
+	}
+}

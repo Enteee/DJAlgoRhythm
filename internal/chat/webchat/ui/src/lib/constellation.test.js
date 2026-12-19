@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { backbone, BACKBONE_PER_PERSON, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -205,4 +205,115 @@ test('the projection keeps everyone on screen and the kick brings the camera clo
   const still = projected({ id: 'a', x: 100, y: 100, z: 0 }, 0.5, WIDTH, HEIGHT);
   const kicked = projected({ id: 'a', x: 100, y: 100, z: 0 }, 0.5, WIDTH, HEIGHT, 1.05);
   assert.ok(kicked.depth > still.depth);
+});
+
+/** The connected groups of a set of links, as sorted ID lists, sorted. */
+function components(edges) {
+  const next = new Map();
+  for (const { a, b } of edges) {
+    if (!next.has(a)) next.set(a, new Set());
+    if (!next.has(b)) next.set(b, new Set());
+    next.get(a).add(b);
+    next.get(b).add(a);
+  }
+  const seen = new Set();
+  const groups = [];
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue;
+    const group = [];
+    const todo = [start];
+    seen.add(start);
+    while (todo.length) {
+      const id = todo.pop();
+      group.push(id);
+      for (const other of next.get(id)) {
+        if (!seen.has(other)) {
+          seen.add(other);
+          todo.push(other);
+        }
+      }
+    }
+    groups.push(group.sort().join(','));
+  }
+  return groups.sort();
+}
+
+/** Every pair of the given people, linked with the given weight. */
+function web(ids, weight = 1) {
+  const out = [];
+  for (let i = 0; i < ids.length; i++) {
+    for (let j = i + 1; j < ids.length; j++) out.push({ a: ids[i], b: ids[j], weight });
+  }
+  return out;
+}
+
+/** A small deterministic random number generator, so the random graphs are the same every run. */
+function seeded(seed) {
+  let state = seed;
+  return () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+}
+
+test('the backbone keeps every group connected', () => {
+  const random = seeded(7);
+  for (let round = 0; round < 20; round++) {
+    const ids = Array.from({ length: 25 }, (_, i) => `p${i}`);
+    const edges = web(ids)
+      .filter(() => random() < 0.25)
+      .map((edge) => ({ ...edge, weight: 1 + Math.floor(random() * 4) }));
+    assert.deepEqual(components(backbone(edges, BACKBONE_PER_PERSON)), components(edges), `round ${round}`);
+  }
+});
+
+test('a song twenty people stood behind no longer makes a hairball', () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `fan${i}`);
+  const all = web(ids);
+  const kept = backbone(all, BACKBONE_PER_PERSON);
+  assert.equal(all.length, 190);
+  assert.ok(kept.length <= 19 + (20 * BACKBONE_PER_PERSON) / 2, `${kept.length} links kept`);
+  for (const id of ids) assert.ok(kept.some((edge) => edge.a === id || edge.b === id), `${id} lost every link`);
+});
+
+test('the strongest links win the budget', () => {
+  // ana has five friends; only the heavy links should survive her budget of two.
+  const edges = [
+    { a: 'ana', b: 'b1', weight: 1 },
+    { a: 'ana', b: 'b2', weight: 3 },
+    { a: 'ana', b: 'b3', weight: 1 },
+    { a: 'ana', b: 'b4', weight: 3 },
+    { a: 'ana', b: 'b5', weight: 1 },
+    // The light ones' other ends are connected elsewhere, so the forest does not need them.
+    ...web(['b1', 'b2', 'b3', 'b4', 'b5'], 2),
+  ];
+  const kept = backbone(edges, 2);
+  const anas = kept.filter((edge) => edge.a === 'ana');
+  assert.deepEqual(anas.map((edge) => edge.b).sort(), ['b2', 'b4']);
+});
+
+test('a link the screen insists on is kept whatever the budget', () => {
+  const all = web(Array.from({ length: 12 }, (_, i) => `p${i}`));
+  const wanted = all.find((edge) => edge.a === 'p10' && edge.b === 'p11');
+  const kept = backbone(all, 1, (edge) => edge === wanted);
+  assert.ok(kept.includes(wanted));
+});
+
+test('a small graph comes back whole', () => {
+  const edges = [
+    { a: 'ana', b: 'ben', weight: 1 },
+    { a: 'ben', b: 'cleo', weight: 2 },
+    { a: 'cleo', b: 'ana', weight: 1 },
+    { a: 'cleo', b: 'dan', weight: 1 },
+  ];
+  assert.deepEqual(backbone(edges, BACKBONE_PER_PERSON), edges);
+});
+
+test('the backbone does not depend on the order the links arrive in', () => {
+  const random = seeded(3);
+  const ids = Array.from({ length: 15 }, (_, i) => `p${i}`);
+  const edges = web(ids).map((edge) => ({ ...edge, weight: 1 + Math.floor(random() * 2) }));
+  const shuffled = [...edges].reverse();
+  const key = (list) => list.map((edge) => `${edge.a}-${edge.b}`).sort();
+  assert.deepEqual(key(backbone(shuffled, BACKBONE_PER_PERSON)), key(backbone(edges, BACKBONE_PER_PERSON)));
 });

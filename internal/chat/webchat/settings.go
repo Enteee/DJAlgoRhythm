@@ -45,6 +45,7 @@ func (f *Frontend) UpdateSettings(settings core.RoomSettings) {
 		f.lyrics.setEnabled(settings.Lyrics)
 	}
 
+	f.hub.setPrivateSettings(settings.PrivateMessages, settings.FloodLimitPerMinute)
 	f.hub.publishSettings(toWireSettings(settings))
 }
 
@@ -56,6 +57,7 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		FloodLimit:        s.FloodLimitPerMinute,
 		Lyrics:            s.Lyrics,
 		ScreenLanguages:   nonNil(s.ScreenLanguages),
+		PrivateMessages:   s.PrivateMessages,
 	}
 }
 
@@ -67,5 +69,6 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		FloodLimitPerMinute: s.FloodLimit,
 		Lyrics:              s.Lyrics,
 		ScreenLanguages:     s.ScreenLanguages,
+		PrivateMessages:     s.PrivateMessages,
 	}
 }

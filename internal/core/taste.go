@@ -11,9 +11,11 @@ import (
 )
 
 const (
-	// tasteWindow is how far back the taste map looks. Long enough to span a
+	// tasteWindow is how far back the taste map looks: who stood behind
+	// which song, for the night's awards and activity. Long enough to span a
 	// party and a restart in the middle of it, short enough that last
-	// weekend's party does not decide tonight's crews.
+	// weekend's party does not decide tonight's. Links between people fade
+	// much sooner (linkHalfLife).
 	tasteWindow = 12 * time.Hour
 	// crewNameRetry is the least time between two attempts to name one crew,
 	// so a failing AI is not asked again on every vote.
@@ -64,6 +66,7 @@ func tasteSong(entry *PendingEntry, at time.Time) (TasteSong, bool) {
 		Artist:      entry.Track.Artist,
 		RequesterID: entry.RequesterID,
 		At:          at,
+		ArtworkURL:  entry.Track.ArtworkURL,
 	}
 
 	if entry.RequesterID != "" {
@@ -149,11 +152,12 @@ func (d *Dispatcher) TasteSnapshot(ctx context.Context) *TasteView {
 	waiting := d.pending.snapshot()
 	for i := range waiting {
 		if song, ok := tasteSong(&waiting[i], waiting[i].QueuedAt); ok {
+			song.Waiting = true
 			songs = append(songs, song)
 		}
 	}
 
-	graph := buildTasteGraph(songs)
+	graph := buildTasteGraph(songs, now)
 	crews := d.settleCrews(ctx, findCrews(graph), songs)
 
 	return &TasteView{

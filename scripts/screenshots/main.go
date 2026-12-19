@@ -113,6 +113,9 @@ func run(ctx context.Context, opts options) error {
 	}
 
 	if !opts.photos {
+		// A room to look around in, not to photograph: new links may come and go.
+		party.newLinks = true
+
 		// Sam and Ana are otherwise the two browsers taking the pictures, and
 		// the taste map (links, crews, awards) waits for both to be here.
 		if err := joinWithoutBrowsers(ctx, party, guestLink, adminLink); err != nil {

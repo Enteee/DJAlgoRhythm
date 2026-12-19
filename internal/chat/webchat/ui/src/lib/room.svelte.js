@@ -5,12 +5,14 @@
 // (reply target, transient notices, who is typing).
 
 import { i18n } from './i18n.svelte.js';
+import { loadSeen, nextSeen, saveSeen, unreadPrivate } from './private.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const RECONNECT_MAX_MS = 15000;
 const TYPING_ECHO_MS = 1500;
 const TYPING_CLEAR_MS = 2500;
 const NOTICE_CLEAR_MS = 4000;
+const HIGHLIGHT_MS = 2500;
 
 /** Roles that may answer admin-only prompts. */
 const ADMIN_ROLES = new Set(['admin', 'owner']);
@@ -133,6 +135,27 @@ class Room {
    * @type {string}
    */
   replyingTo = $state('');
+  /** Whether the open reply box answers privately. */
+  replyingPrivately = $state(false);
+  /**
+   * Whom the composer writes to privately, or null for the room.
+   *
+   * @type {{id: string, name: string} | null}
+   */
+  privateTo = $state(null);
+  /**
+   * The last private message this browser has seen, as a sequence number,
+   * remembered across visits so "while you were away" means something.
+   */
+  privateSeen = $state(loadSeen(globalThis.localStorage));
+  /**
+   * How many private messages arrived while this person was away, as the
+   * hello that brought them said; 0 hides the banner.
+   */
+  privateBanner = $state(0);
+  /** The message briefly highlighted after a jump, or ''. */
+  highlighted = $state('');
+  #highlightTimer = null;
 
   #socket = null;
   #reconnectDelay = RECONNECT_DELAY_MS;
@@ -148,9 +171,44 @@ class Room {
   #passiveLanguage = false;
   // The big screen, which the server leaves out of presence; see connect().
   #screen = false;
+  // The language the big screen last told the server it shows, so the hello
+  // the server answers with does not set off another round. Cleared with
+  // every new connection, which starts without a page language.
+  #screenLang = '';
 
   get isAdmin() {
     return this.self ? ADMIN_ROLES.has(this.self.role) : false;
+  }
+
+  /** The private messages to this person not yet seen here, oldest first. */
+  get unreadPrivate() {
+    return unreadPrivate(this.messages, this.self?.id, this.privateSeen);
+  }
+
+  /** Whether private messages are switched on in this room. */
+  get privateOn() {
+    return this.settings?.privateMessages !== false;
+  }
+
+  /** Whether this person refuses private messages from userId. */
+  blocks(userId) {
+    return (this.self?.blocks ?? []).includes(userId);
+  }
+
+  /** Whether this person can write privately to userId now. */
+  canMessage(userId) {
+    return (
+      this.privateOn &&
+      !!this.self?.named &&
+      !!userId &&
+      userId !== this.self?.id &&
+      !this.blocks(userId)
+    );
+  }
+
+  /** Whether userId has a page open right now (not away, not gone). */
+  isHere(userId) {
+    return this.presence.some((user) => user.id === userId && !user.away);
   }
 
   /**
@@ -165,7 +223,12 @@ class Room {
    * same person in the same browser: a screen that reported its rotation
    * would switch the admin chat every minute, the chat would report its own
    * language back, and the two would argue without end. A passive page shows
-   * its own language and leaves the server's alone.
+   * its own language and leaves the person's alone.
+   *
+   * The big screen still tells the server each language its rotation turns
+   * to, as a `screen` connection: the server then renders the screen's own
+   * page (bot messages, the backlog included) in it and leaves the person's
+   * language be.
    *
    * `screen` is for the big screen too: it watches the room without being
    * someone in it, so the server leaves it out of who is online.
@@ -177,6 +240,8 @@ class Room {
     this.#screen = screen;
     if (!passiveLanguage) {
       i18n.onAutoChange((lang) => this.setLang(lang));
+    } else if (screen) {
+      i18n.onAutoChange((lang) => this.#tellScreenLang(lang));
     }
 
     this.#open();
@@ -189,6 +254,7 @@ class Room {
    */
   #open() {
     const screen = this.#screen;
+    this.#screenLang = '';
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const query = screen ? '?screen=1' : '';
     const socket = new WebSocket(`${scheme}://${location.host}/chat/ws${query}`);
@@ -259,6 +325,7 @@ class Room {
         break;
       case 'settings':
         this.settings = event.settings ?? null;
+        if (!this.privateOn) this.privateTo = null;
         break;
       case 'look':
         this.look = event.look ?? null;
@@ -299,6 +366,12 @@ class Room {
     // A rename echoes a hello carrying only `self`; keep the rest intact.
     if (event.history) {
       this.messages = event.history;
+      // Back after being away, or a reload: say what waited here. A
+      // language switch replays the same history and changes nothing.
+      this.privateBanner = this.unreadPrivate.length;
+    }
+    if (this.privateTo && !this.canMessage(this.privateTo.id)) {
+      this.privateTo = null;
     }
     if (event.presence) {
       this.presence = event.presence;
@@ -431,7 +504,13 @@ class Room {
    * restart, when it has forgotten the session.
    */
   #applyLang(lang) {
-    if (this.#passiveLanguage) return;
+    if (this.#passiveLanguage) {
+      // The screen's page follows its rotation; what the hello says is the
+      // person's language, which the screen leaves alone.
+      if (this.#screen) this.#tellScreenLang(i18n.lang);
+
+      return;
+    }
 
     if (!this.#langSettled) {
       this.#langSettled = true;
@@ -444,6 +523,14 @@ class Room {
     if (i18n.lang !== lang) {
       this.setLang(i18n.lang);
     }
+  }
+
+  /** Tells the server the big screen now shows `lang`, once per change. */
+  #tellScreenLang(lang) {
+    if (lang === this.#screenLang) return;
+
+    this.#screenLang = lang;
+    this.setLang(lang);
   }
 
   /** Tells the server which language to render bot messages in. */
@@ -473,11 +560,81 @@ class Room {
   post(text, replyToID = '') {
     const trimmed = text.trim();
     if (!trimmed) return;
-    this.#send({ type: 'send', text: trimmed, replyTo: replyToID });
+    this.#send({ type: 'send', text: trimmed, replyTo: replyToID, to: this.privateTo?.id || undefined });
     this.sentCount++;
     if (replyToID && this.replyingTo === replyToID) {
       this.replyingTo = '';
     }
+  }
+
+  /**
+   * Answers a message privately, to the one who wrote it; answering is
+   * reading, so it also counts as seen.
+   *
+   * @param {string} text
+   * @param {string} messageId the message answered
+   * @param {string} toId the person written to
+   */
+  replyPrivately(text, messageId, toId) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    this.#send({ type: 'send', text: trimmed, replyTo: messageId, to: toId });
+    this.sentCount++;
+    this.markPrivateSeen(messageId);
+    if (this.replyingTo === messageId) {
+      this.cancelReply();
+    }
+  }
+
+  /** Makes the composer write privately to a person. */
+  startPrivate(user) {
+    if (!user || !this.canMessage(user.id)) return;
+    this.privateTo = { id: user.id, name: user.name };
+  }
+
+  /** Takes the composer back to the room. */
+  stopPrivate() {
+    this.privateTo = null;
+  }
+
+  /** Refuses, or again accepts, private messages from a person. */
+  setBlock(userId, block) {
+    this.#send({ type: 'setBlock', userId, block });
+    if (block && this.privateTo?.id === userId) this.privateTo = null;
+  }
+
+  /** Remembers that private messages up to this one were seen here. */
+  markPrivateSeen(messageId) {
+    const next = nextSeen(this.privateSeen, messageId);
+    if (next === this.privateSeen) return;
+    this.privateSeen = next;
+    saveSeen(globalThis.localStorage, next);
+    if (this.unreadPrivate.length === 0) this.privateBanner = 0;
+  }
+
+  /**
+   * Scrolls to the oldest unread private message and highlights the unread
+   * ones for a moment; they count as seen from then on.
+   */
+  showUnreadPrivate() {
+    const unread = this.unreadPrivate;
+    this.privateBanner = 0;
+    if (unread.length === 0) return;
+
+    document.getElementById(`msg-${unread[0].id}`)?.scrollIntoView({ block: 'center' });
+    this.highlighted = unread.map((m) => m.id).join(' ');
+    clearTimeout(this.#highlightTimer);
+    this.#highlightTimer = setTimeout(() => (this.highlighted = ''), HIGHLIGHT_MS);
+    this.markPrivateSeen(unread.at(-1).id);
+  }
+
+  /** Whether a message is highlighted after a jump. */
+  isHighlighted(messageId) {
+    return this.highlighted.split(' ').includes(messageId);
+  }
+
+  dismissPrivateBanner() {
+    this.privateBanner = 0;
   }
 
   react(messageId, emoji) {
@@ -502,13 +659,19 @@ class Room {
     this.#send({ type: 'typing' });
   }
 
-  /** Opens the inline reply box on a message, closing any other. */
-  startReply(messageID) {
-    this.replyingTo = this.replyingTo === messageID ? '' : messageID;
+  /**
+   * Opens the inline reply box on a message, closing any other; private
+   * answers only the one who wrote it.
+   */
+  startReply(messageID, { private: privately = false } = {}) {
+    const same = this.replyingTo === messageID && this.replyingPrivately === privately;
+    this.replyingTo = same ? '' : messageID;
+    this.replyingPrivately = privately;
   }
 
   cancelReply() {
     this.replyingTo = '';
+    this.replyingPrivately = false;
   }
 
   /** Returns the viewer's vote on a queue entry: 1, -1 or 0. */

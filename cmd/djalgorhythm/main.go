@@ -101,6 +101,8 @@ func init() {
 			"admins can change them in the chat")
 	rootCmd.PersistentFlags().Bool("lyrics", true,
 		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat")
+	rootCmd.PersistentFlags().Bool("private-messages", true,
+		"Let guests send each other private messages in the chat; admins can switch it in the chat")
 	rootCmd.PersistentFlags().String("playback-state-file", "",
 		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
 	rootCmd.PersistentFlags().String("wifi-ssid", "",
@@ -211,6 +213,7 @@ func configureChat(cfg *core.Config) {
 	cfg.Webchat.InviteFile = viper.GetString("webchat-invite-file")
 	cfg.Webchat.DevicesSocket = viper.GetString("webchat-devices-socket")
 	cfg.Webchat.Lyrics = viper.GetBool("lyrics")
+	cfg.Webchat.PrivateMessages = viper.GetBool("private-messages")
 	cfg.Webchat.PlaybackStateFile = viper.GetString("playback-state-file")
 	cfg.Webchat.WifiSSID = viper.GetString("wifi-ssid")
 	cfg.Webchat.WifiPSK = viper.GetString("wifi-psk")
@@ -821,7 +824,8 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret,\n")
 	content.WriteString("##      --webchat-open-join, --webchat-invite-file, --webchat-devices-socket,\n")
-	content.WriteString("##      --wifi-ssid, --wifi-psk, --lyrics, --playback-state-file\n")
+	content.WriteString("##      --wifi-ssid, --wifi-psk, --lyrics, --private-messages,\n")
+	content.WriteString("##      --playback-state-file\n")
 
 	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
 	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
@@ -855,6 +859,9 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## track's artist, title, album and duration are sent there). The starting\n")
 	content.WriteString("## value: admins can switch lyrics in the chat's Settings panel. Default: true\n")
 	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("lyrics"))
+	content.WriteString("## Let guests send each other private messages in the chat. Admins never read\n")
+	content.WriteString("## them and can switch them off in the Settings panel. Default: true\n")
+	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("private-messages"))
 	content.WriteString("## File the Spotify app's own playback position is written to, for lyrics in\n")
 	content.WriteString("## time. Empty uses the Web API's, which is coarser. Appliance only.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("playback-state-file"))

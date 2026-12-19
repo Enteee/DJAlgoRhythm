@@ -25,12 +25,13 @@ func TestTasteGraphWeighsSharedSongsAndKeepsTheNewest(t *testing.T) {
 	graph := buildTasteGraph([]TasteSong{
 		tasteOf("old", start, "ana", "ben"),
 		tasteOf("new", start.Add(time.Minute), "ben", "ana", "cleo"),
-	})
+	}, start.Add(time.Minute))
 
+	// "old" played a minute before "new", so it already counts a little less.
 	want := []TasteEdge{
-		{A: "ana", B: "ben", Weight: 2, TrackIDs: []string{"new", "old"}},
-		{A: "ana", B: "cleo", Weight: 1, TrackIDs: []string{"new"}},
-		{A: "ben", B: "cleo", Weight: 1, TrackIDs: []string{"new"}},
+		{A: "ana", B: "ben", Weight: 1.95, Songs: 2, TrackIDs: []string{"new", "old"}},
+		{A: "ana", B: "cleo", Weight: 1, Songs: 1, TrackIDs: []string{"new"}},
+		{A: "ben", B: "cleo", Weight: 1, Songs: 1, TrackIDs: []string{"new"}},
 	}
 
 	if !reflect.DeepEqual(graph.edges, want) {
@@ -54,7 +55,7 @@ func twoCliques() []TasteSong {
 }
 
 func TestFindCrewsSeparatesGroupsAndLeavesPairsOut(t *testing.T) {
-	crews := findCrews(buildTasteGraph(twoCliques()))
+	crews := findCrews(buildTasteGraph(twoCliques(), time.Now()))
 
 	want := [][]string{{"ana", "ben", "cleo"}, {"dan", "eva", "finn"}}
 	if !reflect.DeepEqual(crews, want) {
@@ -65,10 +66,10 @@ func TestFindCrewsSeparatesGroupsAndLeavesPairsOut(t *testing.T) {
 // TestFindCrewsIsDeterministic: the wall must not reshuffle on a republish
 // that changed nothing.
 func TestFindCrewsIsDeterministic(t *testing.T) {
-	first := findCrews(buildTasteGraph(twoCliques()))
+	first := findCrews(buildTasteGraph(twoCliques(), time.Now()))
 
 	for range 20 {
-		if again := findCrews(buildTasteGraph(twoCliques())); !reflect.DeepEqual(first, again) {
+		if again := findCrews(buildTasteGraph(twoCliques(), time.Now())); !reflect.DeepEqual(first, again) {
 			t.Fatalf("crews changed between runs: %v then %v", first, again)
 		}
 	}
@@ -100,7 +101,7 @@ func TestAwardsNeedEvidence(t *testing.T) {
 	at := time.Unix(1000, 0)
 	songs := []TasteSong{tasteOf("one", at, "ana", "ben")}
 
-	graph := buildTasteGraph(songs)
+	graph := buildTasteGraph(songs, at)
 	if awards := computeAwards(graph, nil, songs); len(awards) != 0 {
 		t.Fatalf("one shared song earned %+v, want nothing", awards)
 	}
@@ -108,7 +109,7 @@ func TestAwardsNeedEvidence(t *testing.T) {
 
 func TestAwardsGoToTheRightPeople(t *testing.T) {
 	songs := twoCliques()
-	graph := buildTasteGraph(songs)
+	graph := buildTasteGraph(songs, time.Now())
 	crews := matchCrews(nil, findCrews(graph), func() string { return "c" })
 	crews[1].ID = "c2"
 
@@ -306,7 +307,7 @@ func TestTheBridgeReachesAcrossMostStrongly(t *testing.T) {
 		tasteOf("x3", at, "finn", "ana"),
 	}
 
-	view := TasteViewOf(songs)
+	view := TasteViewOf(songs, time.Now())
 
 	for _, award := range view.Awards {
 		if award.Kind == AwardBridge {
@@ -370,7 +371,7 @@ func TestTheUpvoterCountsOnlyOtherPeoplesSongs(t *testing.T) {
 		tasteOf("a3", at, "ana"),
 	}
 
-	view := TasteViewOf(songs)
+	view := TasteViewOf(songs, time.Now())
 
 	for _, award := range view.Awards {
 		if award.Kind == AwardUpvoter {
@@ -383,4 +384,152 @@ func TestTheUpvoterCountsOnlyOtherPeoplesSongs(t *testing.T) {
 	}
 
 	t.Fatalf("awards = %+v, want an upvoter", view.Awards)
+}
+
+// anaAndBen is how strongly ana and ben are linked in a graph, 0 when not at all.
+func anaAndBen(graph tasteGraph) float64 {
+	return graph.adjacency["ana"]["ben"]
+}
+
+func TestALinkFadesWithAFifteenMinuteHalfLife(t *testing.T) {
+	played := time.Unix(10_000, 0)
+	songs := []TasteSong{tasteOf("one", played, "ana", "ben")}
+
+	for _, tc := range []struct {
+		after time.Duration
+		want  float64
+	}{
+		{0, 1},
+		{5 * time.Minute, 0.8},
+		{10 * time.Minute, 0.65},
+		{15 * time.Minute, 0.5},
+	} {
+		if got := anaAndBen(buildTasteGraph(songs, played.Add(tc.after))); got != tc.want {
+			t.Errorf("after %v the link is %v, want %v", tc.after, got, tc.want)
+		}
+	}
+}
+
+func TestOneSharedUpvoteIsGoneFifteenMinutesAfterItsSongPlayed(t *testing.T) {
+	played := time.Unix(10_000, 0)
+	one := []TasteSong{tasteOf("one", played, "ana", "ben")}
+
+	if graph := buildTasteGraph(one, played.Add(16*time.Minute)); len(graph.edges) != 0 {
+		t.Fatalf("one shared song still links %+v after 16 minutes", graph.edges)
+	}
+
+	// Two songs a quarter of an hour apart hold longer.
+	two := []TasteSong{one[0], tasteOf("two", played.Add(15*time.Minute), "ana", "ben")}
+	if got := anaAndBen(buildTasteGraph(two, played.Add(30*time.Minute))); got == 0 {
+		t.Fatal("two shared songs no longer link anyone 15 minutes after the second")
+	}
+}
+
+func TestAWaitingRequestLinksAtFullStrength(t *testing.T) {
+	queued := time.Unix(10_000, 0)
+	song := tasteOf("waiting", queued, "ana", "ben")
+	song.Waiting = true
+
+	if got := anaAndBen(buildTasteGraph([]TasteSong{song}, queued.Add(2*time.Hour))); got != 1 {
+		t.Fatalf("a request waiting two hours links at %v, want 1: its votes are live", got)
+	}
+}
+
+func TestCrewsFollowTheFading(t *testing.T) {
+	now := time.Unix(100_000, 0)
+	songs := []TasteSong{
+		// An hour ago: ana, ben and cleo were a crew.
+		tasteOf("old1", now.Add(-time.Hour), "ana", "ben", "cleo"),
+		tasteOf("old2", now.Add(-time.Hour), "ben", "cleo", "ana"),
+		// Now: dan, eva and finn are.
+		tasteOf("new1", now, "dan", "eva", "finn"),
+		tasteOf("new2", now, "eva", "finn", "dan"),
+	}
+
+	want := [][]string{{"dan", "eva", "finn"}}
+	if crews := findCrews(buildTasteGraph(songs, now)); !reflect.DeepEqual(crews, want) {
+		t.Fatalf("crews = %v, want only the one voting together now", crews)
+	}
+}
+
+func TestTheTwinsAreTheStrongestPairNowAndCountTheirSongs(t *testing.T) {
+	now := time.Unix(100_000, 0)
+	songs := []TasteSong{
+		// ana and ben share three songs, but half an hour ago and more.
+		tasteOf("a1", now.Add(-40*time.Minute), "ana", "ben"),
+		tasteOf("a2", now.Add(-35*time.Minute), "ana", "ben"),
+		tasteOf("a3", now.Add(-30*time.Minute), "ana", "ben"),
+		// dan and eva share two, just now.
+		tasteOf("b1", now.Add(-time.Minute), "dan", "eva"),
+		tasteOf("b2", now, "dan", "eva"),
+	}
+
+	for _, award := range TasteViewOf(songs, now).Awards {
+		if award.Kind == AwardTwins {
+			if !reflect.DeepEqual(award.UserIDs, []string{"dan", "eva"}) || award.Count != 2 {
+				t.Fatalf("twins = %+v, want dan and eva with their two songs", award)
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("no twins award")
+}
+
+func TestAnUnchangedMinuteRepublishesNothing(t *testing.T) {
+	played := time.Unix(10_000, 0)
+	songs := []TasteSong{tasteOf("one", played, "ana", "ben", "cleo")}
+
+	// Within a twentieth of a song the map is the same, so publishTaste's
+	// comparison holds it back instead of resending on every tick.
+	first := buildTasteGraph(songs, played.Add(2*time.Second))
+	again := buildTasteGraph(songs, played.Add(3*time.Second))
+	if !reflect.DeepEqual(first.edges, again.edges) {
+		t.Fatalf("a second later the links changed: %+v then %+v", first.edges, again.edges)
+	}
+}
+
+func TestDownvotingTheirNextSongCutsALinkOfOneUpvote(t *testing.T) {
+	now := time.Unix(100_000, 0)
+	upvoted := tasteOf("first", now.Add(-5*time.Minute), "ana", "ben")
+	next := tasteOf("next", now, "ana")
+	next.Downvoters = []string{"ben"}
+	next.Waiting = true
+
+	if got := anaAndBen(buildTasteGraph([]TasteSong{upvoted, next}, now)); got != 0 {
+		t.Fatalf("ben upvoted ana's song and voted her next one down, yet they are linked at %v", got)
+	}
+}
+
+func TestOneDisagreementWeakensAStrongLinkWithoutCuttingIt(t *testing.T) {
+	now := time.Unix(100_000, 0)
+	against := tasteOf("next", now, "ana")
+	against.Downvoters = []string{"ben"}
+
+	shared := []TasteSong{
+		tasteOf("a1", now, "ana", "ben"),
+		tasteOf("a2", now, "ana", "ben"),
+		tasteOf("a3", now, "ana", "ben"),
+	}
+	withDownvote := make([]TasteSong, 0, len(shared)+1)
+	withDownvote = append(withDownvote, shared...)
+	withDownvote = append(withDownvote, against)
+
+	strong := anaAndBen(buildTasteGraph(shared, now))
+	weakened := anaAndBen(buildTasteGraph(withDownvote, now))
+
+	if weakened == 0 || weakened >= strong {
+		t.Fatalf("three shared songs and one downvote: %v before, %v after; want weaker but still there", strong, weakened)
+	}
+}
+
+func TestADownvoteNeverMakesALink(t *testing.T) {
+	now := time.Unix(100_000, 0)
+	song := tasteOf("one", now, "ana")
+	song.Downvoters = []string{"ben"}
+
+	if graph := buildTasteGraph([]TasteSong{song}, now); len(graph.edges) != 0 {
+		t.Fatalf("a downvote linked %+v", graph.edges)
+	}
 }

@@ -20,6 +20,7 @@
 | 💬 | Scan a QR code, type *"something upbeat by Taylor Swift"*. No app, no account. |
 | 🤖 | AI finds the song. Spotify, YouTube, Apple Music and Tidal links work too. |
 | 🗳️ | The room votes on what plays next. 🔥 up, 😴 down. |
+| 🔒 | Guests can message each other privately; never on the big screen, and admins can switch it off. |
 | 🎛️ | No requests? An AI DJ keeps it going. |
 | 🌍 | English, German, Bärndütsch, Wallissertiitsch, French, Italian, per person. |
 | 🖥️ | Big screen with visuals, karaoke lyrics, and crews of guests who like the same songs. |
@@ -97,6 +98,7 @@ Flags:
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
       --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
       --playback-state-file string                   File the Spotify app's playback position is written to (appliance); else the Web API's is used
+      --private-messages                             Let guests send each other private messages in the chat; admins can switch it in the chat (default true)
       --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
       --queue-ahead-duration-secs int                How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)

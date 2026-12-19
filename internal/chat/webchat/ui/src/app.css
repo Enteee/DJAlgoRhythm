@@ -9,6 +9,9 @@
   --accent: #1db954;
   --accent-ink: #06250f;
   --own: #1b3326;
+  /* Guests' private messages: their own tint, apart from the bot's private replies. */
+  --private: #c9a7ff;
+  --private-bg: #241d33;
   --radius: 0.75rem;
 
   /* How soft the now-playing artwork behind the chat is. Message bubbles are

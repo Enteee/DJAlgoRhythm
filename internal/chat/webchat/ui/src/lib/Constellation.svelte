@@ -18,9 +18,11 @@
     SETTLED,
     step,
     projected,
+    backbone,
+    BACKBONE_PER_PERSON,
     reachOf,
   } from './constellation.js';
-  import { activityOf, BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
+  import { activityOf, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
   import { markOf } from './mark.js';
   import { kickLevel } from './visuals/kick.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
@@ -54,6 +56,37 @@
     return Math.min(NAME_GROWTH_MAX, 1 + NAME_GROWTH * Math.log2(1 + (activity.get(userId) ?? 0)));
   }
 
+  /**
+   * How far a link is through its fading: 1 at a whole song's strength, 0 at
+   * the server's floor (half a song, linkFloor in taste_graph.go), where it
+   * is about to go. Links fade after their song played and a downvote takes
+   * strength off them, so most arrive with a fraction.
+   */
+  function fadingOf(weight) {
+    return Math.min(1, Math.max(0, (weight - LINK_FLOOR) / (1 - LINK_FLOOR)));
+  }
+
+  /** A link's width for its strength, scaled by its depth like everything else. */
+  function linkWidth(weight, depth) {
+    const width =
+      weight < 1
+        ? LINK_BASE * (LINK_FADED + (1 - LINK_FADED) * fadingOf(weight))
+        : Math.min(LINK_MAX, LINK_BASE + LINK_PER_SONG * (weight - 1));
+    return width * depth;
+  }
+
+  /** How bright a link is for its strength: one shared song stays in the background, a fading one dims further. */
+  function linkStrength(weight) {
+    if (weight < 1) return LINK_FAINTEST * (LINK_FADED + (1 - LINK_FADED) * fadingOf(weight));
+    return LINK_FAINTEST + (1 - LINK_FAINTEST) * Math.min(1, (weight - 1) / (LINK_FULL_SONGS - 1));
+  }
+
+  /** A link inside a crew wears the crew's colour; one across crews stays white (null: the stylesheet's). */
+  function crewLinkColor(edge) {
+    const crew = crewOf.get(edge.a);
+    return crew && crew === crewOf.get(edge.b) ? colorOf(crew) : null;
+  }
+
   /** A crew's colour now, grey for nobody's crew. */
   function colorOf(crewId) {
     return crewId ? (colors.get(crewId) ?? crewColor(crewId)) : 'var(--dim)';
@@ -69,8 +102,27 @@
    * for the people behind the playing song.
    */
   const KICK_PUSH = 3;
+  /** A new link's cover: this big (px, before depth), this far above its title, this rounded. */
+  const COVER_SIZE = 44;
+  const COVER_GAP = 26;
+  const COVER_ROUND = 6;
   /** How much nearer the camera comes on a kick: a small bump towards the map. */
   const CAMERA_KICK = 0.04;
+  /**
+   * How a link shows its strength, the songs two people stood behind
+   * together: this wide for one song, wider by LINK_PER_SONG for each more,
+   * up to LINK_MAX (px, before depth)...
+   */
+  const LINK_BASE = 1.5;
+  const LINK_PER_SONG = 3.5;
+  const LINK_MAX = 12;
+  /** ...and this faint for one song, whole from LINK_FULL_SONGS on. */
+  const LINK_FAINTEST = 0.35;
+  const LINK_FULL_SONGS = 3;
+  /** The weakest link the server sends (its linkFloor): half a song. */
+  const LINK_FLOOR = 0.5;
+  /** How much of a single song's width and brightness a link has left just before it goes. */
+  const LINK_FADED = 0.35;
   /** How visible the middle of the map's depth is; the near side is whole, the back fades... */
   const FADE_MIDDLE = 0.85;
   /** ...this fast per unit of perspective scale... */
@@ -122,14 +174,20 @@
 
   const online = $derived(new Set(people.map((person) => person.id)));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
-  const edges = $derived((taste?.edges ?? []).filter((edge) => online.has(edge.a) && online.has(edge.b)));
-  const crewOf = $derived.by(() => {
-    const out = new Map();
-    for (const crew of taste?.crews ?? []) {
-      for (const member of crew.members) out.set(member, crew.id);
-    }
-    return out;
-  });
+  const allEdges = $derived((taste?.edges ?? []).filter((edge) => online.has(edge.a) && online.has(edge.b)));
+  // What is drawn and pulled on: a backbone of those (constellation.js), so a
+  // big party is not a hairball. The playing song's links and new ones that
+  // are flashing are always in it.
+  const edges = $derived(
+    backbone(
+      allEdges,
+      BACKBONE_PER_PERSON,
+      (edge) => (glowing.has(edge.a) && glowing.has(edge.b)) || flashes.has(edgeKey(edge.a, edge.b)),
+    ),
+  );
+  // Only members tied by links to enough of their crew who are here wear it
+  // (crewMembership): a crew held together by someone who left has no lines.
+  const crewOf = $derived(crewMembership(taste, online));
   const glowing = $derived(playingSupporters(taste, playingTrackId));
   const awards = $derived(presentAwards(taste, online));
 
@@ -377,7 +435,7 @@
   const crewLabels = $derived(
     (taste?.crews ?? [])
       .filter((crew) => crew.name)
-      .map((crew) => ({ crew, centre: crewLabelAt(drawn, crew.members) }))
+      .map((crew) => ({ crew, centre: crewLabelAt(drawn, crew.members.filter((id) => crewOf.get(id) === crew.id)) }))
       .filter((label) => label.centre),
   );
 </script>
@@ -389,6 +447,10 @@
            written in, here and on their phone: how someone finds themselves.
            CSS angles start at the top and SVG's at the left, hence the -90. -->
       <defs>
+        <!-- The rounded corners of a new link's cover. -->
+        <clipPath id="because-cover">
+          <rect x={-COVER_SIZE / 2} y={-COVER_SIZE - COVER_GAP} width={COVER_SIZE} height={COVER_SIZE} rx={COVER_ROUND} />
+        </clipPath>
         {#each people as person (person.id)}
           {@const mark = markOf(person.id)}
           <linearGradient id="mark-{person.id}" gradientTransform="rotate({mark.angle - 90} 0.5 0.5)">
@@ -415,14 +477,41 @@
             y1={a.y}
             x2={b.x}
             y2={b.y}
-            stroke-width={Math.min(1 + edge.weight, 5) +
+            stroke-width={linkWidth(edge.weight, (a.depth + b.depth) / 2) +
               (glowing.has(edge.a) && glowing.has(edge.b) ? 2 * kick : 0)}
-            stroke-opacity={linkOpacity * fadeOf((a.depth + b.depth) / 2)}
+            stroke-opacity={linkOpacity * linkStrength(edge.weight) * fadeOf((a.depth + b.depth) / 2)}
+            style:stroke={flash || (glowing.has(edge.a) && glowing.has(edge.b)) ? null : crewLinkColor(edge)}
           />
           {#if flash && songs.get(flash.trackId)}
-            <text class="because" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} transition:fade>
-              {songs.get(flash.trackId).title}
-            </text>
+            {@const song = songs.get(flash.trackId)}
+            <!-- The song that made the link: its cover above its title, at the
+                 link's middle, as near or far as the link itself. -->
+            <g
+              class="because"
+              transform="translate({(a.x + b.x) / 2} {(a.y + b.y) / 2}) scale({(a.depth + b.depth) / 2})"
+              transition:fade
+            >
+              {#if song.artPath}
+                <image
+                  href={song.artPath}
+                  x={-COVER_SIZE / 2}
+                  y={-COVER_SIZE - COVER_GAP}
+                  width={COVER_SIZE}
+                  height={COVER_SIZE}
+                  clip-path="url(#because-cover)"
+                  preserveAspectRatio="xMidYMid slice"
+                />
+                <rect
+                  class="cover-edge"
+                  x={-COVER_SIZE / 2}
+                  y={-COVER_SIZE - COVER_GAP}
+                  width={COVER_SIZE}
+                  height={COVER_SIZE}
+                  rx={COVER_ROUND}
+                />
+              {/if}
+              <text y={-6}>{song.title}</text>
+            </g>
           {/if}
         {/if}
       {/each}
@@ -476,8 +565,9 @@
     overflow: visible;
   }
 
+  /* White across crews; how bright depends on the link's strength (stroke-opacity). */
   .link {
-    stroke: rgb(255 255 255 / 22%);
+    stroke: rgb(255 255 255 / 60%);
     stroke-linecap: round;
     transition: stroke 0.6s;
   }
@@ -497,7 +587,7 @@
     }
   }
 
-  .because {
+  .because text {
     fill: #fff;
     font-size: 1rem;
     font-style: italic;
@@ -505,6 +595,13 @@
     paint-order: stroke;
     stroke: rgb(0 0 0 / 70%);
     stroke-width: 3px;
+  }
+
+  /* A thin light edge, so a dark cover still stands out from the wall. */
+  .because .cover-edge {
+    fill: none;
+    stroke: rgb(255 255 255 / 70%);
+    stroke-width: 1.5px;
   }
 
   .crew {

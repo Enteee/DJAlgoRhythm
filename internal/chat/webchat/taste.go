@@ -11,11 +11,13 @@ func (f *Frontend) UpdateTaste(view *core.TasteView) {
 		return
 	}
 
-	f.hub.publishTaste(toWireTaste(view))
+	f.hub.publishTaste(toWireTaste(view, f.art))
 }
 
-// toWireTaste renders a taste map for clients.
-func toWireTaste(view *core.TasteView) *wireTaste {
+// toWireTaste renders a taste map for clients. Each song's cover is
+// announced to the cover proxy, as the queue's are, so the big screen can
+// show it on the link a song makes.
+func toWireTaste(view *core.TasteView, art *artStore) *wireTaste {
 	out := &wireTaste{
 		Songs:  make([]wireTasteSong, 0, len(view.Songs)),
 		Edges:  make([]wireTasteEdge, 0, len(view.Edges)),
@@ -30,6 +32,7 @@ func toWireTaste(view *core.TasteView) *wireTaste {
 			Title:      song.Title,
 			Artist:     song.Artist,
 			Requester:  song.RequesterID,
+			ArtPath:    art.announce(song.TrackID, song.ArtworkURL),
 			Supporters: nonNil(song.Supporters),
 			Downvoters: nonNil(song.Downvoters),
 		})
@@ -37,7 +40,7 @@ func toWireTaste(view *core.TasteView) *wireTaste {
 
 	for i := range view.Edges {
 		edge := &view.Edges[i]
-		out.Edges = append(out.Edges, wireTasteEdge{A: edge.A, B: edge.B, Weight: edge.Weight, TrackIDs: edge.TrackIDs})
+		out.Edges = append(out.Edges, wireTasteEdge{A: edge.A, B: edge.B, Weight: edge.Weight, Songs: edge.Songs, TrackIDs: edge.TrackIDs})
 	}
 
 	for i := range view.Crews {

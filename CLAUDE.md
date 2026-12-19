@@ -304,7 +304,15 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   which song in the last 12 hours, the links and crews that makes, and the awards. The big screen
   draws it as a constellation across the whole wall, behind the panels
   (`ui/src/lib/Constellation.svelte`), and as badges on the people list (`PeopleBadges.svelte`).
-  Only upvotes draw links; downvotes earn the downvoter badge and nothing else. Votes are recorded
+  Only upvotes draw links, and they fade: a shared song counts half after 15 minutes
+  (`linkHalfLife`) and a link below half a song is gone (`linkFloor`), so one shared upvote lasts
+  a quarter of an hour after its song played, and crews follow the night. A waiting request links
+  at full strength. A downvote takes its song's strength off the downvoter's links to its
+  supporters (never makes one) and earns the downvoter badge. The night's awards and activity keep
+  the 12-hour window. The screen draws a backbone of the links (`backbone()`, constellation.js), not
+  all of them, and shows a crew only on members tied by links to enough present crew-mates
+  (`crewMembership()`, taste.js). A new link flashes with its song's title and cover; taste songs
+  keep their cover URL (queuedb schema 5) and are announced to the cover proxy. Votes are recorded
   when a request leaves for Spotify, so an admin's removal leaves no trace. Presence keeps someone
   whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
   wall and the people lists show them dimmed, links and all, instead of blinking them out; the
@@ -468,8 +476,8 @@ Two things exist because of that, and should not be removed:
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,
-  community approval, the flood limit, lyrics and the big screen's language rotation
-  (`--screen-languages`) start from their flags and an admin can
+  community approval, the flood limit, lyrics, private messages (`--private-messages`) and the
+  big screen's language rotation (`--screen-languages`) start from their flags and an admin can
   change them in the chat's Settings panel until the next restart (memory only, on purpose).
   Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
   through `SetSettingsObserver`. Adding one means the struct, `Validate`, the wire type in

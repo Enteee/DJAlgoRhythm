@@ -97,7 +97,7 @@ func (h *Hub) announceRole(userID string) {
 		return
 	}
 
-	self := toWireUser(user)
+	self := h.selfWireLocked(user)
 	invites := h.invitesForLocked(user)
 	login := spotifyStatus(h.spotifyLogin, user.role.IsAdmin())
 	deviceControl := h.devices != nil && user.role.IsAdmin()

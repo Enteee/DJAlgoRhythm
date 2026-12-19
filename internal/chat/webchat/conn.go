@@ -180,6 +180,10 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAction) error {
 	switch action.Type {
 	case actionSend:
+		if action.To != "" {
+			return h.postDirectMessage(c.userID, action.To, action.Text, action.ReplyTo)
+		}
+
 		return h.postUserMessage(c.userID, action.Text, action.ReplyTo)
 	case actionReact:
 		return h.toggleReaction(ctx, action.MessageID, action.Emoji, c.userID)
@@ -210,6 +214,8 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.skipTrack(ctx, c.userID)
 	case actionSetLang:
 		return h.setLang(c, action.Lang)
+	case actionSetBlock:
+		return h.setBlock(c.userID, action.UserID, action.Block)
 	default:
 		return h.handleAdminPanelAction(ctx, c, action)
 	}

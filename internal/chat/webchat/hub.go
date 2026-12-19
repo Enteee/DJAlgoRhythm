@@ -78,6 +78,8 @@ type hubUser struct {
 	// leftAt is when the last connection closed; zero while connected or for
 	// someone who never was (the big screen's own user).
 	leftAt time.Time
+	// blocks are the people this participant refuses private messages from.
+	blocks map[string]bool
 }
 
 // storedMessage is a message retained in the room history.
@@ -99,6 +101,12 @@ type storedMessage struct {
 	ignored bool
 	// artTrack is the track whose cover a bot message shows, if any.
 	artTrack string
+	// recipient, when non-empty, makes this a guest's private message to
+	// that participant: only the two of them see it.
+	recipient string
+	// recipientName is the recipient's name when it was sent, in case they
+	// are no longer known by the time it is shown.
+	recipientName string
 }
 
 // pendingQuestion is a prompt the bot is waiting on.
@@ -213,6 +221,15 @@ type Hub struct {
 	// votes rate-limits the vote action, which is the only client action cheap
 	// enough to be worth spamming.
 	votes *flood.Floodgate
+
+	// private holds the guests' private messages, apart from history so a
+	// busy room cannot push out one still waiting for its reader.
+	private []*storedMessage
+	// privateOn is the live switch for private messages.
+	privateOn bool
+	// privateFlood limits private messages like the dispatcher limits the
+	// room's, following the same live flood limit.
+	privateFlood *flood.Floodgate
 }
 
 // NewHub creates an empty room.
@@ -232,6 +249,8 @@ func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User,
 		watchers:      make(map[string][]chan struct{}),
 		votes:         flood.New(votesPerMinute),
 		presenceGrace: defaultPresenceGrace,
+		privateOn:     true,
+		privateFlood:  flood.New(core.DefaultFloodLimitPerMinute),
 	}
 }
 
@@ -276,6 +295,10 @@ func (h *Hub) nextID() string {
 
 // visibleTo reports whether userID may see msg.
 func (msg *storedMessage) isVisibleTo(userID string) bool {
+	if msg.recipient != "" {
+		return userID == msg.senderID || userID == msg.recipient
+	}
+
 	return msg.visibleTo == "" || msg.visibleTo == userID
 }
 
@@ -341,18 +364,20 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 	}
 
 	return wireMessage{
-		ID:         msg.id,
-		Kind:       msg.kind,
-		SenderID:   msg.senderID,
-		SenderName: senderName,
-		Text:       l.Render(msg.text),
-		ReplyTo:    msg.replyTo,
-		Timestamp:  msg.timestamp.UnixMilli(),
-		Private:    msg.visibleTo != "",
-		Reactions:  h.reactionsFor(msg.id),
-		Question:   h.questionFor(msg, l),
-		Ignored:    msg.ignored,
-		ArtPath:    artPathOf(msg.artTrack),
+		ID:            msg.id,
+		Kind:          msg.kind,
+		SenderID:      msg.senderID,
+		SenderName:    senderName,
+		Text:          l.Render(msg.text),
+		ReplyTo:       msg.replyTo,
+		Timestamp:     msg.timestamp.UnixMilli(),
+		Private:       msg.visibleTo != "" || msg.recipient != "",
+		RecipientID:   msg.recipient,
+		RecipientName: h.recipientNameLocked(msg),
+		Reactions:     h.reactionsFor(msg.id),
+		Question:      h.questionFor(msg, l),
+		Ignored:       msg.ignored,
+		ArtPath:       artPathOf(msg.artTrack),
 	}
 }
 
@@ -384,15 +409,31 @@ func (h *Hub) append(msg *storedMessage) {
 	h.history = append([]*storedMessage(nil), h.history[excess:]...)
 }
 
-// historyFor renders the messages userID is allowed to see, in their language.
+// historyFor renders the messages userID is allowed to see, in their language
+// and in the order they were posted. The big screen (screen) gets none of the
+// guests' private messages, even when it runs as someone who has some.
 // Callers must hold h.mu.
-func (h *Hub) historyFor(userID string, l *i18n.Localizer) []wireMessage {
+func (h *Hub) historyFor(userID string, screen bool, l *i18n.Localizer) []wireMessage {
 	out := make([]wireMessage, 0, len(h.history))
 
+	var private []*storedMessage
+	if !screen {
+		private = h.privateFor(userID)
+	}
+
 	for _, msg := range h.history {
+		for len(private) > 0 && postedBefore(private[0], msg) {
+			out = append(out, h.toWire(private[0], l))
+			private = private[1:]
+		}
+
 		if msg.isVisibleTo(userID) {
 			out = append(out, h.toWire(msg, l))
 		}
+	}
+
+	for _, msg := range private {
+		out = append(out, h.toWire(msg, l))
 	}
 
 	return out
@@ -456,10 +497,17 @@ func defaultDisplayName(userID string) string {
 // deliver sends an event to every connection that should receive it. A nil
 // audience means everyone. Callers must NOT hold h.mu.
 func (h *Hub) deliver(event *serverEvent, audience string) {
+	h.deliverTo(event, func(c *connection) bool {
+		return audience == "" || c.userID == audience
+	})
+}
+
+// deliverTo sends an event to every connection audience accepts.
+func (h *Hub) deliverTo(event *serverEvent, audience func(*connection) bool) {
 	h.mu.Lock()
 	targets := make([]*connection, 0, len(h.conns))
 	for _, c := range h.conns {
-		if audience == "" || c.userID == audience {
+		if audience(c) {
 			targets = append(targets, c)
 		}
 	}

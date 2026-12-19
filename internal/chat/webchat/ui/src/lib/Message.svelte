@@ -2,6 +2,7 @@
   import { room } from './room.svelte.js';
   import { i18n, t } from './i18n.svelte.js';
   import { linkify, unlink } from './markup.js';
+  import { isDirect, otherParty, sequenceOf } from './private.js';
 
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
@@ -16,6 +17,53 @@
   const cover = $derived(message.kind === 'bot' && !coverFailed ? message.artPath : '');
 
   const isOwn = $derived(message.kind === 'user' && message.senderId === room.self?.id);
+
+  // A guest's private message: only its two people ever get it.
+  const direct = $derived(isDirect(message));
+  // Whom a private answer goes to: for a private message the other of the
+  // two, for a room message its writer.
+  const other = $derived(
+    direct ? otherParty(message, room.self?.id) : { id: message.senderId, name: message.senderName },
+  );
+  const canWritePrivately = $derived(
+    !readonly && message.kind === 'user' && !isOwn && room.canMessage(other.id),
+  );
+  // Someone else's name opens a menu: write privately, block, and for admins
+  // the role.
+  const hasMenu = $derived(!readonly && message.kind === 'user' && !isOwn && !!room.self);
+  let menuOpen = $state(false);
+  const sender = $derived(room.presence.find((user) => user.id === message.senderId));
+  const senderIsAdmin = $derived(sender ? ['admin', 'owner'].includes(sender.role) : false);
+
+  // Unread until it has been on screen, in a tab someone is looking at.
+  const unread = $derived(
+    direct &&
+      message.recipientId === room.self?.id &&
+      sequenceOf(message.id) > room.privateSeen,
+  );
+
+  /** Marks the message seen once it has been in view. */
+  function seenWhenVisible(node) {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting) && document.visibilityState === 'visible') {
+        room.markPrivateSeen(message.id);
+        observer.disconnect();
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
+
+  function sendReply(event) {
+    event.preventDefault();
+    if (room.replyingPrivately) {
+      room.replyPrivately(replyText, message.id, other.id);
+    } else {
+      room.post(replyText, message.id);
+    }
+    replyText = '';
+  }
 
   // Only the bot's own text is read for links. What a person typed is data and
   // stays verbatim, so nobody can post a label pointing somewhere else.
@@ -38,16 +86,79 @@
 </script>
 
 <article
+  id={readonly ? undefined : `msg-${message.id}`}
   class="msg"
   class:own={isOwn}
   class:bot={message.kind === 'bot'}
   class:private={message.private}
+  class:direct
+  class:highlight={room.isHighlighted(message.id)}
   class:ignored={message.ignored}
 >
+  {#if unread && !readonly}
+    <span class="seen-probe" {@attach seenWhenVisible}></span>
+  {/if}
   <header>
-    <span class="who">{message.senderName}</span>
+    {#if hasMenu}
+      <span class="who-wrap">
+        <button
+          type="button"
+          class="who as-button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onclick={() => (menuOpen = !menuOpen)}>{message.senderName}</button
+        >
+        {#if menuOpen}
+          <span class="menu" role="menu">
+            {#if canWritePrivately}
+              <button
+                type="button"
+                role="menuitem"
+                onclick={() => {
+                  room.startPrivate({ id: message.senderId, name: message.senderName });
+                  menuOpen = false;
+                }}>{t('private.message')}</button
+              >
+            {/if}
+            {#if room.privateOn}
+              <button
+                type="button"
+                role="menuitem"
+                onclick={() => {
+                  room.setBlock(message.senderId, !room.blocks(message.senderId));
+                  menuOpen = false;
+                }}
+              >
+                {room.blocks(message.senderId) ? t('private.unblock') : t('private.block')}
+              </button>
+            {/if}
+            {#if room.isAdmin && sender && !(senderIsAdmin && sender.viaLink)}
+              <button
+                type="button"
+                role="menuitem"
+                onclick={() => {
+                  room.setRole(message.senderId, !senderIsAdmin);
+                  menuOpen = false;
+                }}
+              >
+                {senderIsAdmin ? t('people.removeAdmin') : t('people.makeAdmin')}
+              </button>
+            {/if}
+            <button type="button" role="menuitem" class="dim" onclick={() => (menuOpen = false)}>
+              {t('common.cancel')}
+            </button>
+          </span>
+        {/if}
+      </span>
+    {:else}
+      <span class="who">{message.senderName}</span>
+    {/if}
     <span class="time">{time}</span>
-    {#if message.private}
+    {#if direct}
+      <span class="tag direct-tag">
+        {isOwn ? t('private.tagTo', { name: message.recipientName }) : t('private.tagFrom')}
+      </span>
+    {:else if message.private}
       <span class="tag">{t('message.privateTag')}</span>
     {/if}
     <!-- The bot read it and took it for chat, not a request. The monkey it
@@ -114,36 +225,57 @@
         >
           {t('message.pickReactionGlyph')}
         </button>
-        <button
-          type="button"
-          class="ghost"
-          aria-expanded={replying}
-          onclick={() => room.startReply(message.id)}
-        >
-          {t('message.reply')}
-        </button>
+        {#if direct}
+          <!-- An answer to a private message stays between the two. -->
+          {#if canWritePrivately}
+            <button
+              type="button"
+              class="ghost"
+              aria-expanded={replying}
+              onclick={() => room.startReply(message.id, { private: true })}
+            >
+              {t('message.reply')}
+            </button>
+          {/if}
+        {:else}
+          <button
+            type="button"
+            class="ghost"
+            aria-expanded={replying && !room.replyingPrivately}
+            onclick={() => room.startReply(message.id)}
+          >
+            {t('message.reply')}
+          </button>
+          {#if canWritePrivately}
+            <button
+              type="button"
+              class="ghost"
+              aria-expanded={replying && room.replyingPrivately}
+              onclick={() => room.startReply(message.id, { private: true })}
+            >
+              {t('message.replyPrivately')}
+            </button>
+          {/if}
+        {/if}
       </div>
     {/if}
   </footer>
 
   {#if replying}
-    <form
-      class="reply-box"
-      onsubmit={(event) => {
-        event.preventDefault();
-        room.post(replyText, message.id);
-        replyText = '';
-      }}
-    >
+    <form class="reply-box" class:private={room.replyingPrivately} onsubmit={sendReply}>
       <!-- svelte-ignore a11y_autofocus -->
       <input
         bind:value={replyText}
-        placeholder={t('message.replyPlaceholder', { name: message.senderName })}
+        placeholder={room.replyingPrivately
+          ? t('private.placeholder', { name: other.name })
+          : t('message.replyPlaceholder', { name: message.senderName })}
         aria-label={t('message.replyLabel')}
         autocomplete="off"
         maxlength="2000"
         autofocus
-        oninput={() => room.signalTyping()}
+        oninput={() => {
+          if (!room.replyingPrivately) room.signalTyping();
+        }}
         onkeydown={(event) => {
           if (event.key === 'Escape') {
             room.cancelReply();
@@ -232,6 +364,81 @@
 
   .msg.private {
     border-style: dashed;
+  }
+
+  .msg.direct {
+    background: var(--private-bg);
+    border-color: var(--private);
+    position: relative;
+  }
+
+  .msg.highlight {
+    box-shadow: 0 0 0 2px var(--private);
+    transition: box-shadow 0.3s;
+  }
+
+  .seen-probe {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .tag.direct-tag {
+    background: rgb(201 167 255 / 18%);
+    color: var(--private);
+  }
+
+  .who-wrap {
+    position: relative;
+  }
+
+  .as-button {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+  }
+
+  .menu {
+    position: absolute;
+    top: 1.4em;
+    left: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    background: var(--panel-raised);
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    padding: 0.25rem;
+    box-shadow: 0 0.4rem 1.2rem rgb(0 0 0 / 45%);
+    font-size: 1.2em;
+  }
+
+  .menu button {
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 0.35rem;
+    padding: 0.4rem 0.55rem;
+    color: var(--fg);
+  }
+
+  .menu button:hover {
+    background: var(--line);
+  }
+
+  .menu .dim {
+    color: var(--dim);
+  }
+
+  .reply-box.private input {
+    border-style: dashed;
+    border-color: var(--private);
   }
 
   header {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardText, badgesOf, playingSupporters, presentAwards } from './taste.js';
+import { activityOf, awardText, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
 
 const taste = {
   songs: [
@@ -64,4 +64,35 @@ test('activity counts every song someone stood behind or voted down, once each',
   assert.equal(activity.get('ben'), 1);
   assert.equal(activity.get('cy'), 1);
   assert.equal(activityOf(null).size, 0);
+});
+
+/** A link between a and b, for crew tests. */
+function linked(a, b) {
+  return { a, b, weight: 1 };
+}
+
+test('a crew held together by someone who left loses the two left without a line between them', () => {
+  // ana - ben - cleo, all three a crew, but ben has gone.
+  const crewTaste = { crews: [{ id: 'c1', members: ['ana', 'ben', 'cleo'] }], edges: [linked('ana', 'ben'), linked('ben', 'cleo')] };
+  assert.equal(crewMembership(crewTaste, new Set(['ana', 'ben', 'cleo'])).get('ana'), 'c1');
+  assert.equal(crewMembership(crewTaste, new Set(['ana', 'cleo'])).size, 0);
+});
+
+test('a crew splits into the groups still tied together, and keeps those big enough', () => {
+  // Two triangles that only met through dan, who has gone.
+  const edges = [
+    linked('a1', 'a2'), linked('a2', 'a3'), linked('a1', 'a3'),
+    linked('b1', 'b2'), linked('b2', 'b3'), linked('b1', 'b3'),
+    linked('a3', 'dan'), linked('dan', 'b1'),
+    linked('lone', 'dan'),
+  ];
+  const crewTaste = { crews: [{ id: 'c1', members: ['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'dan', 'lone'] }], edges };
+  const present = new Set(['a1', 'a2', 'a3', 'b1', 'b2', 'b3', 'lone']);
+  const crews = crewMembership(crewTaste, present);
+  for (const id of ['a1', 'a2', 'a3', 'b1', 'b2', 'b3']) assert.equal(crews.get(id), 'c1', `${id} lost its crew`);
+  assert.equal(crews.has('lone'), false, 'lone was only tied to the crew through dan');
+});
+
+test('nobody wears a crew without a taste map', () => {
+  assert.equal(crewMembership(null, new Set(['ana'])).size, 0);
 });

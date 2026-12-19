@@ -63,7 +63,7 @@ func sampleQueue() *core.SavedQueue {
 		Requesters: []core.Requester{{TrackID: "t0", Name: "ben"}, {TrackID: "t1", Name: "ana"}},
 		Taste: []core.TasteSong{{
 			TrackID: "t0", Title: "Le Freak", Artist: "Chic", RequesterID: "u3",
-			Supporters: []string{"u3", "u1"}, Downvoters: []string{"u2"}, At: queuedAt,
+			Supporters: []string{"u3", "u1"}, Downvoters: []string{"u2"}, At: queuedAt, ArtworkURL: "https://i/0",
 		}},
 	}
 }
@@ -192,4 +192,40 @@ func TestAVersionTwoFileKeepsItsTaste(t *testing.T) {
 	if len(got.Taste) != 1 || len(got.Taste[0].Supporters) != 2 || len(got.Taste[0].Downvoters) != 0 {
 		t.Fatalf("loaded %+v, want the song with its supporters and no downvoters", got.Taste)
 	}
+}
+
+// TestAVersionFourFileKeepsItsTasteWithoutCovers: the taste map of a party
+// in progress survives the update that starts keeping covers; its songs
+// simply have none.
+func TestAVersionFourFileKeepsItsTasteWithoutCovers(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, statement := range []string{
+		`CREATE TABLE taste_songs (position INTEGER PRIMARY KEY, track_id TEXT NOT NULL, title TEXT NOT NULL,
+			artist TEXT NOT NULL, requester_id TEXT NOT NULL, supporters TEXT NOT NULL,
+			downvoters TEXT NOT NULL DEFAULT '[]', at_ms INTEGER NOT NULL)`,
+		`INSERT INTO taste_songs VALUES (0, 't1', 'Le Freak', 'Chic', 'u1', '["u1","u2"]', '[]', 0)`,
+		"PRAGMA user_version = 4",
+	} {
+		if _, err := old.ExecContext(context.Background(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db := openDB(t, path)
+	got := load(t, db)
+	if len(got.Taste) != 1 || len(got.Taste[0].Supporters) != 2 || got.Taste[0].ArtworkURL != "" {
+		t.Fatalf("loaded %+v, want the song with its supporters and no cover", got.Taste)
+	}
+
+	assertVersion(t, path)
 }

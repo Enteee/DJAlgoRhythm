@@ -390,6 +390,18 @@
     {t('bar.online', { count: room.presence.filter((user) => !user.away).length })}
   </button>
 
+  {#if room.unreadPrivate.length > 0}
+    <!-- Private messages stay where they were posted; this finds them. -->
+    <button
+      type="button"
+      class="chip private-unread"
+      title={t('private.unreadHint', { count: room.unreadPrivate.length })}
+      onclick={() => room.showUnreadPrivate()}
+    >
+      {t('bar.privateUnread', { count: room.unreadPrivate.length })}
+    </button>
+  {/if}
+
   <div class="spacer"></div>
 
   <button
@@ -558,6 +570,21 @@
         </button>
       {/if}
     </div>
+
+    {#if room.privateBanner > 0 && room.unreadPrivate.length > 0}
+      <div class="private-banner" role="status">
+        <span>{t('private.whileAway', { count: room.unreadPrivate.length })}</span>
+        <button type="button" class="show" onclick={() => room.showUnreadPrivate()}>
+          {t('private.show')}
+        </button>
+        <button
+          type="button"
+          class="dismiss"
+          aria-label={t('private.dismiss')}
+          onclick={() => room.dismissPrivateBanner()}>✕</button
+        >
+      </div>
+    {/if}
 
     <p class="typing" aria-live="polite">{typingLabel}</p>
 
@@ -785,6 +812,44 @@
     padding: 0.2rem 0.65rem;
     font-size: 0.85em;
     width: 9rem;
+  }
+
+  .chip.private-unread {
+    border-color: var(--private);
+    color: var(--private);
+    font-weight: 600;
+  }
+
+  .private-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.35rem 0.75rem 0;
+    padding: 0.4rem 0.65rem;
+    border: 1px dashed var(--private);
+    border-radius: var(--radius);
+    background: var(--private-bg);
+    color: var(--private);
+    font-size: 0.85em;
+  }
+
+  .private-banner span {
+    flex: 1;
+  }
+
+  .private-banner .show {
+    background: var(--private);
+    color: #1a1326;
+    border: 0;
+    border-radius: 999px;
+    padding: 0.2rem 0.75rem;
+    font-weight: 600;
+  }
+
+  .private-banner .dismiss {
+    background: transparent;
+    border: 0;
+    color: var(--dim);
   }
 
   .notice {

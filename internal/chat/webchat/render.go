@@ -22,10 +22,17 @@ type langGroup struct {
 // Callers must hold h.mu, and must pass the result to sendGroups after
 // unlocking. An empty audience means everyone.
 func (h *Hub) fanoutLocked(audience string, render func(*i18n.Localizer) *serverEvent) []langGroup {
+	return h.fanoutToLocked(func(c *connection) bool {
+		return audience == "" || c.userID == audience
+	}, render)
+}
+
+// fanoutToLocked is fanoutLocked for the connections audience accepts.
+func (h *Hub) fanoutToLocked(audience func(*connection) bool, render func(*i18n.Localizer) *serverEvent) []langGroup {
 	byLang := map[string][]*connection{}
 
 	for _, c := range h.conns {
-		if audience != "" && c.userID != audience {
+		if !audience(c) {
 			continue
 		}
 
@@ -75,7 +82,8 @@ func (h *Hub) connLangLocked(c *connection) string {
 // of it. The person's language follows too, as the default for pages they
 // open later and for what reaches them outside the room view, but their other
 // open pages keep theirs and get no replay: answering that replay with their
-// own language is how two pages used to argue without end.
+// own language is how two pages used to argue without end. The big screen is
+// the exception: its rotation changes its own page only.
 //
 // The replay is a hello carrying self and history: everything already on their
 // screen was rendered in the old language, and re-sending the backlog is the
@@ -96,14 +104,19 @@ func (h *Hub) setLang(c *connection, lang string) error {
 		return errUnknownLanguage
 	}
 
-	user.lang = canonical
+	// The big screen rotates through languages on its own; it reads its own
+	// page in each, but the person behind the kiosk keeps theirs, or their
+	// admin chat would switch every minute with it.
+	if !c.screen {
+		user.lang = canonical
+	}
 	c.lang = canonical
 	localizer := i18n.For(canonical)
 
 	replay := &serverEvent{
 		Type:    eventHello,
-		Self:    toWireUser(user),
-		History: h.historyFor(c.userID, localizer),
+		Self:    h.selfWireLocked(user),
+		History: h.historyFor(c.userID, c.screen, localizer),
 	}
 	h.mu.Unlock()
 

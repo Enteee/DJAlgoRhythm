@@ -102,8 +102,11 @@ const (
 	// an empty look goes back to the song's own. Administrators only.
 	actionSetLook = "setLook"
 	// actionSetSettings replaces the settings admins can change mid-party,
-	// all four at once. Administrators only.
+	// all of them at once. Administrators only.
 	actionSetSettings = "setSettings"
+	// actionSetBlock refuses, or again accepts, private messages from one
+	// person (userId, block).
+	actionSetBlock = "setBlock"
 )
 
 // wireUser is a participant as seen by clients.
@@ -125,6 +128,9 @@ type wireUser struct {
 	// in presence for presenceGrace, so a phone that locks its screen or hops
 	// WiFi does not blink out of the people list and the big screen.
 	Away bool `json:"away,omitempty"`
+	// Blocks are the people this participant refuses private messages from.
+	// Only in their own hello: nobody else learns whom they blocked.
+	Blocks []string `json:"blocks,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The
@@ -181,10 +187,15 @@ type wireMessage struct {
 	Text       string `json:"text"`
 	ReplyTo    string `json:"replyTo,omitempty"`
 	Timestamp  int64  `json:"ts"`
-	// Private marks a message only its recipient can see.
-	Private   bool           `json:"private,omitempty"`
-	Reactions []wireReaction `json:"reactions,omitempty"`
-	Question  *wireQuestion  `json:"question,omitempty"`
+	// Private marks a message only its recipient can see, or, with a
+	// RecipientID, only its sender and that recipient.
+	Private bool `json:"private,omitempty"`
+	// RecipientID and RecipientName name whom a guest's private message is
+	// for; the name is the current one, so a rename shows.
+	RecipientID   string         `json:"recipientId,omitempty"`
+	RecipientName string         `json:"recipientName,omitempty"`
+	Reactions     []wireReaction `json:"reactions,omitempty"`
+	Question      *wireQuestion  `json:"question,omitempty"`
 	// Ignored marks a message the bot read and set aside as not meant for it.
 	Ignored bool `json:"ignored,omitempty"`
 	// ArtPath is the cover of the one song a bot message is about.
@@ -256,10 +267,12 @@ type wireTaste struct {
 type wireTasteSong struct {
 	// TrackID matches nowPlaying's trackId, which is how the screen knows
 	// whose song is playing.
-	TrackID    string   `json:"trackId"`
-	Title      string   `json:"title"`
-	Artist     string   `json:"artist"`
-	Requester  string   `json:"requester,omitempty"`
+	TrackID   string `json:"trackId"`
+	Title     string `json:"title"`
+	Artist    string `json:"artist"`
+	Requester string `json:"requester,omitempty"`
+	// ArtPath is the same-origin cover path, for the big screen's new links.
+	ArtPath    string   `json:"artPath,omitempty"`
 	Supporters []string `json:"supporters"`
 	// Downvoters earn a badge on the big screen, never a link.
 	Downvoters []string `json:"downvoters"`
@@ -267,9 +280,12 @@ type wireTasteSong struct {
 
 // wireTasteEdge links two user IDs who supported the same songs.
 type wireTasteEdge struct {
-	A        string   `json:"a"`
-	B        string   `json:"b"`
-	Weight   int      `json:"weight"`
+	A string `json:"a"`
+	B string `json:"b"`
+	// Weight is how strongly they are linked now, fading after each shared
+	// song plays; Songs is how many they share tonight.
+	Weight   float64  `json:"weight"`
+	Songs    int      `json:"songs"`
 	TrackIDs []string `json:"trackIds"`
 }
 
@@ -380,8 +396,10 @@ type serverEvent struct {
 type clientAction struct {
 	Type string `json:"type"`
 
-	Text       string `json:"text,omitempty"`
-	ReplyTo    string `json:"replyTo,omitempty"`
+	Text    string `json:"text,omitempty"`
+	ReplyTo string `json:"replyTo,omitempty"`
+	// To makes a send a private message to that participant.
+	To         string `json:"to,omitempty"`
 	MessageID  string `json:"messageId,omitempty"`
 	Emoji      string `json:"emoji,omitempty"`
 	Name       string `json:"name,omitempty"`
@@ -398,9 +416,11 @@ type clientAction struct {
 	// Lang is the language code for setLang.
 	Lang string `json:"lang,omitempty"`
 
-	// UserID and Admin are the target and the new role of setRole.
+	// UserID and Admin are the target and the new role of setRole; UserID
+	// and Block the person and the choice of setBlock.
 	UserID string `json:"userId,omitempty"`
 	Admin  bool   `json:"admin,omitempty"`
+	Block  bool   `json:"block,omitempty"`
 
 	// MAC and Allow are the device and the new access of setDeviceInternet.
 	MAC   string `json:"mac,omitempty"`
@@ -421,6 +441,8 @@ type wireSettings struct {
 	Lyrics            bool `json:"lyrics"`
 	// ScreenLanguages are the languages the big screen rotates through.
 	ScreenLanguages []string `json:"screenLanguages"`
+	// PrivateMessages lets guests write to each other privately.
+	PrivateMessages bool `json:"privateMessages"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

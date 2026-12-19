@@ -1,10 +1,10 @@
 <script>
   // The settings an admin can change mid-party: admin approval, community
-  // approval, the flood limit, the big screen's lyrics and the languages it
-  // rotates through. They start from
+  // approval, the flood limit, the big screen's lyrics, private messages
+  // and the languages the big screen rotates through. They start from
   // the box's startup settings and last until it restarts. The panel always
   // shows what the server last said, so two admins never see different
-  // values; every change sends all four at once.
+  // values; every change sends all of them at once.
   import { room } from './room.svelte.js';
   import { LANGUAGES, t } from './i18n.svelte.js';
 
@@ -130,6 +130,21 @@
             role="switch"
             checked={settings.lyrics}
             onchange={(event) => change('lyrics', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+
+      <li>
+        <label class="row">
+          <span class="text">
+            <strong>{t('settings.privateMessages')}</strong>
+            <span class="hint">{t('settings.privateMessagesHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.privateMessages}
+            onchange={(event) => change('privateMessages', event.currentTarget.checked)}
           />
         </label>
       </li>

@@ -34,6 +34,10 @@ const chatterLine = "anyone want a drink? 🍹"
 type party struct {
 	covers  string
 	started time.Time
+	// newLinks makes a new link appear in the taste map every little while,
+	// for a room that is staged to look around in (the dev room), not
+	// photographed: the screenshots must come out the same every time.
+	newLinks bool
 
 	mu  sync.Mutex
 	ids map[string]string // message text, or "reply:<title>", to its ID
@@ -293,15 +297,21 @@ func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
 		}
 	}
 
-	at := time.Now().Add(-time.Hour)
-	tasteOf := func(id, title, artist string, supporters ...string) core.TasteSong {
+	// The last few minutes: links fade within a quarter of an hour of their
+	// song playing, so an evening staged an hour back would show no links.
+	at := time.Now().Add(-8 * time.Minute)
+	// cover is the number of the generated cover a song wears in the queue.
+	tasteOf := func(cover int, id, title, artist string, supporters ...string) core.TasteSong {
 		ids := make([]string, len(supporters))
 		for i, name := range supporters {
 			ids[i] = p.idOf("user:" + name)
 		}
-		at = at.Add(4 * time.Minute)
+		at = at.Add(time.Minute)
 
-		return core.TasteSong{TrackID: id, Title: title, Artist: artist, RequesterID: ids[0], Supporters: ids, At: at}
+		return core.TasteSong{
+			TrackID: id, Title: title, Artist: artist, RequesterID: ids[0], Supporters: ids, At: at,
+			ArtworkURL: fmt.Sprintf("%s/cover/%d.png", p.covers, cover),
+		}
 	}
 	downvotedBy := func(song core.TasteSong, names ...string) core.TasteSong {
 		for _, name := range names {
@@ -312,18 +322,55 @@ func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
 	}
 
 	// Requester first, then who upvoted.
-	view := core.TasteViewOf([]core.TasteSong{
-		tasteOf("onemoretime", "One More Time", "Daft Punk", "Lena", "Mia", "Zoe", "Sam"),
-		tasteOf("alors", "Alors on danse", "Stromae", "Mia", "Lena", "Zoe", "Ana"),
+	songs := []core.TasteSong{
+		tasteOf(6, "onemoretime", "One More Time", "Daft Punk", "Lena", "Mia", "Zoe", "Sam"),
+		tasteOf(3, "alors", "Alors on danse", "Stromae", "Mia", "Lena", "Zoe", "Ana"),
 		// Tom is not one for the soft stuff: the top downvoter's badge.
-		downvotedBy(tasteOf("dreams", "Dreams", "Fleetwood Mac", "Jonas", "Ana", "Noah", "Elif"), "Tom"),
-		downvotedBy(tasteOf("dancing", "Dancing On My Own", "Robyn", "Noah", "Jonas", "Elif", "Ana"), "Tom", "Luca"),
-		tasteOf("wanna", "Do I Wanna Know?", "Arctic Monkeys", "Sam", "Tom", "Luca"),
+		downvotedBy(tasteOf(2, "dreams", "Dreams", "Fleetwood Mac", "Jonas", "Ana", "Noah", "Elif"), "Tom"),
+		downvotedBy(tasteOf(4, "dancing", "Dancing On My Own", "Robyn", "Noah", "Jonas", "Elif", "Ana"), "Tom", "Luca"),
+		tasteOf(7, "wanna", "Do I Wanna Know?", "Arctic Monkeys", "Sam", "Tom", "Luca"),
 		// Tom and Luca share more with each other than with Sam: a pair, not
 		// part of Sam's crew.
-		tasteOf("afterglow", "Afterglow City", "Neon Harbor", "Tom", "Luca"),
-		tasteOf(playingID, "Midnight Static", "Neon Harbor", "Lena", "Mia", "Sam", "Zoe"),
-	})
+		tasteOf(8, "afterglow", "Afterglow City", "Neon Harbor", "Tom", "Luca"),
+		tasteOf(1, playingID, "Midnight Static", "Neon Harbor", "Lena", "Mia", "Sam", "Zoe"),
+	}
+	p.publishTaste(frontend, songs)
+
+	if !p.newLinks {
+		return
+	}
+
+	// A made-up song Tom and Zoe both stand behind, every newLinkEvery: the
+	// link it makes appears, flashes with the song's cover and title, and
+	// goes again, so the dev room shows what a new link looks like.
+	extra := tasteOf(9, "static-hearts", "Static Hearts", "Neon Harbor", "Tom", "Zoe")
+	ticker := time.NewTicker(newLinkEvery)
+	defer ticker.Stop()
+
+	for shown := false; ; shown = !shown {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+
+		if shown {
+			p.publishTaste(frontend, songs)
+			continue
+		}
+
+		extra.At = time.Now()
+		p.publishTaste(frontend, append(append([]core.TasteSong(nil), songs...), extra))
+	}
+}
+
+// newLinkEvery is how often the dev room's made-up new link comes and goes.
+const newLinkEvery = 20 * time.Second
+
+// publishTaste builds the taste map of songs as of now, names its crews,
+// and sends it.
+func (p *party) publishTaste(frontend *webchat.Frontend, songs []core.TasteSong) {
+	view := core.TasteViewOf(songs, time.Now())
 
 	for i := range view.Crews {
 		for name, crewName := range tasteNames {

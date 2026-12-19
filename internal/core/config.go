@@ -73,6 +73,9 @@ type WebchatConfig struct {
 	DevicesSocket string
 	// Lyrics shows time-synced lyrics from lrclib.net on the big screen.
 	Lyrics bool
+	// PrivateMessages lets guests write to each other privately. Admins can
+	// switch it live.
+	PrivateMessages bool
 	// PlaybackStateFile is where the appliance's helper writes the Spotify
 	// app's playback position; empty falls back to the Web API's.
 	PlaybackStateFile string
@@ -195,8 +198,9 @@ func DefaultConfig() *Config {
 		// Approval is opt-in; zero CommunityApproval disables it.
 		Chat: ChatConfig{},
 		Webchat: WebchatConfig{
-			HistoryLimit: DefaultWebchatHistoryLimit,
-			Lyrics:       true,
+			HistoryLimit:    DefaultWebchatHistoryLimit,
+			Lyrics:          true,
+			PrivateMessages: true,
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config

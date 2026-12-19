@@ -41,6 +41,8 @@ type RoomSettings struct {
 	// ScreenLanguages are the languages the big screen rotates through, in
 	// menu order; one means it stays in that language.
 	ScreenLanguages []string
+	// PrivateMessages lets guests write to each other privately.
+	PrivateMessages bool
 }
 
 // Equal reports whether two sets of settings are the same.
@@ -49,6 +51,7 @@ func (s RoomSettings) Equal(o RoomSettings) bool {
 		s.CommunityApproval == o.CommunityApproval &&
 		s.FloodLimitPerMinute == o.FloodLimitPerMinute &&
 		s.Lyrics == o.Lyrics &&
+		s.PrivateMessages == o.PrivateMessages &&
 		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
 }
 
@@ -127,6 +130,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		d.settings.current = RoomSettings{
 			FloodLimitPerMinute: DefaultFloodLimitPerMinute,
 			ScreenLanguages:     i18n.GetSupportedLanguages(),
+			PrivateMessages:     true,
 		}
 
 		return
@@ -144,6 +148,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		FloodLimitPerMinute: d.config.App.FloodLimitPerMinute,
 		Lyrics:              d.config.Webchat.Lyrics,
 		ScreenLanguages:     languages,
+		PrivateMessages:     d.config.Webchat.PrivateMessages,
 	}
 }
 
@@ -201,6 +206,7 @@ func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error 
 		zap.Int("communityApproval", next.CommunityApproval),
 		zap.Int("floodLimitPerMinute", next.FloodLimitPerMinute),
 		zap.Bool("lyrics", next.Lyrics),
+		zap.Bool("privateMessages", next.PrivateMessages),
 		zap.Strings("screenLanguages", next.ScreenLanguages))
 
 	if observer != nil {

@@ -8,7 +8,7 @@
   import { t } from './i18n.svelte.js';
   import { crewColor, crewColors } from './constellation.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
-  import { awardText, BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
+  import { awardText, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
 
   /**
    * @type {{
@@ -38,13 +38,8 @@
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
   const awards = $derived(presentAwards(taste, online));
   const badges = $derived(badgesOf(people, awards, playingSupporters(taste, playingTrackId)));
-  const crewOf = $derived.by(() => {
-    const out = new Map();
-    for (const crew of taste?.crews ?? []) {
-      for (const member of crew.members) out.set(member, crew.id);
-    }
-    return out;
-  });
+  // The same as the constellation: a crew's colour only for who is tied to it here.
+  const crewOf = $derived(crewMembership(taste, online));
   // Whoever has a badge is worth showing before whoever has none, so the
   // "+N more" never hides the trendsetter.
   const shown = $derived(

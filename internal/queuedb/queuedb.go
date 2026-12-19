@@ -19,7 +19,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 4
+const queueSchemaVersion = 5
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS taste_songs (
 	requester_id TEXT    NOT NULL,
 	supporters   TEXT    NOT NULL,
 	downvoters   TEXT    NOT NULL DEFAULT '[]',
-	at_ms        INTEGER NOT NULL
+	at_ms        INTEGER NOT NULL,
+	artwork_url  TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS chat_users (
 	user_id    TEXT    PRIMARY KEY,
@@ -92,11 +93,16 @@ type addedColumn struct {
 // queueSchema creates missing tables, already with every column, so each
 // column is added only where it is missing: a version 1 file gets
 // taste_songs from the schema, downvoters and all.
+// tasteSongsTable is named once: several columns were added to it.
+const tasteSongsTable = "taste_songs"
+
 var addedColumns = []addedColumn{
 	// Version 2 ties a request to its requester's user ID, for the taste map.
 	{"queue_entries", "requester_id", "ALTER TABLE queue_entries ADD COLUMN requester_id TEXT NOT NULL DEFAULT ''"},
 	// Version 3 keeps who voted a song down, for the big screen's badge.
-	{"taste_songs", "downvoters", "ALTER TABLE taste_songs ADD COLUMN downvoters TEXT NOT NULL DEFAULT '[]'"},
+	{tasteSongsTable, "downvoters", "ALTER TABLE taste_songs ADD COLUMN downvoters TEXT NOT NULL DEFAULT '[]'"},
+	// Version 5 keeps a taste song's cover, for the big screen's new links.
+	{tasteSongsTable, "artwork_url", "ALTER TABLE taste_songs ADD COLUMN artwork_url TEXT NOT NULL DEFAULT ''"},
 }
 
 const (
@@ -466,10 +472,10 @@ func saveTaste(ctx context.Context, tx *sql.Tx, songs []core.TasteSong) error {
 		}
 
 		if _, err := tx.ExecContext(ctx, `INSERT INTO taste_songs
-			(position, track_id, title, artist, requester_id, supporters, downvoters, at_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			(position, track_id, title, artist, requester_id, supporters, downvoters, at_ms, artwork_url)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			position, song.TrackID, song.Title, song.Artist, song.RequesterID, string(supporters),
-			string(downvoters), song.At.UnixMilli()); err != nil {
+			string(downvoters), song.At.UnixMilli(), song.ArtworkURL); err != nil {
 			return fmt.Errorf("save taste of %s: %w", song.TrackID, err)
 		}
 	}
@@ -478,8 +484,8 @@ func saveTaste(ctx context.Context, tx *sql.Tx, songs []core.TasteSong) error {
 }
 
 func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT track_id, title, artist, requester_id, supporters, downvoters, at_ms
-		FROM taste_songs ORDER BY position`)
+	rows, err := s.db.QueryContext(ctx, `SELECT track_id, title, artist, requester_id, supporters, downvoters, at_ms,
+		artwork_url FROM taste_songs ORDER BY position`)
 	if err != nil {
 		return nil, fmt.Errorf("read taste: %w", err)
 	}
@@ -495,7 +501,7 @@ func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
 		)
 
 		if err := rows.Scan(&song.TrackID, &song.Title, &song.Artist, &song.RequesterID, &supporters, &downvoters,
-			&atMs); err != nil {
+			&atMs, &song.ArtworkURL); err != nil {
 			return nil, fmt.Errorf("read a taste song: %w", err)
 		}
 

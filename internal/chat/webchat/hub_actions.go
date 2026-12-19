@@ -49,10 +49,10 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 
 	return &serverEvent{
 		Type:     eventHello,
-		Self:     toWireUser(user),
+		Self:     h.selfWireLocked(user),
 		Room:     h.roomID,
 		Invites:  &invites,
-		History:  h.historyFor(user.id, i18n.For(h.langLocked(user.id))),
+		History:  h.historyFor(user.id, c.screen, i18n.For(h.langLocked(user.id))),
 		Presence: h.presenceLocked(),
 		// Snapshot, so a joining client is not waiting for the next track
 		// change, and a client whose buffer dropped an event self-heals on
@@ -418,6 +418,14 @@ func (h *Hub) toggleReaction(ctx context.Context, messageID, emoji, userID strin
 	}
 
 	h.mu.Lock()
+
+	audience, direct := h.reactionAudienceLocked(messageID)
+	if direct && !audience(&connection{userID: userID}) {
+		h.mu.Unlock()
+
+		return errPrivateRefused
+	}
+
 	already := h.reactions[messageID][emoji][userID]
 	h.setReaction(messageID, emoji, userID, !already)
 
@@ -431,8 +439,14 @@ func (h *Hub) toggleReaction(ctx context.Context, messageID, emoji, userID strin
 	mine := h.reactionsByLocked(messageID, userID)
 	h.mu.Unlock()
 
-	h.broadcast(event)
+	h.deliverTo(event, audience)
 	h.notifyReactionWatchers(messageID)
+
+	// A private message is never a song request, so it is never a vote.
+	if direct {
+		return nil
+	}
+
 	h.notifyReaction(ctx, chat.ReactionEvent{
 		MessageID: messageID,
 		UserID:    userID,
@@ -452,9 +466,10 @@ func (h *Hub) botReact(messageID, emoji string) {
 		Type:     eventReaction,
 		Reaction: ptr(h.reactionFor(messageID, emoji)),
 	}
+	audience, _ := h.reactionAudienceLocked(messageID)
 	h.mu.Unlock()
 
-	h.broadcast(event)
+	h.deliverTo(event, audience)
 	h.notifyReactionWatchers(messageID)
 }
 
@@ -548,7 +563,7 @@ func (h *Hub) setName(ctx context.Context, userID, name string) error {
 	user.name = name
 	user.named = true
 	h.rememberLocked(user)
-	self := toWireUser(user)
+	self := h.selfWireLocked(user)
 	h.mu.Unlock()
 
 	h.persistIdentities(ctx)
@@ -667,6 +682,7 @@ func (h *Hub) closeAll() {
 	// through the HTTP server's shutdown hook.
 	// Floodgate.Stop is idempotent, so the hub no longer needs its own guard.
 	h.votes.Stop()
+	h.privateFlood.Stop()
 }
 
 // answerPendingQuestion routes text to an outstanding free-text question aimed

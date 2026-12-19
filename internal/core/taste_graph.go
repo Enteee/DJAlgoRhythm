@@ -1,6 +1,7 @@
 package core
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -21,6 +22,20 @@ const (
 	// minAwardCount is the least evidence an award needs. One shared song is
 	// coincidence; two is taste.
 	minAwardCount = 2
+	// linkHalfLife is how fast a shared song stops linking two people once it
+	// has played: it counts 1 then, half after this long, a quarter after
+	// twice that. A link that held for the whole 12-hour window made the
+	// graph and its crews stand still after the first hour of a party.
+	linkHalfLife = 15 * time.Minute
+	// linkFloor is the strength below which a link is gone. Half a song: one
+	// shared upvote lasts one half-life after its song played; people who
+	// keep voting alike top their link up and stay together.
+	linkFloor = 0.5
+	// linkStepsPerSong is how finely a link's strength is rounded: to a
+	// twentieth of a song, so the map, rebuilt on every playback tick, only
+	// changes (and is only resent) when a link visibly has. Divided rather
+	// than multiplied back, so the values come out exact.
+	linkStepsPerSong = 20
 )
 
 // Award kinds, as sent to frontends.
@@ -39,7 +54,8 @@ const (
 
 // TasteSong is one song and the people who stood behind it: who asked for
 // it and who upvoted it. Downvoters are kept apart: they earn a badge on the
-// big screen, but a downvote never links two people.
+// big screen, and a downvote weakens (never makes) the downvoter's links to
+// the song's supporters.
 type TasteSong struct {
 	TrackID string
 	Title   string
@@ -53,14 +69,25 @@ type TasteSong struct {
 	// At is when the song left the queue for Spotify, or when it was queued
 	// for a song still waiting.
 	At time.Time
+	// Waiting marks a request still in the queue. Its votes are live, so it
+	// links its supporters at full strength until it plays.
+	Waiting bool
+	// ArtworkURL is the song's album cover, empty when it has none. The big
+	// screen shows it on a new link, with the song's title.
+	ArtworkURL string
 }
 
 // TasteEdge links two people who supported the same songs.
 type TasteEdge struct {
 	// A and B are user IDs with A < B.
 	A, B string
-	// Weight is the number of songs they both supported.
-	Weight int
+	// Weight is how strongly they are linked now: each song they both
+	// supported, faded by how long ago it played (linkHalfLife), rounded to
+	// a twentieth. Never below linkFloor; a weaker link is not in the graph.
+	Weight float64
+	// Songs is how many songs they both supported in the window, for the
+	// awards' "N songs in common".
+	Songs int
 	// TrackIDs are some of those songs, newest first.
 	TrackIDs []string
 }
@@ -98,7 +125,7 @@ type tasteGraph struct {
 	nodes []string
 	edges []TasteEdge
 	// adjacency maps a node to its neighbors and the weight between them.
-	adjacency map[string]map[string]int
+	adjacency map[string]map[string]float64
 }
 
 // edgeKey orders a pair so each pair has one key.
@@ -110,8 +137,21 @@ func edgeKey(a, b string) [2]string {
 	return [2]string{a, b}
 }
 
-// buildTasteGraph links every pair of people who supported the same song.
-func buildTasteGraph(songs []TasteSong) tasteGraph {
+// linkContribution is what one song adds to its supporters' links at now:
+// 1 while it waits or the moment it plays, halving every linkHalfLife after.
+func linkContribution(song *TasteSong, now time.Time) float64 {
+	age := now.Sub(song.At)
+	if song.Waiting || age <= 0 {
+		return 1
+	}
+
+	return math.Exp2(-float64(age) / float64(linkHalfLife))
+}
+
+// buildTasteGraph links every pair of people who supported the same song,
+// as strongly as those songs still count at now. Only who is linked fades:
+// who stood behind which song stays in the window for the awards.
+func buildTasteGraph(songs []TasteSong, now time.Time) tasteGraph {
 	ordered := make([]TasteSong, len(songs))
 	copy(ordered, songs)
 	// Newest first, so the songs an edge carries are its most recent ones.
@@ -125,6 +165,8 @@ func buildTasteGraph(songs []TasteSong) tasteGraph {
 		for _, id := range supporters {
 			seen[id] = true
 		}
+
+		contribution := linkContribution(&ordered[i], now)
 
 		for x := range supporters {
 			for y := x + 1; y < len(supporters); y++ {
@@ -140,7 +182,8 @@ func buildTasteGraph(songs []TasteSong) tasteGraph {
 					byKey[key] = edge
 				}
 
-				edge.Weight++
+				edge.Weight += contribution
+				edge.Songs++
 				if len(edge.TrackIDs) < edgeTracksShown {
 					edge.TrackIDs = append(edge.TrackIDs, ordered[i].TrackID)
 				}
@@ -148,16 +191,52 @@ func buildTasteGraph(songs []TasteSong) tasteGraph {
 		}
 	}
 
+	disagree(ordered, byKey, now)
+
+	// Faded below the floor: no longer a link. Rounded after, so the floor
+	// is the real cut-off and not the rounding's.
+	for key, edge := range byKey {
+		if edge.Weight < linkFloor {
+			delete(byKey, key)
+			continue
+		}
+
+		edge.Weight = math.Round(edge.Weight*linkStepsPerSong) / linkStepsPerSong
+	}
+
 	return assembleGraph(seen, byKey)
+}
+
+// disagree takes downvotes off the links they contradict: whoever voted a
+// song down is linked less to everyone who stood behind it, by what the song
+// still counts (linkContribution). Upvote someone's song and then vote their
+// next one down, and the link is gone; a link built on three shared songs
+// survives one disagreement, weakened. A downvote never makes a link.
+func disagree(songs []TasteSong, byKey map[[2]string]*TasteEdge, now time.Time) {
+	for i := range songs {
+		if len(songs[i].Downvoters) == 0 {
+			continue
+		}
+
+		contribution := linkContribution(&songs[i], now)
+
+		for _, against := range songs[i].Downvoters {
+			for _, supporter := range songs[i].Supporters {
+				if edge := byKey[edgeKey(against, supporter)]; edge != nil && against != supporter {
+					edge.Weight -= contribution
+				}
+			}
+		}
+	}
 }
 
 // assembleGraph orders the nodes and edges and indexes who neighbors whom.
 func assembleGraph(seen map[string]bool, byKey map[[2]string]*TasteEdge) tasteGraph {
-	graph := tasteGraph{adjacency: make(map[string]map[string]int, len(seen))}
+	graph := tasteGraph{adjacency: make(map[string]map[string]float64, len(seen))}
 
 	for id := range seen {
 		graph.nodes = append(graph.nodes, id)
-		graph.adjacency[id] = make(map[string]int)
+		graph.adjacency[id] = make(map[string]float64)
 	}
 
 	sort.Strings(graph.nodes)
@@ -225,7 +304,7 @@ func propagateLabels(graph tasteGraph, labels map[string]string) bool {
 			continue
 		}
 
-		weights := make(map[string]int, len(neighbors))
+		weights := make(map[string]float64, len(neighbors))
 		for neighbor, weight := range neighbors {
 			weights[labels[neighbor]] += weight
 		}
@@ -341,21 +420,26 @@ func computeAwards(graph tasteGraph, crews []TasteCrew, songs []TasteSong) []Tas
 	return awards
 }
 
-// twinsAward picks the pair with the heaviest edge.
+// twinsAward picks the pair linked most strongly now, among those who share
+// at least minAwardCount songs; its count is those songs.
 func twinsAward(graph tasteGraph) (TasteAward, bool) {
 	var best *TasteEdge
 
 	for i := range graph.edges {
+		if graph.edges[i].Songs < minAwardCount {
+			continue
+		}
+
 		if best == nil || graph.edges[i].Weight > best.Weight {
 			best = &graph.edges[i]
 		}
 	}
 
-	if best == nil || best.Weight < minAwardCount {
+	if best == nil {
 		return TasteAward{}, false
 	}
 
-	return TasteAward{Kind: AwardTwins, UserIDs: []string{best.A, best.B}, TrackID: best.TrackIDs[0], Count: best.Weight}, true
+	return TasteAward{Kind: AwardTwins, UserIDs: []string{best.A, best.B}, TrackID: best.TrackIDs[0], Count: best.Songs}, true
 }
 
 // bridgeAward picks whoever reaches into the most crews, their own included,
@@ -370,7 +454,7 @@ func bridgeAward(graph tasteGraph, crews []TasteCrew) (TasteAward, bool) {
 		}
 	}
 
-	bestID, bestCrews, bestAcross := "", 0, 0
+	bestID, bestCrews, bestAcross := "", 0, 0.0
 
 	for _, id := range graph.nodes {
 		reached, across := reachAcross(graph, crewOf, id)
@@ -388,7 +472,7 @@ func bridgeAward(graph tasteGraph, crews []TasteCrew) (TasteAward, bool) {
 
 // reachAcross counts the crews someone touches, their own included, and the
 // weight of their links into crews other than their own.
-func reachAcross(graph tasteGraph, crewOf map[string]string, id string) (crews, across int) {
+func reachAcross(graph tasteGraph, crewOf map[string]string, id string) (crews int, across float64) {
 	own, inCrew := crewOf[id]
 	reached := make(map[string]bool)
 
@@ -483,9 +567,9 @@ func upvotesOf(song *TasteSong) int {
 
 // TasteViewOf builds a taste map from songs alone, with fresh, unnamed
 // crews. The running room uses TasteSnapshot, which also keeps crews' IDs and
-// names from one map to the next; this is for staging one.
-func TasteViewOf(songs []TasteSong) *TasteView {
-	graph := buildTasteGraph(songs)
+// names from one map to the next; this is for staging one, as at now.
+func TasteViewOf(songs []TasteSong, now time.Time) *TasteView {
+	graph := buildTasteGraph(songs, now)
 
 	var next int64
 

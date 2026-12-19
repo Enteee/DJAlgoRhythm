@@ -30,6 +30,10 @@ const (
 	codeUnknownLook        = "unknownLook"
 	codeNothingPlaying     = "nothingPlaying"
 	codeInvalidSettings    = "invalidSettings"
+	codePrivateOff         = "privateOff"
+	codePrivateRefused     = "privateRefused"
+	codeOwnPrivate         = "ownPrivate"
+	codeTooFast            = "tooFast"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -49,6 +53,10 @@ var errorCodes = map[error]string{
 	errUnknownLook:        codeUnknownLook,
 	errNothingPlaying:     codeNothingPlaying,
 	errInvalidSettings:    codeInvalidSettings,
+	errPrivateOff:         codePrivateOff,
+	errPrivateRefused:     codePrivateRefused,
+	errOwnPrivate:         codeOwnPrivate,
+	errTooFast:            codeTooFast,
 	errUnknownLanguage:    codeUnsupportedLang,
 	errQueueActionFailed:  codeQueueActionFailed,
 	errUnknownUser:        codeUnknownUser,

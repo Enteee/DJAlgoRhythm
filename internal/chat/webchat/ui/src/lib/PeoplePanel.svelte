@@ -66,6 +66,19 @@
         {#if user.id === room.self?.id}<span class="you">{t('people.you')}</span>{/if}
       </span>
 
+      {#if room.canMessage(user.id)}
+        <button
+          type="button"
+          class="whisper"
+          aria-label={t('private.messageTo', { name: user.name })}
+          title={t('private.messageTo', { name: user.name })}
+          onclick={() => {
+            room.startPrivate(user);
+            onclose?.();
+          }}>🔒</button
+        >
+      {/if}
+
       {#if isAdmin(user)}
         <span class="badge" title={user.viaLink ? t('people.viaLink') : undefined}>
           {t('bar.adminBadge')}
@@ -180,6 +193,11 @@
     border-radius: 0.5rem;
     padding: 0.25rem 0.6rem;
     font-size: 0.82em;
+  }
+
+  li button.whisper {
+    border-style: dashed;
+    border-color: var(--private);
   }
 
   li button.demote {
