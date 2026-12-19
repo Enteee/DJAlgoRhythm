@@ -82,6 +82,8 @@ var germanMessages = map[string]string{
 		"Schick einfach deinen Wunsch, um den Rest kümmere ich mich! 🎶",
 
 	// Queue management messages
+	"bot.track_refused": "⚠️ Spotify wollte [%[2]s von %[1]s](%[3]s)" +
+		" nicht spielen, darum ist es aus der Queue geflogen. Vielleicht eine andere Version wünschen?",
 	"bot.queue_management": "🤖 Die Playlist geht zur Neige! Hinzugefügt: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"💭 Aktuelle Stimmung: %[4]s\n🎯 Stimmung des neuen Songs: %[5]s\n\n" +
 		"Wünscht noch was, damit die Musik weiterläuft!",

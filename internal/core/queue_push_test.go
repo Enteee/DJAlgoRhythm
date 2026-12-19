@@ -24,7 +24,7 @@ func TestNextTrackIsHeldBackUntilTheCurrentOneIsNearlyOver(t *testing.T) {
 	spotify := &spotifyStub{remaining: 2 * time.Minute}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk)
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk, "")
 
 	// Held back on purpose: Spotify's queue is append-only, so a track pushed
 	// early is a track the room can no longer reorder.
@@ -37,7 +37,7 @@ func TestNextTrackGoesInAtTheLead(t *testing.T) {
 	spotify := &spotifyStub{remaining: 10 * time.Second}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk)
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk, "")
 
 	if len(spotify.queued) != 1 || spotify.queued[0] != "next" {
 		t.Fatalf("queued %v inside the lead, want [next]", spotify.queued)
@@ -57,7 +57,7 @@ func TestPushLeadHasAFloor(t *testing.T) {
 	// taken literally or its own pick wins the race.
 	dispatcher.config.App.QueuePushLeadSecs = 0
 
-	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk)
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk, "")
 
 	if len(spotify.queued) != 1 {
 		t.Fatalf("queued %v with a zero lead, want the floor to still apply", spotify.queued)
@@ -71,7 +71,7 @@ func TestAStoppedPlayerLinesTheNextTrackUp(t *testing.T) {
 	spotify := &spotifyStub{remaining: 0}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk)
+	dispatcher.pushNextTrackLocked(context.Background(), track("next", 3), sourceWalk, "")
 
 	if len(spotify.queued) != 1 {
 		t.Fatalf("queued %v with no playback, want the track lined up", spotify.queued)

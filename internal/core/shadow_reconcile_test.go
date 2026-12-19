@@ -244,7 +244,7 @@ func TestASkipAndTheFillerCannotBothQueueATrack(t *testing.T) {
 	}
 
 	dispatcher.pushMutex.Lock()
-	dispatcher.pushNextTrackLocked(context.Background(), track("wanted", 3), sourceRequest)
+	dispatcher.pushNextTrackLocked(context.Background(), track("wanted", 3), sourceRequest, "")
 	dispatcher.pushMutex.Unlock()
 
 	// Let the skip path finish whatever it was going to do.

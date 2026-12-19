@@ -78,6 +78,8 @@ var italianMessages = map[string]string{
 		"Manda la tua richiesta, al resto penso io! 🎶",
 
 	// Queue management messages
+	"bot.track_refused": "⚠️ Spotify non ha voluto riprodurre [%[2]s di %[1]s](%[3]s)" +
+		", quindi è uscito dalla coda. Magari chiedi un'altra versione?",
 	"bot.queue_management": "🤖 La playlist sta finendo! Aggiunto: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
 		"Chiedetene altri, così la musica continua!",

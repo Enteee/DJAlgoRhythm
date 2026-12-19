@@ -37,6 +37,10 @@ type spotifyStub struct {
 	// That is the window the push races live in, so a test can reach into it
 	// directly instead of timing goroutines and hoping.
 	onAddToQueue func()
+	// addErr refuses AddToQueue for these track IDs, the way Spotify answered
+	// "Take Me Out" with a 502 at every song change. A refused track is not
+	// recorded as queued.
+	addErr map[string]error
 
 	// playlist is the managed playlist, in order, as the walk sees it.
 	playlist []Track
@@ -93,6 +97,10 @@ func (s *spotifyStub) AddToPlaylist(_ context.Context, _, trackID string) error 
 func (s *spotifyStub) AddToQueue(_ context.Context, trackID string) error {
 	if s.onAddToQueue != nil {
 		s.onAddToQueue()
+	}
+
+	if err := s.addErr[trackID]; err != nil {
+		return err
 	}
 
 	s.queued = append(s.queued, trackID)

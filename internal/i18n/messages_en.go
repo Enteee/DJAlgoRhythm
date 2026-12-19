@@ -83,6 +83,8 @@ var englishMessages = map[string]string{
 		"Just send your request and I'll take care of the rest! 🎶",
 
 	// Queue management messages
+	"bot.track_refused": "⚠️ Spotify would not play [%[2]s - %[1]s](%[3]s)" +
+		", so it left the queue. Maybe ask for another version?",
 	"bot.queue_management": "🤖 Playlist is running low! Added: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Current mood: %[4]s\n🎯 New track mood: %[5]s\n\n" +
 		"Please add more songs to keep the music going!",

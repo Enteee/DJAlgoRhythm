@@ -404,8 +404,10 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 	defer d.pushMutex.Unlock()
 
 	// A request Spotify already reached through the playlist must not be
-	// handed to it a second time.
-	if currentTrackID, err := d.spotify.GetCurrentTrackID(ctx); err == nil {
+	// handed to it a second time. What is playing is also the song a refusal
+	// is counted against (see pushFailures).
+	currentTrackID, currentErr := d.spotify.GetCurrentTrackID(ctx)
+	if currentErr == nil {
 		d.settlePlayingRequest(ctx, currentTrackID)
 	}
 
@@ -429,9 +431,121 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 		return true
 	}
 
-	d.pushNextTrackLocked(ctx, &candidates[0], source)
+	next := d.firstUnrefused(candidates, currentTrackID)
+	if next == nil {
+		// Everything left was refused during this song. Try again at the next
+		// one rather than falling through to a recommendation: the requests are
+		// still there, Spotify just would not take them a moment ago.
+		d.logger.Debug("Every candidate was refused during this song, waiting for the next")
+
+		return false
+	}
+
+	d.pushNextTrackLocked(ctx, next, source, currentTrackID)
 
 	return false
+}
+
+// firstUnrefused returns the first candidate Spotify has not refused during
+// the song playing now, or nil when it refused them all.
+//
+// This is what keeps one refused track from blocking the room: the push used
+// to take candidates[0] unconditionally, so the same refusal repeated at every
+// song change while everything voted in behind it waited.
+func (d *Dispatcher) firstUnrefused(candidates []Track, playing string) *Track {
+	for i := range candidates {
+		if !d.refusals().failedDuring(candidates[i].ID, playing) {
+			return &candidates[i]
+		}
+	}
+
+	return nil
+}
+
+// refusals returns the record of tracks Spotify refused to queue. Called with
+// pushMutex held, which is also what makes the lazy start safe.
+func (d *Dispatcher) refusals() *pushFailures {
+	if d.pushFailures == nil {
+		d.pushFailures = newPushFailures()
+	}
+
+	return d.pushFailures
+}
+
+// pushCandidateLocked hands one track to Spotify and records the outcome: used
+// up on success, a refusal on failure. Both push paths go through it (the
+// management loop and an administrator's skip), so they count refusals the
+// same way. It must be called with pushMutex held.
+func (d *Dispatcher) pushCandidateLocked(ctx context.Context, track *Track, source, playing string) error {
+	if err := d.queueToSpotifyLocked(ctx, track, source); err != nil {
+		d.noteRefusalLocked(ctx, track, source, playing)
+
+		return err
+	}
+
+	d.refusals().accept(track.ID)
+
+	// Recorded only now that Spotify has taken it. Marking it on selection would
+	// silently skip a playlist track whenever the push failed.
+	d.committed.commit(track.ID, commitReasonQueued, source == sourceWalk)
+
+	return nil
+}
+
+// noteRefusalLocked counts a failed push against the track, once per song, and
+// gives up on a track pushFailures finds to blame.
+//
+// A failure with no active device says nothing about the track, so it is not
+// counted: the device dropping out is what the admin warning is for.
+func (d *Dispatcher) noteRefusalLocked(ctx context.Context, track *Track, source, playing string) {
+	if active, err := d.spotify.HasActiveDevice(ctx); err != nil || !active {
+		return
+	}
+
+	if !d.refusals().record(track.ID, playing) {
+		return
+	}
+
+	d.giveUpOnTrackLocked(ctx, track, source)
+}
+
+// giveUpOnTrackLocked takes a track Spotify keeps refusing out of the running
+// order. A request leaves the room's queue, can be asked for again (another
+// version may well play), and the room is told why; a playlist track is only
+// marked used up, since nobody asked for it.
+func (d *Dispatcher) giveUpOnTrackLocked(ctx context.Context, track *Track, source string) {
+	d.refusals().clear(track.ID)
+
+	d.logger.Warn("Giving up on a track Spotify keeps refusing",
+		zap.String("trackID", track.ID),
+		zap.String("artist", track.Artist),
+		zap.String("title", track.Title),
+		zap.String("source", source),
+		zap.Int("songs", maxPushFailures))
+
+	if source != sourceRequest {
+		d.committed.commit(track.ID, commitReasonRefused, source == sourceWalk)
+
+		return
+	}
+
+	if d.pending.promote(track.ID) == nil {
+		// Removed meanwhile, by an administrator: nothing left to give up on.
+		return
+	}
+
+	// Not walked: a request sits at the tail of the playlist, and treating it as
+	// walked would abandon everything before it (see RemoveQueueEntry).
+	d.committed.commit(track.ID, commitReasonRefused, false)
+	d.releaseRequest(track.ID)
+	d.publishQueue(ctx)
+
+	if groupID := d.roomID(); groupID != "" {
+		notice := i18n.T("bot.track_refused", track.Artist, track.Title, track.URL)
+		if _, err := d.frontend.SendText(ctx, groupID, "", notice); err != nil {
+			d.logger.Warn("Failed to tell the room about a refused track", zap.Error(err))
+		}
+	}
 }
 
 // ownsWhatPlaysNext reports whether we have already handed Spotify the track
@@ -453,7 +567,7 @@ func (d *Dispatcher) ownsWhatPlaysNext(ctx context.Context) bool {
 
 // pushNextTrackLocked hands one track to Spotify once the current one is nearly
 // over. It must be called with pushMutex held.
-func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track, source string) {
+func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track, source, playing string) {
 	remaining := d.currentTrackRemaining(ctx)
 	lead := d.queuePushLead()
 
@@ -465,16 +579,12 @@ func (d *Dispatcher) pushNextTrackLocked(ctx context.Context, track *Track, sour
 		return
 	}
 
-	if err := d.queueToSpotifyLocked(ctx, track, source); err != nil {
+	if err := d.pushCandidateLocked(ctx, track, source, playing); err != nil {
 		d.logger.Warn("Failed to add track to queue",
 			zap.String("trackID", track.ID), zap.Error(err))
 
 		return
 	}
-
-	// Recorded only now that Spotify has taken it. Marking it on selection would
-	// silently skip a playlist track whenever the push failed.
-	d.committed.commit(track.ID, commitReasonQueued, source == sourceWalk)
 
 	d.logger.Info("Handed the next track to Spotify",
 		zap.String("trackID", track.ID),

@@ -450,17 +450,26 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 		return d.queueRecommendationLocked(ctx)
 	}
 
-	if err := d.queueToSpotifyLocked(ctx, &candidates[0], source); err != nil {
-		d.logger.Warn("Could not queue the next track before skipping",
-			zap.String("trackID", candidates[0].ID),
-			zap.Error(err))
+	// The same rules as the loop's own push: a track Spotify refused during
+	// this song is passed over, and a refusal counts against the track.
+	playing, _ := d.spotify.GetCurrentTrackID(ctx)
+
+	next := d.firstUnrefused(candidates, playing)
+	if next == nil {
+		d.logger.Warn("Every candidate was refused during this song: skipping with nothing lined up")
 
 		return false
 	}
 
-	// Recorded as used up, exactly as the loop's own push does. Without this
-	// the walk would offer the same song again later.
-	d.committed.commit(candidates[0].ID, commitReasonQueued, source == sourceWalk)
+	// Recorded as used up on success, exactly as the loop's own push does.
+	// Without that the walk would offer the same song again later.
+	if err := d.pushCandidateLocked(ctx, next, source, playing); err != nil {
+		d.logger.Warn("Could not queue the next track before skipping",
+			zap.String("trackID", next.ID),
+			zap.Error(err))
+
+		return false
+	}
 
 	return true
 }

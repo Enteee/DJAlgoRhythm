@@ -451,7 +451,7 @@ func TestPushingARequestDoesNotMoveTheCursor(t *testing.T) {
 			dispatcher := newWalkTestDispatcher(t, spotify)
 
 			dispatcher.pushMutex.Lock()
-			dispatcher.pushNextTrackLocked(context.Background(), track("pushed", 3), tc.source)
+			dispatcher.pushNextTrackLocked(context.Background(), track("pushed", 3), tc.source, "")
 			dispatcher.pushMutex.Unlock()
 
 			if len(spotify.queued) != 1 {

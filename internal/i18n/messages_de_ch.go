@@ -68,6 +68,8 @@ var swissGermanMessages = map[string]string{
 		"Schick eifach din Wunsch und ig kümmer mi drum! 🎶",
 
 	// Queue management messages
+	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
+		" nid welle spiele, drum isch s us dr Queue use. Vilicht e anderi Version wünsche?",
 	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nBitte füegt meh Lieder hinzu dass d Musig witer geit!",
 	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +

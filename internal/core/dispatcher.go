@@ -92,6 +92,10 @@ type Dispatcher struct {
 	// derived from it, so the two can never disagree.
 	committed *committedTracks
 
+	// pushFailures is which tracks Spotify refused to queue, and during which
+	// songs. Guarded by pushMutex.
+	pushFailures *pushFailures
+
 	// skipMutex serializes skipping, so two administrators pressing together
 	// skip one track rather than two.
 	skipMutex sync.Mutex
@@ -136,6 +140,7 @@ func NewDispatcher(
 		shadowQueue:             make([]ShadowQueueItem, 0),
 		lastShadowQueueModified: time.Now(),
 		committed:               newCommittedTracks(),
+		pushFailures:            newPushFailures(),
 		queueManagementWakeup:   make(chan struct{}, 1), // Buffer size 1 to coalesce multiple events
 	}
 
