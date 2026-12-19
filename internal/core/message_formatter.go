@@ -197,7 +197,7 @@ func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood stri
 	return i18n.T("admin.approval_required_community",
 		artist, title,
 		d.trackAlbum(track), d.trackYear(track), trackLinkTarget(track),
-		trackMood, d.config.Chat.CommunityApproval)
+		trackMood, d.Settings().CommunityApproval)
 }
 
 // trackAlbum and trackYear render the optional parts of a track description,

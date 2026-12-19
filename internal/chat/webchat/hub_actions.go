@@ -3,6 +3,7 @@ package webchat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -64,6 +65,9 @@ func (h *Hub) register(c *connection, sess session) (hello *serverEvent, first b
 		NowPlayingKnown: true,
 		Queue:           h.queue,
 		Taste:           h.taste,
+		Look:            h.look,
+		Settings:        h.settings,
+		LookKnown:       true,
 		Spotify:         spotifyStatus(h.spotifyLogin, user.role.IsAdmin()),
 		Wifi:            h.wifi,
 		Lyrics:          h.lyrics,
@@ -772,6 +776,10 @@ func (h *Hub) skipTrack(ctx context.Context, userID string) error {
 
 // queueActionError turns the dispatcher's errors into something worth showing
 // a participant, and keeps Spotify's own wrapped messages out of the room.
+//
+// The cause stays wrapped inside, for the log: errorEvent only ever sends the
+// sentinel's own text, so the room still never sees Spotify's words, but a
+// skip that failed no longer leaves nothing behind to say why.
 func queueActionError(err error) error {
 	switch {
 	case err == nil:
@@ -783,7 +791,7 @@ func queueActionError(err error) error {
 	case errors.Is(err, core.ErrInvalidVote):
 		return err
 	default:
-		return errQueueActionFailed
+		return fmt.Errorf("%w: %w", errQueueActionFailed, err)
 	}
 }
 

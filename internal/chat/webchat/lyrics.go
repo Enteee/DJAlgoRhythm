@@ -48,8 +48,17 @@ type lyricsTracker struct {
 	found *lru.Cache[string, *lyrics.Lyrics]
 
 	mu sync.Mutex
-	// current is the playing track's ID.
+	// enabled is whether lyrics are shown; an admin can switch it mid-party.
+	// While off, nothing is looked up or sent.
+	enabled bool
+	// current is the playing track's ID, and track the track itself, so
+	// switching lyrics on can look it up.
 	current string
+	track   *core.NowPlaying
+
+	// switchedOn asks run to look the playing track up again, with its own
+	// context, after lyrics were switched back on. One slot coalesces.
+	switchedOn chan struct{}
 	// sent is the last position told to clients and when, to predict where
 	// they think playback is now.
 	sent   *playback.State
@@ -70,7 +79,53 @@ func newLyricsTracker(finder LyricsFinder, source playback.Source, hub *Hub, log
 		return nil
 	}
 
-	return &lyricsTracker{finder: finder, source: source, hub: hub, logger: logger, found: found}
+	return &lyricsTracker{
+		finder: finder, source: source, hub: hub, logger: logger, found: found,
+		enabled: true, switchedOn: make(chan struct{}, 1),
+	}
+}
+
+// setEnabled switches lyrics on or off. Off clears them from every screen at
+// once; on looks up the playing track again (usually from the cache).
+func (t *lyricsTracker) setEnabled(on bool) {
+	t.mu.Lock()
+	changed := t.enabled != on
+	t.enabled = on
+	id := t.current
+	t.mu.Unlock()
+
+	if !changed || id == "" {
+		return
+	}
+
+	if !on {
+		t.hub.publishLyrics(&wireLyrics{TrackID: id, Lines: []wireLyricLine{}})
+
+		return
+	}
+
+	select {
+	case t.switchedOn <- struct{}{}:
+	default:
+	}
+}
+
+// lookUpPlaying looks the playing track up again, if lyrics are on.
+func (t *lyricsTracker) lookUpPlaying(ctx context.Context) {
+	t.mu.Lock()
+	id, track, enabled := t.current, t.track, t.enabled
+	t.mu.Unlock()
+
+	if t.finder == nil || !enabled || track == nil || id == "" {
+		return
+	}
+
+	go t.lookUp(ctx, id, queryFor(track))
+}
+
+// queryFor is what LRCLIB is asked about a track.
+func queryFor(track *core.NowPlaying) lyrics.Query {
+	return lyrics.Query{Artist: track.Artist, Title: track.Title, Album: track.Album, Duration: track.Duration}
 }
 
 // trackChanged is called with every now-playing update. On a new track the
@@ -89,7 +144,9 @@ func (t *lyricsTracker) trackChanged(ctx context.Context, track *core.NowPlaying
 	}
 
 	t.current = id
+	t.track = track
 	t.sent = nil
+	enabled := t.enabled
 	t.mu.Unlock()
 
 	t.hub.publishLyrics(&wireLyrics{TrackID: id, Lines: []wireLyricLine{}})
@@ -101,15 +158,11 @@ func (t *lyricsTracker) trackChanged(ctx context.Context, track *core.NowPlaying
 	// The new track's position right away, for the progress bar.
 	go t.poll(ctx)
 
-	if t.finder == nil {
+	if t.finder == nil || !enabled {
 		return
 	}
 
-	query := lyrics.Query{
-		Artist: track.Artist, Title: track.Title, Album: track.Album, Duration: track.Duration,
-	}
-
-	go t.lookUp(ctx, id, query)
+	go t.lookUp(ctx, id, queryFor(track))
 }
 
 // lookUp finds a track's lyrics and publishes them if it is still playing.
@@ -136,9 +189,11 @@ func (t *lyricsTracker) lookUp(ctx context.Context, id string, query lyrics.Quer
 
 	t.mu.Lock()
 	stillPlaying := t.current == id
+	enabled := t.enabled
 	t.mu.Unlock()
 
-	if !stillPlaying || found == nil {
+	// Switched off while the lookup was out: found, but not shown.
+	if !stillPlaying || !enabled || found == nil {
 		return
 	}
 
@@ -157,6 +212,8 @@ func (t *lyricsTracker) run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			t.poll(ctx)
+		case <-t.switchedOn:
+			t.lookUpPlaying(ctx)
 		}
 	}
 }

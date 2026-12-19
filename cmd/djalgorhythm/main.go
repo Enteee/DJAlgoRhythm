@@ -45,7 +45,7 @@ const (
 	defaultQueueCheckIntervalSecs         = 45
 	defaultShadowQueueMaintenanceInterval = 5
 	defaultShadowQueueMaxAgeMinutes       = 30
-	defaultCommittedTrackMaxAgeHours      = 6
+	defaultCommittedTrackMaxAgeHours      = 1.5
 	defaultFloodLimitPerMinute            = 6
 	defaultNowPlayingIntervalSecs         = 10
 	defaultDedupStoreCapacity             = 10000
@@ -97,7 +97,7 @@ func init() {
 	rootCmd.PersistentFlags().String("webchat-devices-socket", "",
 		"Unix socket of the appliance's network helper; enables the admins' Devices panel")
 	rootCmd.PersistentFlags().Bool("lyrics", true,
-		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view")
+		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat")
 	rootCmd.PersistentFlags().String("playback-state-file", "",
 		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
 	rootCmd.PersistentFlags().String("wifi-ssid", "",
@@ -123,9 +123,11 @@ func init() {
 		"Queue track approval timeout in seconds")
 	rootCmd.PersistentFlags().Int("max-queue-track-replacements", defaultMaxQueueTrackReplacements,
 		"Maximum queue track replacement attempts before auto-accepting")
+	rootCmd.PersistentFlags().Bool("admin-approval", false,
+		"Every song needs an admin's OK; admins can switch it in the chat")
 	rootCmd.PersistentFlags().Bool("admin-needs-approval", false, "Require approval even for admins (for testing)")
 	rootCmd.PersistentFlags().Int("community-approval", 0,
-		"Number of 👍 reactions needed to bypass admin approval (0 disables feature)")
+		"Number of 👍 reactions needed to bypass admin approval (0 disables feature); admins can change it in the chat")
 	rootCmd.PersistentFlags().Int("queue-ahead-duration-secs", defaultQueueAheadDurationSecs,
 		"How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds")
 	rootCmd.PersistentFlags().Int("queue-push-lead-secs", defaultQueuePushLeadSecs,
@@ -138,13 +140,13 @@ func init() {
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
 	rootCmd.PersistentFlags().String("queue-db", "",
 		"SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only")
-	rootCmd.PersistentFlags().Int("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
+	rootCmd.PersistentFlags().Float64("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
 		"How long a played track stays out of the playlist walk before it may come round again, in hours")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
 		"Fallback language for a browser that asks for none of "+supportedLangs)
 	rootCmd.PersistentFlags().Int("flood-limit-per-minute", defaultFloodLimitPerMinute,
-		"Maximum messages per user per minute")
+		"Maximum messages per user per minute; admins can change it in the chat")
 	rootCmd.PersistentFlags().Int("now-playing-interval-secs", defaultNowPlayingIntervalSecs,
 		"How often to refresh the web chat now-playing display, in seconds")
 	rootCmd.PersistentFlags().Bool("generate-env-example", false,
@@ -281,9 +283,9 @@ func configureApp(cfg *core.Config) {
 		cfg.App.ShadowQueueMaxAgeMinutes = core.DefaultShadowQueueMaxAgeMinutes
 	}
 	cfg.App.QueueDBPath = viper.GetString("queue-db")
-	cfg.App.CommittedTrackMaxAgeHours = viper.GetInt("committed-track-max-age-hours")
+	cfg.App.CommittedTrackMaxAgeHours = viper.GetFloat64("committed-track-max-age-hours")
 	if cfg.App.CommittedTrackMaxAgeHours <= 0 {
-		fmt.Printf("Warning: Invalid committed track max age (%d), using default (%d)\n",
+		fmt.Printf("Warning: Invalid committed track max age (%g), using default (%g)\n",
 			cfg.App.CommittedTrackMaxAgeHours, core.DefaultCommittedTrackMaxAgeHours)
 		cfg.App.CommittedTrackMaxAgeHours = core.DefaultCommittedTrackMaxAgeHours
 	}
@@ -445,6 +447,9 @@ func initializeServices(ctx context.Context) (*services, error) {
 	dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
 	dispatcher.SetQueueObserver(selected.queueTo)
 	dispatcher.SetTasteObserver(selected.tasteTo)
+	// Called at once with the starting values, so lyrics and the admins'
+	// panel start in step with the flags.
+	dispatcher.SetSettingsObserver(selected.settingsTo)
 	selected.controlWith(dispatcher)
 
 	return &services{
@@ -467,6 +472,7 @@ type chatFrontend struct {
 	nowPlayingTo func(*core.NowPlaying)
 	queueTo      func(*core.QueueView)
 	tasteTo      func(*core.TasteView)
+	settingsTo   func(core.RoomSettings)
 	// controlWith hands the frontend the dispatcher once it exists, which is how
 	// the queue panel's vote, remove and skip buttons reach playback.
 	controlWith func(webchat.QueueController)
@@ -495,26 +501,21 @@ func playbackSource(spotifyClient *spotify.Client) playback.Source {
 func createWebchatFrontend(ctx context.Context, position playback.Source, identities chat.IdentityStore) (*chatFrontend, error) {
 	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
 
-	// An interface holding a nil *lyrics.Client is not nil, so it is only
-	// set when lyrics are on.
-	var finder webchat.LyricsFinder
-	if config.Webchat.Lyrics {
-		finder = lyrics.NewClient(lyrics.DefaultBaseURL)
-	}
+	// Always there, even with --lyrics=false: an admin can switch lyrics on
+	// mid-party, and the tracker only looks anything up while they are on.
+	finder := lyrics.NewClient(lyrics.DefaultBaseURL)
 
 	frontend, err := webchat.NewFrontend(&webchat.Config{
-		PublicURL:         publicURL,
-		HistoryLimit:      config.Webchat.HistoryLimit,
-		SessionSecret:     config.Webchat.SessionSecret,
-		AdminApproval:     config.Chat.AdminApproval,
-		CommunityApproval: config.Chat.CommunityApproval,
-		Language:          config.App.Language,
-		OpenJoin:          config.Webchat.OpenJoin,
-		WifiSSID:          config.Webchat.WifiSSID,
-		WifiPSK:           config.Webchat.WifiPSK,
-		DevicesSocket:     config.Webchat.DevicesSocket,
-		Lyrics:            finder,
-		Playback:          position,
+		PublicURL:     publicURL,
+		HistoryLimit:  config.Webchat.HistoryLimit,
+		SessionSecret: config.Webchat.SessionSecret,
+		Language:      config.App.Language,
+		OpenJoin:      config.Webchat.OpenJoin,
+		WifiSSID:      config.Webchat.WifiSSID,
+		WifiPSK:       config.Webchat.WifiPSK,
+		DevicesSocket: config.Webchat.DevicesSocket,
+		Lyrics:        finder,
+		Playback:      position,
 	}, logger.Named("webchat"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
@@ -553,6 +554,7 @@ func createWebchatFrontend(ctx context.Context, position playback.Source, identi
 		nowPlayingTo: frontend.UpdateNowPlaying,
 		queueTo:      frontend.UpdateQueue,
 		tasteTo:      frontend.UpdateTaste,
+		settingsTo:   frontend.UpdateSettings,
 		controlWith:  frontend.SetQueueController,
 	}, nil
 }
@@ -835,7 +837,8 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-ssid"))
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-psk"))
 	content.WriteString("## Time-synced lyrics on /chat/screen, looked up on lrclib.net (each playing\n")
-	content.WriteString("## track's artist, title, album and duration are sent there). Default: true\n")
+	content.WriteString("## track's artist, title, album and duration are sent there). The starting\n")
+	content.WriteString("## value: admins can switch lyrics in the chat's Settings panel. Default: true\n")
 	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("lyrics"))
 	content.WriteString("## File the Spotify app's own playback position is written to, for lyrics in\n")
 	content.WriteString("## time. Empty uses the Web API's, which is coarser. Appliance only.\n")
@@ -853,7 +856,9 @@ func generateApprovalSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## -----------------------------------------------------------------------------\n")
 	content.WriteString("## Admin and Community Approval (applies to every frontend)\n")
 	content.WriteString("## -----------------------------------------------------------------------------\n")
-	content.WriteString("## CLI: --admin-needs-approval, --community-approval\n")
+	content.WriteString("## CLI: --admin-approval, --admin-needs-approval, --community-approval\n")
+	content.WriteString("## Admin approval and community approval are starting values: admins can\n")
+	content.WriteString("## change both in the chat's Settings panel until the next restart.\n")
 
 	adminDefault := getDefaultValueString(cmd, "admin-needs-approval")
 	communityDefault := getDefaultValueString(cmd, "community-approval")
@@ -1038,10 +1043,9 @@ func generateAppShadowQueueSection(content *strings.Builder, cmd *cobra.Command)
 
 	committedMaxAgeDefault := getDefaultValueString(cmd, "committed-track-max-age-hours")
 
-	content.WriteString("## How long a played track stays out of the autodj's playlist walk. Long\n")
-	content.WriteString("## enough that one party never repeats itself, short enough that a venue\n")
-	fmt.Fprintf(content, "## leaving this running gets the playlist round again (default: %s)\n",
-		committedMaxAgeDefault)
+	content.WriteString("## How long a played track stays out of the autodj's playlist walk, in hours\n")
+	content.WriteString("## (fractions allowed). Long enough that a song does not come round again\n")
+	fmt.Fprintf(content, "## within the same stretch of the night (default: %s)\n", committedMaxAgeDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("committed-track-max-age-hours"), committedMaxAgeDefault)
 
 	content.WriteString("\n")
@@ -1055,7 +1059,8 @@ func generateAppFloodPreventionSection(content *strings.Builder, cmd *cobra.Comm
 
 	floodDefault := getDefaultValueString(cmd, "flood-limit-per-minute")
 
-	fmt.Fprintf(content, "## Max messages per user per minute (default: %s)\n", floodDefault)
+	fmt.Fprintf(content, "## Max messages per user per minute, a starting value admins can change in\n")
+	fmt.Fprintf(content, "## the chat's Settings panel (default: %s)\n", floodDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("flood-limit-per-minute"), floodDefault)
 	content.WriteString("\n")
 }

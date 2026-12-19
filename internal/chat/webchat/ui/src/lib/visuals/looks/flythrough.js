@@ -1,8 +1,10 @@
 // Flying through a fractal: a winding tube whose walls are carved by a
-// kaliset fold, raymarched. The bass is the speed, the mids reshape the folds, and the
-// colours come from the cover. The expensive look: it draws a quarter of the
+// kaliset fold, raymarched. The bass is the speed, a kick lurches you forward
+// and widens the view, the mids reshape the folds, and the colours come from
+// the cover. The expensive look: it draws a quarter of the
 // pixels and caps the march, and is the one to watch on a 4K wall.
 import { fragmentRenderer } from '../gl.js';
+import { kickLevel } from '../kick.js';
 
 /** A quarter of the pixels: a march per pixel is the costliest thing here. */
 export const FLYTHROUGH_SCALE = 1 / 4;
@@ -40,7 +42,7 @@ void main() {
   vec3 forward = normalize(ahead - origin);
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), forward));
   vec3 up = cross(forward, right);
-  vec3 ray = normalize(forward + 0.9 * (uv.x * right + uv.y * up));
+  vec3 ray = normalize(forward + (0.9 + 0.6 * kick) * (uv.x * right + uv.y * up));
 
   float t = 0.05;
   float steps = 0.0;
@@ -55,27 +57,31 @@ void main() {
   float light = 1.0 - steps / ${STEPS}.0;
   vec3 colour = palette(trap * 0.8 + t * 0.04 + time * 0.02) * (0.35 + 0.65 * light) * exp(-0.14 * t);
   colour += palette(trap) * 0.25 * smoothstep(0.15, 0.0, trap) * exp(-0.1 * t);
-  gl_FragColor = vec4(colour * (0.55 + 0.35 * bass + 0.1 * pulse), 1.0);
+  gl_FragColor = vec4(colour * (0.35 + 0.8 * bass + 1.0 * kick), 1.0);
 }
 `;
 
 const CRUISE = 0.35;
-const RUSH = 1.4;
+const RUSH = 2.8;
+/** Extra depth per second at a full kick: the lurch. */
+const LURCH = 4.5;
 /** The kaliset's fold, and how much the mids add to it: the carving changes. */
 const FOLD = 0.62;
-const FOLD_MID = 0.18;
-const FOLD_RATE = 0.02;
+const FOLD_MID = 0.35;
+const FOLD_RATE = 0.08;
 
 /** The fractal fly-through, or null where WebGL is unavailable. */
 export function flythroughRenderer(canvas) {
   let travel = 0;
   let fold = FOLD;
+  let kick = 0;
 
   return fragmentRenderer(canvas, {
     source: SOURCE,
     scale: FLYTHROUGH_SCALE,
     uniforms: {
-      travel: { type: 'float', value: ({ dt, bass }) => (travel += dt * (CRUISE + RUSH * bass)) },
+      kick: { type: 'float', value: ({ pulse, dt }) => (kick = kickLevel(kick, pulse, dt)) },
+      travel: { type: 'float', value: ({ dt, bass }) => (travel += dt * (CRUISE + RUSH * bass + LURCH * kick)) },
       fold: {
         type: 'float',
         value: ({ mid }) => (fold += (FOLD + FOLD_MID * mid - fold) * FOLD_RATE),

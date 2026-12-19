@@ -218,7 +218,7 @@ func (d *Dispatcher) sweepCommittedTracks(currentTrackID string) {
 		return
 	}
 
-	maxAge := time.Duration(d.config.App.CommittedTrackMaxAgeHours) * time.Hour
+	maxAge := time.Duration(d.config.App.CommittedTrackMaxAgeHours * float64(time.Hour))
 
 	queued := d.shadowQueueSnapshot()
 

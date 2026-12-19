@@ -1,0 +1,248 @@
+<script>
+  // The settings an admin can change mid-party: admin approval, community
+  // approval, the flood limit and the big screen's lyrics. They start from
+  // the box's startup settings and last until it restarts. The panel always
+  // shows what the server last said, so two admins never see different
+  // values; every change sends all four at once.
+  import { room } from './room.svelte.js';
+  import { t } from './i18n.svelte.js';
+
+  let { onclose } = $props();
+
+  /** Bounds, the same the server enforces (core/settings.go). */
+  const MAX_COMMUNITY = 20;
+  const MIN_FLOOD = 1;
+  const MAX_FLOOD = 60;
+
+  const settings = $derived(room.settings);
+
+  /** Sends the settings with one field changed. */
+  function change(field, value) {
+    if (!settings) return;
+    room.setSettings({ ...settings, [field]: value });
+  }
+
+  /** Steps a number by delta within its bounds. */
+  function step(field, delta, min, max) {
+    const next = Math.min(max, Math.max(min, settings[field] + delta));
+    if (next !== settings[field]) change(field, next);
+  }
+</script>
+
+<!-- Layout (sidebar on wide screens, drawer on narrow) is owned by App.svelte;
+     this component is only the contents. -->
+<div class="grip" aria-hidden="true"></div>
+
+<header>
+  <h2>{t('settings.title')}</h2>
+  <button type="button" class="close" aria-label={t('settings.close')} onclick={onclose}>✕</button>
+</header>
+
+<div class="body">
+  {#if !settings}
+    <p class="hint">{t('settings.loading')}</p>
+  {:else}
+    <ul>
+      <li>
+        <label class="row">
+          <span class="text">
+            <strong>{t('settings.adminApproval')}</strong>
+            <span class="hint">{t('settings.adminApprovalHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.adminApproval}
+            onchange={(event) => change('adminApproval', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+
+      <li class="row">
+        <span class="text">
+          <strong id="community-label">{t('settings.communityApproval')}</strong>
+          <span class="hint">{t('settings.communityApprovalHint')}</span>
+        </span>
+        <span class="stepper" role="group" aria-labelledby="community-label">
+          <button
+            type="button"
+            aria-label={t('settings.less')}
+            disabled={settings.communityApproval <= 0}
+            onclick={() => step('communityApproval', -1, 0, MAX_COMMUNITY)}>−</button
+          >
+          <output>
+            {settings.communityApproval > 0
+              ? t('settings.thumbs', { count: settings.communityApproval })
+              : t('settings.off')}
+          </output>
+          <button
+            type="button"
+            aria-label={t('settings.more')}
+            disabled={settings.communityApproval >= MAX_COMMUNITY}
+            onclick={() => step('communityApproval', 1, 0, MAX_COMMUNITY)}>+</button
+          >
+        </span>
+      </li>
+
+      <li class="row">
+        <span class="text">
+          <strong id="flood-label">{t('settings.floodLimit')}</strong>
+          <span class="hint">{t('settings.floodLimitHint')}</span>
+        </span>
+        <span class="stepper" role="group" aria-labelledby="flood-label">
+          <button
+            type="button"
+            aria-label={t('settings.less')}
+            disabled={settings.floodLimit <= MIN_FLOOD}
+            onclick={() => step('floodLimit', -1, MIN_FLOOD, MAX_FLOOD)}>−</button
+          >
+          <output>{t('settings.perMinute', { count: settings.floodLimit })}</output>
+          <button
+            type="button"
+            aria-label={t('settings.more')}
+            disabled={settings.floodLimit >= MAX_FLOOD}
+            onclick={() => step('floodLimit', 1, MIN_FLOOD, MAX_FLOOD)}>+</button
+          >
+        </span>
+      </li>
+
+      <li>
+        <label class="row">
+          <span class="text">
+            <strong>{t('settings.lyrics')}</strong>
+            <span class="hint">{t('settings.lyricsHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.lyrics}
+            onchange={(event) => change('lyrics', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+    </ul>
+    <p class="hint footer">{t('settings.untilRestart')}</p>
+  {/if}
+</div>
+
+<style>
+  /* Drawer handle; only visible in the narrow-screen layout. */
+  .grip {
+    display: none;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--line);
+    margin: 0.5rem auto 0;
+    flex: none;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem 0.5rem;
+    flex: none;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .close {
+    background: transparent;
+    border: 0;
+    color: var(--dim);
+    font-size: 1rem;
+    padding: 0.25rem 0.4rem;
+  }
+
+  .body {
+    padding: 0 1rem 0.75rem;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--panel-raised);
+  }
+
+  label.row {
+    cursor: pointer;
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--dim);
+    font-size: 0.85rem;
+  }
+
+  .footer {
+    margin-top: 0.75rem;
+  }
+
+  input[type='checkbox'] {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--accent);
+  }
+
+  .stepper {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .stepper button {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: inherit;
+    font-size: 1rem;
+  }
+
+  .stepper button:disabled {
+    opacity: 0.4;
+  }
+
+  output {
+    min-width: 5.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (max-width: 48rem) {
+    .grip {
+      display: block;
+    }
+  }
+</style>

@@ -1,9 +1,13 @@
 // A Chladni plate: sand gathering on the still lines of a vibrating plate.
-// Which pattern forms depends on where the music is loudest (low notes give
-// the simple figures, high notes the intricate ones), and when it moves on
-// the pattern morphs over and the sand jumps. Calm, elegant, and a quiet
-// counterweight to the loud looks.
+// Which pattern forms follows what the music is doing: each part of the
+// spectrum is heard against its own recent level, and the part that just got
+// louder than usual takes the plate (low notes give the simple figures, high
+// notes the intricate ones). Changes like to land on a beat, never come
+// faster than MIN_HOLD and never wait longer than MAX_HOLD; the pattern morphs
+// over and the sand jumps. Every kick throws the sand up
+// and flares the lines; the bass thickens and brightens them.
 import { fragmentRenderer } from '../gl.js';
+import { kickLevel } from '../kick.js';
 import { SHADER_SCALE } from '../renderers.js';
 
 const SOURCE = `
@@ -14,12 +18,12 @@ void main() {
           - cos(mode.y * PI * p.x) * cos(mode.x * PI * p.y);
 
   // The sand trembles while the plate changes its mind.
-  float jitter = (noise(gl_FragCoord.xy * 0.7 + time * 40.0) - 0.5) * (0.04 + 0.25 * shake);
-  float sand = 1.0 - smoothstep(0.0, 0.07 + 0.04 * bass, abs(v + jitter));
+  float jitter = (noise(gl_FragCoord.xy * 0.7 + time * 40.0) - 0.5) * (0.04 + 0.25 * shake + 0.4 * kick);
+  float sand = 1.0 - smoothstep(0.0, 0.05 + 0.12 * bass + 0.07 * kick, abs(v + jitter));
   float grain = 0.55 + 0.45 * step(0.4, hash(floor(gl_FragCoord.xy)));
 
   vec3 colour = c1 * 0.05
-    + palette(length(uv) * 0.5 + time * 0.02) * sand * grain * (0.55 + 0.35 * bass + 0.1 * pulse);
+    + palette(length(uv) * 0.5 + time * 0.02) * sand * grain * (0.3 + 0.85 * bass + 1.0 * kick);
   colour *= 1.0 - 0.6 * smoothstep(0.55, 1.25, length(uv));
   gl_FragColor = vec4(colour, 1.0);
 }
@@ -36,52 +40,85 @@ export const MODES = [
   [3, 5],
   [4, 5],
 ];
-/** How much louder a new region must be before the plate switches to it. */
-const SWITCH_MARGIN = 1.2;
 /** How quickly the pattern morphs to a new mode, per second. */
-const MORPH_RATE = 0.8;
+const MORPH_RATE = 2.2;
 /** How quickly the sand settles after a switch, per frame. */
 const SHAKE_DECAY = 0.96;
+/** Seconds of music a region's usual level is taken over. */
+const USUAL_SECONDS = 4;
+/** How much more excited than the showing region another must be to take over. */
+const SWITCH_MARGIN = 1.15;
+/** On a beat a smaller lead is enough: changes like to land on the rhythm. */
+const BEAT_MARGIN = 1.02;
+/** Seconds a pattern stays at least, and at most. */
+export const MIN_HOLD = 1.2;
+export const MAX_HOLD = 8;
+/** A region quieter than this counts as this, so silence never looks exciting. */
+const FLOOR = 0.03;
+
+/** A fresh plate: showing the simplest figure, nothing heard yet. */
+export function plateState() {
+  return { region: 0, held: 0, usual: new Array(MODES.length).fill(0) };
+}
 
 /**
- * The region of the spectrum (0 to MODES.length - 1) that is loudest. The
- * current region keeps its place unless another beats it clearly, so a
- * steady spectrum never flips back and forth.
+ * Advances the plate by one frame and returns the region (0 to MODES.length - 1)
+ * it now shows. Each region's level is heard against its own usual level, so
+ * the region that just rose wins rather than the one that is always loudest.
  *
+ * @param {{region: number, held: number, usual: number[]}} state from plateState, updated in place
  * @param {ArrayLike<number>} spectrum 0-1 bands, low first
- * @param {number} current the region now showing
+ * @param {number} dt seconds since last frame
+ * @param {boolean} beat whether this frame is a beat
  */
-export function regionFor(spectrum, current) {
+export function advancePlate(state, spectrum, dt, beat) {
   const regions = MODES.length;
   const size = spectrum.length / regions;
-  const levels = Array.from({ length: regions }, (_, region) => {
+  const blend = Math.min(1, dt / USUAL_SECONDS);
+  const excitement = new Array(regions);
+
+  for (let region = 0; region < regions; region++) {
     let sum = 0;
     for (let i = Math.floor(region * size); i < Math.floor((region + 1) * size); i++) sum += spectrum[i];
-    return sum / size;
-  });
-
-  let best = current;
-  for (let region = 0; region < regions; region++) {
-    if (levels[region] > levels[best] * SWITCH_MARGIN) best = region;
+    const level = sum / size;
+    excitement[region] = Math.max(level, FLOOR) / Math.max(state.usual[region], FLOOR);
+    state.usual[region] += (level - state.usual[region]) * blend;
   }
 
-  return best;
+  state.held += dt;
+  if (state.held < MIN_HOLD) return state.region;
+
+  let best = state.region === 0 ? 1 : 0;
+  for (let region = 0; region < regions; region++) {
+    if (region !== state.region && excitement[region] > excitement[best]) best = region;
+  }
+
+  const margin = beat ? BEAT_MARGIN : SWITCH_MARGIN;
+  if (excitement[best] > excitement[state.region] * margin || state.held >= MAX_HOLD) {
+    state.region = best;
+    state.held = 0;
+  }
+
+  return state.region;
 }
 
 /** The Chladni plate, or null where WebGL is unavailable. */
 export function chladniRenderer(canvas) {
+  const plate = plateState();
   let region = 0;
   let shake = 0;
+  let kick = 0;
   const mode = [...MODES[0]];
 
   return fragmentRenderer(canvas, {
     source: SOURCE,
     scale: SHADER_SCALE,
     uniforms: {
+      kick: { type: 'float', value: ({ pulse, dt }) => (kick = kickLevel(kick, pulse, dt)) },
       mode: {
         type: 'vec2',
-        value: ({ spectrum, dt }) => {
-          const next = regionFor(spectrum, region);
+        value: ({ spectrum, dt, pulse }) => {
+          const next = advancePlate(plate, spectrum, dt, pulse >= 1);
           if (next !== region) {
             region = next;
             shake = 1;

@@ -15,12 +15,14 @@
   import Qr from './lib/Qr.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import Background from './lib/visuals/Background.svelte';
+  import { FALLBACK_PALETTE, loadCover } from './lib/visuals/palette.js';
   import { AudioLevels } from './lib/visuals/audio.js';
-  import { LOOK_NAMES, lookFor } from './lib/visuals/looks.js';
+  import { chooseLook, LOOK_NAMES } from './lib/visuals/looks.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { wifiPayload } from './lib/wifi.js';
-  import { fade } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
 
   /** Only the tail of the conversation fits on a wall; older ones scroll off. */
   const FEED_LENGTH = 40;
@@ -33,6 +35,14 @@
   /** How often the wall looks for messages that have had their minute. */
   const FEED_TICK_MS = 1000;
   const FEED_FADE_MS = 800;
+  /** A new message rises into place this fast, and the others glide up for it. */
+  const FEED_ARRIVE_MS = 400;
+  /** How far, in px, a new message rises as it fades in. */
+  const FEED_RISE_PX = 16;
+  // With reduced motion, messages simply appear and go, as the rest of the
+  // wall does.
+  const feedMotion =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
   const CROSSFADE_MS = 600;
 
@@ -67,6 +77,20 @@
   room.connect({ passiveLanguage: true, screen: true });
 
   // The music itself, where the appliance offers it; a calm stand-in elsewhere.
+  // The playing song's cover colours, for the crews in the graph and the
+  // people list: the background loads the same cover for its own palette.
+  let coverPalette = $state(FALLBACK_PALETTE);
+  $effect(() => {
+    let stale = false;
+    loadCover(track?.artPath ?? '').then(({ palette }) => {
+      if (!stale) coverPalette = palette;
+    });
+
+    return () => {
+      stale = true;
+    };
+  });
+
   const audio = new AudioLevels();
   $effect(() => {
     audio.start();
@@ -74,7 +98,8 @@
     return () => audio.stop();
   });
 
-  // One look per song, chosen by the song, so a reload keeps it.
+  // One look per song, chosen by the song, so a reload keeps it, unless an
+  // admin picked another for it.
   // ?look=<name> pins one (see lib/visuals/looks.js), for trying it out on a
   // beamer; ?look=cycle shows every look in turn, its name in a corner.
   /** How long ?look=cycle shows each look. */
@@ -97,12 +122,8 @@
 
   /** The lyrics bar's height, kept free at the bottom so it covers nothing. */
   let lyricsHeight = $state(0);
-  const look = $derived.by(() => {
-    if (cycling) return LOOK_NAMES[cycleIndex];
-    if (LOOK_NAMES.includes(pinnedLook)) return pinnedLook;
-
-    return lookFor(track?.artPath || track?.title || '');
-  });
+  // An admin can pick another look for the playing song from the chat.
+  const look = $derived(chooseLook({ cycling, cycleIndex, pinned: pinnedLook, override: room.look, track }));
 
   // Always follow: there is nobody to scroll back on a wall.
   $effect(() => {
@@ -128,7 +149,7 @@
      every panel, so it never covers what someone has to read. -->
 {#if people.length > 0}
   <div class="taste" aria-hidden="true">
-    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
+    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} />
   </div>
 {/if}
 
@@ -172,7 +193,16 @@
         <p class="idle">{t('chat.empty')}</p>
       {/if}
       {#each messages as message (message.id)}
-        <div class="item" out:fade={{ duration: FEED_FADE_MS }}>
+        <!-- In and out, and the rest glide: anchored to the bottom, every new
+             message used to shove the older ones up in a single frame. Only
+             messages added after the page rendered arrive this way, so a
+             reload does not fade the whole history in. -->
+        <div
+          class="item"
+          in:fly={{ y: FEED_RISE_PX, duration: FEED_ARRIVE_MS * feedMotion }}
+          out:fade={{ duration: FEED_FADE_MS * feedMotion }}
+          animate:flip={{ duration: FEED_ARRIVE_MS * feedMotion }}
+        >
           <Message {message} readonly />
         </div>
       {/each}
@@ -212,7 +242,7 @@
 
     {#if people.length > 0}
       <!-- Who is here, and what the room has noticed about them. -->
-      <PeopleBadges {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
+      <PeopleBadges {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} palette={coverPalette} />
     {/if}
 
     {#if !room.connected}

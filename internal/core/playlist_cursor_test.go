@@ -310,7 +310,7 @@ func TestCommittedTracksComeRoundAgainEventually(t *testing.T) {
 	// Backdate everything past the ceiling.
 	dispatcher.committed.mu.Lock()
 	for id, record := range dispatcher.committed.seen {
-		record.at = time.Now().Add(-time.Duration(DefaultCommittedTrackMaxAgeHours+1) * time.Hour)
+		record.at = time.Now().Add(-time.Duration((DefaultCommittedTrackMaxAgeHours + 1) * float64(time.Hour)))
 		dispatcher.committed.seen[id] = record
 	}
 	dispatcher.committed.mu.Unlock()

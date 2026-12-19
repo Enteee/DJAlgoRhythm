@@ -8,6 +8,8 @@
   import NowPlaying from './lib/NowPlaying.svelte';
   import PeoplePanel from './lib/PeoplePanel.svelte';
   import DevicesPanel from './lib/DevicesPanel.svelte';
+  import VisualsPanel from './lib/VisualsPanel.svelte';
+  import SettingsPanel from './lib/SettingsPanel.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
@@ -25,6 +27,8 @@
   let queueOpen = $state(false);
   let peopleOpen = $state(false);
   let devicesOpen = $state(false);
+  let visualsOpen = $state(false);
+  let settingsOpen = $state(false);
   let renaming = $state(false);
   let draftName = $state('');
   /** @type {HTMLElement | undefined} */
@@ -164,6 +168,8 @@
     invitesOpen = false;
     peopleOpen = false;
     devicesOpen = false;
+    visualsOpen = false;
+    settingsOpen = false;
   }
 
   // Both panels sit beside the chat on a wide screen, so both can be open. On a
@@ -178,6 +184,8 @@
       invitesOpen = false;
       peopleOpen = false;
       devicesOpen = false;
+      visualsOpen = false;
+      settingsOpen = false;
     }
   }
 
@@ -189,6 +197,8 @@
     if (invitesOpen) {
       peopleOpen = false;
       devicesOpen = false;
+      visualsOpen = false;
+      settingsOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -199,6 +209,8 @@
     if (peopleOpen) {
       invitesOpen = false;
       devicesOpen = false;
+      visualsOpen = false;
+      settingsOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -209,6 +221,32 @@
     if (devicesOpen) {
       invitesOpen = false;
       peopleOpen = false;
+      visualsOpen = false;
+      settingsOpen = false;
+      if (narrow?.matches) queueOpen = false;
+    }
+  }
+
+  function toggleVisuals() {
+    visualsOpen = !visualsOpen;
+
+    if (visualsOpen) {
+      invitesOpen = false;
+      peopleOpen = false;
+      devicesOpen = false;
+      settingsOpen = false;
+      if (narrow?.matches) queueOpen = false;
+    }
+  }
+
+  function toggleSettings() {
+    settingsOpen = !settingsOpen;
+
+    if (settingsOpen) {
+      invitesOpen = false;
+      peopleOpen = false;
+      devicesOpen = false;
+      visualsOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -217,6 +255,12 @@
   // showing a list that can no longer be refreshed.
   $effect(() => {
     if (!room.isAdmin || !room.deviceControl) devicesOpen = false;
+  });
+  $effect(() => {
+    if (!room.isAdmin) visualsOpen = false;
+  });
+  $effect(() => {
+    if (!room.isAdmin) settingsOpen = false;
   });
 
   /**
@@ -285,6 +329,8 @@
         queueOpen = false;
         peopleOpen = false;
         devicesOpen = false;
+        visualsOpen = false;
+        settingsOpen = false;
         picker = null;
       }
     }
@@ -397,6 +443,27 @@
     </button>
   {/if}
 
+  {#if room.isAdmin}
+    <button
+      type="button"
+      class="chip"
+      class:active={visualsOpen}
+      aria-expanded={visualsOpen}
+      onclick={toggleVisuals}
+    >
+      {t('bar.visuals')}
+    </button>
+    <button
+      type="button"
+      class="chip"
+      class:active={settingsOpen}
+      aria-expanded={settingsOpen}
+      onclick={toggleSettings}
+    >
+      {t('bar.settings')}
+    </button>
+  {/if}
+
   {#if canFullscreen}
     <button
       type="button"
@@ -500,7 +567,19 @@
     </aside>
   {/if}
 
-  {#if queueOpen || invitesOpen || peopleOpen || devicesOpen}
+  {#if visualsOpen}
+    <aside class="side invites">
+      <VisualsPanel onclose={() => (visualsOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if settingsOpen}
+    <aside class="side invites">
+      <SettingsPanel onclose={() => (settingsOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if queueOpen || invitesOpen || peopleOpen || devicesOpen || visualsOpen || settingsOpen}
     <!-- Only rendered as a dimming layer in the drawer layout; see the media
          query. Shared by both panels, so tapping away closes whichever is open. -->
     <div

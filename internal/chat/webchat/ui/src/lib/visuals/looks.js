@@ -59,3 +59,36 @@ export function lookFor(key) {
 
   return LOOK_NAMES[Math.abs(hash) % LOOK_NAMES.length];
 }
+
+/**
+ * A playing track's own look: by its cover, else its title.
+ *
+ * @param {{artPath?: string, title?: string} | null | undefined} track
+ */
+export function songLook(track) {
+  return lookFor(track?.artPath || track?.title || '');
+}
+
+/**
+ * Which look the big screen shows. Testing on a beamer wins (?look=cycle,
+ * ?look=<name>), then what an admin picked for the song playing now, then the
+ * song's own. An admin's pick for another song, or a name this build does not
+ * know, counts for nothing.
+ *
+ * @param {{
+ *   cycling?: boolean,
+ *   cycleIndex?: number,
+ *   pinned?: string | null,
+ *   override?: {name: string, trackId: string} | null,
+ *   track?: {trackId?: string, artPath?: string, title?: string} | null,
+ * }} choice
+ */
+export function chooseLook({ cycling = false, cycleIndex = 0, pinned = null, override = null, track = null }) {
+  if (cycling) return LOOK_NAMES[cycleIndex % LOOK_NAMES.length];
+  if (pinned && LOOK_NAMES.includes(pinned)) return pinned;
+
+  const picked = override && track?.trackId && override.trackId === track.trackId;
+  if (picked && LOOK_NAMES.includes(override.name)) return override.name;
+
+  return songLook(track);
+}

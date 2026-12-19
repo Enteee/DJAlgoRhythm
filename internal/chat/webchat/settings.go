@@ -1,0 +1,69 @@
+package webchat
+
+import (
+	"context"
+	"errors"
+
+	"djalgorhythm/internal/core"
+)
+
+// errInvalidSettings reports settings outside their bounds, or none at all.
+var errInvalidSettings = errors.New("webchat: those settings are out of range")
+
+// setSettings replaces the live settings. Administrators only; the
+// dispatcher checks the bounds and tells everyone back through
+// Frontend.UpdateSettings, so every admin's panel shows the same.
+func (h *Hub) setSettings(ctx context.Context, userID string, settings *wireSettings) error {
+	if !h.roleOf(userID).IsAdmin() {
+		return errAdminOnly
+	}
+
+	if settings == nil {
+		return errInvalidSettings
+	}
+
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	err := control.UpdateSettings(ctx, fromWireSettings(settings))
+	if errors.Is(err, core.ErrInvalidSettings) {
+		return errInvalidSettings
+	}
+
+	return err
+}
+
+// UpdateSettings is told every change to the live settings, and their
+// starting values once at startup: it switches lyrics on or off and shows
+// everyone the settings as they now stand.
+//
+// A concrete method rather than part of chat.Frontend, like UpdateQueue.
+func (f *Frontend) UpdateSettings(settings core.RoomSettings) {
+	if f.lyrics != nil {
+		f.lyrics.setEnabled(settings.Lyrics)
+	}
+
+	f.hub.publishSettings(toWireSettings(settings))
+}
+
+// toWireSettings renders the live settings for clients.
+func toWireSettings(s core.RoomSettings) *wireSettings {
+	return &wireSettings{
+		AdminApproval:     s.AdminApproval,
+		CommunityApproval: s.CommunityApproval,
+		FloodLimit:        s.FloodLimitPerMinute,
+		Lyrics:            s.Lyrics,
+	}
+}
+
+// fromWireSettings reads settings a client sent.
+func fromWireSettings(s *wireSettings) core.RoomSettings {
+	return core.RoomSettings{
+		AdminApproval:       s.AdminApproval,
+		CommunityApproval:   s.CommunityApproval,
+		FloodLimitPerMinute: s.FloodLimit,
+		Lyrics:              s.Lyrics,
+	}
+}

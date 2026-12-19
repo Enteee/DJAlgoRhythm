@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/flood"
 	"djalgorhythm/internal/i18n"
 	"djalgorhythm/pkg/text"
@@ -128,6 +129,8 @@ type QueueController interface {
 	RemoveQueueEntry(ctx context.Context, entryID string) error
 	PlayQueueEntryNext(ctx context.Context, entryID string) error
 	SkipCurrentTrack(ctx context.Context) error
+	// UpdateSettings replaces the settings admins can change mid-party.
+	UpdateSettings(ctx context.Context, settings core.RoomSettings) error
 }
 
 // Hub owns all room state: connected clients, message history, reactions and
@@ -164,6 +167,11 @@ type Hub struct {
 	queue *wireQueue
 	// taste is the latest taste map, for the same reason.
 	taste *wireTaste
+	// look is the admins' choice of look for the playing track, or nil for
+	// the track's own (looks.go).
+	look *wireLook
+	// settings are the latest live settings, for hello.
+	settings *wireSettings
 	// lyrics and playback are the latest snapshots, for the same reason.
 	lyrics   *wireLyrics
 	playback *wirePlayback
@@ -587,6 +595,19 @@ func (h *Hub) publishQueue(queue *wireQueue) {
 	h.broadcast(&serverEvent{Type: eventQueue, Queue: queue})
 }
 
+// publishSettings records the live settings and sends them to every client,
+// serialized like publishQueue.
+func (h *Hub) publishSettings(settings *wireSettings) {
+	h.publishMu.Lock()
+	defer h.publishMu.Unlock()
+
+	h.mu.Lock()
+	h.settings = settings
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventSettings, Settings: settings})
+}
+
 // publishTaste records the latest taste map and sends it to every client,
 // serialized like publishQueue.
 func (h *Hub) publishTaste(taste *wireTaste) {
@@ -648,9 +669,18 @@ func (h *Hub) publishNowPlaying(track *wireNowPlaying) {
 
 	h.mu.Lock()
 	h.nowPlaying = track
+	// A look was picked for one song; the next one gets its own again.
+	lookEnded := h.look != nil && (track == nil || track.TrackID != h.look.TrackID)
+	if lookEnded {
+		h.look = nil
+	}
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventNowPlaying, NowPlaying: track, NowPlayingKnown: true})
+
+	if lookEnded {
+		h.broadcast(&serverEvent{Type: eventLook, LookKnown: true})
+	}
 }
 
 // publishLyrics records the playing track's lyrics and sends them to every

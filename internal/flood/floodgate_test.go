@@ -273,3 +273,28 @@ func TestStopIsIdempotent(t *testing.T) {
 		t.Fatal("a stopped floodgate refused the first message from a user")
 	}
 }
+
+// TestFloodgate_SetLimit: an admin tightening the limit mid-party blocks the
+// next message over it, and loosening it lets the next one through.
+func TestFloodgate_SetLimit(t *testing.T) {
+	fg := New(3)
+	defer fg.Stop()
+
+	fg.CheckMessage("room", "ana")
+	fg.CheckMessage("room", "ana")
+
+	fg.SetLimit(2)
+	if fg.CheckMessage("room", "ana") {
+		t.Fatal("a third message got through a limit lowered to two")
+	}
+
+	fg.SetLimit(5)
+	if !fg.CheckMessage("room", "ana") {
+		t.Fatal("a raised limit still blocked the next message")
+	}
+
+	fg.SetLimit(0)
+	if !fg.CheckMessage("room", "ben") {
+		t.Fatal("a limit of zero blocked a first message; it should count as one")
+	}
+}

@@ -60,6 +60,11 @@ const (
 	eventPlayback = "playback"
 	// eventTaste carries the room's taste map for the big screen.
 	eventTaste = "taste"
+	// eventLook carries the admins' choice of look for the playing song, or
+	// none.
+	eventLook = "look"
+	// eventSettings carries the settings admins can change mid-party.
+	eventSettings = "settings"
 )
 
 // Client-to-server envelope types.
@@ -93,6 +98,12 @@ const (
 	// actionSetDeviceInternet grants or revokes a device's internet access.
 	// Administrators only.
 	actionSetDeviceInternet = "setDeviceInternet"
+	// actionSetLook picks the big screen's look for the playing song, or with
+	// an empty look goes back to the song's own. Administrators only.
+	actionSetLook = "setLook"
+	// actionSetSettings replaces the settings admins can change mid-party,
+	// all four at once. Administrators only.
+	actionSetSettings = "setSettings"
 )
 
 // wireUser is a participant as seen by clients.
@@ -323,6 +334,13 @@ type serverEvent struct {
 	Queue *wireQueue `json:"queue,omitempty"`
 	// Taste is sent in hello and re-broadcast whole on change, like Queue.
 	Taste *wireTaste `json:"taste,omitempty"`
+	// Look is the admins' choice of look for the playing song, sent in hello
+	// and on change; nil with LookKnown means the song's own look.
+	Look      *wireLook `json:"look,omitempty"`
+	LookKnown bool      `json:"lookKnown,omitempty"`
+	// Settings are sent in hello and whenever an admin changes them. Nothing
+	// in them is secret; only admins get the panel to change them.
+	Settings *wireSettings `json:"settings,omitempty"`
 	// Spotify is sent in hello and whenever the login state changes.
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.
@@ -382,4 +400,25 @@ type clientAction struct {
 	// MAC and Allow are the device and the new access of setDeviceInternet.
 	MAC   string `json:"mac,omitempty"`
 	Allow bool   `json:"allow,omitempty"`
+
+	// Look is the look setLook picks; empty goes back to the song's own.
+	Look string `json:"look,omitempty"`
+
+	// Settings is the whole new set for setSettings.
+	Settings *wireSettings `json:"settings,omitempty"`
+}
+
+// wireSettings are the settings admins can change mid-party.
+type wireSettings struct {
+	AdminApproval     bool `json:"adminApproval"`
+	CommunityApproval int  `json:"communityApproval"`
+	FloodLimit        int  `json:"floodLimit"`
+	Lyrics            bool `json:"lyrics"`
+}
+
+// wireLook is a look an admin picked for one track. The screen applies it
+// only while that track plays.
+type wireLook struct {
+	Name    string `json:"name"`
+	TrackID string `json:"trackId"`
 }

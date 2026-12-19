@@ -60,8 +60,6 @@ type FakeFrontend struct {
 
 	// Room is reported by RoomID.
 	Room string
-	// AdminApproval is reported by IsAdminApprovalEnabled.
-	AdminApproval bool
 	// Admins maps user IDs to admin status for IsUserAdmin and GetMember.
 	Admins map[string]bool
 	// Bot is returned by GetMe.
@@ -279,14 +277,6 @@ func (f *FakeFrontend) GetMember(_ context.Context, _, userID string) (*chat.Mem
 		User: &chat.User{ID: userID, DisplayName: userID},
 		Role: role,
 	}, nil
-}
-
-// IsAdminApprovalEnabled reports the scripted approval setting.
-func (f *FakeFrontend) IsAdminApprovalEnabled() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	return f.AdminApproval
 }
 
 // AwaitApproval returns the scripted sender answer.

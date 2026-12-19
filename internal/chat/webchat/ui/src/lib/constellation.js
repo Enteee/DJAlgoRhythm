@@ -63,9 +63,97 @@ export function hash(text) {
   return Math.abs(value);
 }
 
-/** A crew's color, decided by its ID so it keeps it while it lasts. */
+/** A crew's color without a cover to take it from, decided by its ID so it keeps it while it lasts. */
 export function crewColor(crewId) {
   return crewId ? `hsl(${CREW_HUES[hash(crewId) % CREW_HUES.length]} 75% 65%)` : 'var(--dim)';
+}
+
+/** Below this saturation (0-1) a cover colour is grey and gives no hue. */
+const GREY_SATURATION = 0.2;
+/** Hues closer than this, in degrees, count as one: two crews must not look alike. */
+const SAME_HUE = 30;
+/**
+ * A crew's colour is the cover's hue, made this saturated and this light
+ * (HSL percent): the background paints the same colours mostly dark and soft,
+ * so the crews stand out from it on every song.
+ */
+const CREW_SATURATION = 80;
+const CREW_LIGHTNESS = 68;
+
+/** An RGB colour's hue in degrees, or null for a grey. */
+export function hueOf([r, g, b]) {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 510;
+  const chroma = (max - min) / 255;
+  const saturation = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * lightness - 1));
+  if (saturation < GREY_SATURATION) return null;
+
+  let hue;
+  if (max === r) hue = ((g - b) / (max - min)) % 6;
+  else if (max === g) hue = (b - r) / (max - min) + 2;
+  else hue = (r - g) / (max - min) + 4;
+
+  return (hue * 60 + 360) % 360;
+}
+
+/** How far apart two hues are, the short way round the wheel. */
+function hueDistance(a, b) {
+  const d = Math.abs(a - b) % 360;
+
+  return Math.min(d, 360 - d);
+}
+
+/**
+ * `count` distinct hues for the crews, taken from a cover palette (most
+ * characteristic colour first) and spread out where the cover has fewer
+ * distinct hues than there are crews: each missing one goes in the middle of
+ * the widest gap. A grey cover falls back to the fixed hues.
+ *
+ * @param {number[][]} palette [[r, g, b], ...]
+ * @param {number} count
+ * @returns {number[]}
+ */
+export function crewHues(palette, count) {
+  const hues = [];
+  for (const color of palette) {
+    const hue = hueOf(color);
+    if (hue !== null && hues.every((other) => hueDistance(hue, other) >= SAME_HUE)) hues.push(hue);
+  }
+  if (!hues.length) hues.push(CREW_HUES[0]);
+
+  while (hues.length < count) {
+    const sorted = [...hues].sort((a, b) => a - b);
+    let widest = 0;
+    let at = sorted[0];
+    for (let i = 0; i < sorted.length; i++) {
+      const from = sorted[i];
+      const to = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 360;
+      if (to - from > widest) {
+        widest = to - from;
+        at = from;
+      }
+    }
+    hues.push((at + widest / 2) % 360);
+  }
+
+  return hues.slice(0, count);
+}
+
+/**
+ * Each crew's colour for this song: the cover's colours, one per crew and no
+ * two alike, the same for the graph and the people list. Crews take them in
+ * an order fixed by their IDs, so a crew keeps its place for the whole song.
+ *
+ * @param {Iterable<string>} crewIds
+ * @param {number[][]} palette the cover's, as loadCover gives it
+ * @returns {Map<string, string>} crew ID to CSS colour
+ */
+export function crewColors(crewIds, palette) {
+  const ids = [...new Set(crewIds)].sort((a, b) => hash(a) - hash(b) || (a < b ? -1 : 1));
+  const hues = crewHues(palette, ids.length);
+
+  return new Map(ids.map((id, i) => [id, `hsl(${Math.round(hues[i])} ${CREW_SATURATION}% ${CREW_LIGHTNESS}%)`]));
 }
 
 /** How much bigger than the reference this drawing is, within limits. */

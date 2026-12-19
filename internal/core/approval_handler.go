@@ -131,9 +131,9 @@ func (d *Dispatcher) addConfirmedTrack(ctx context.Context, msgCtx *MessageConte
 	d.addToPlaylist(ctx, msgCtx, originalMsg, trackID)
 }
 
-// isAdminApprovalRequired checks if admin approval is enabled.
+// isAdminApprovalRequired checks if admin approval is enabled right now.
 func (d *Dispatcher) isAdminApprovalRequired() bool {
-	return d.frontend.IsAdminApprovalEnabled()
+	return d.Settings().AdminApproval
 }
 
 // isAdminNeedsApproval checks if admins also need approval.
@@ -236,7 +236,7 @@ func (d *Dispatcher) sendApprovalNotification(ctx context.Context, originalMsg *
 // executeApprovalStrategy decides between concurrent or admin-only approval.
 func (d *Dispatcher) executeApprovalStrategy(ctx context.Context, msgCtx *MessageContext,
 	originalMsg *chat.Message, trackID, songInfo, songURL, trackMood, approvalMsgID string) {
-	communityApprovalThreshold := d.config.Chat.CommunityApproval
+	communityApprovalThreshold := d.Settings().CommunityApproval
 	if communityApprovalThreshold > 0 && approvalMsgID != "" {
 		d.awaitConcurrentApproval(ctx, msgCtx, originalMsg, trackID, songInfo, songURL, trackMood,
 			approvalMsgID, communityApprovalThreshold)

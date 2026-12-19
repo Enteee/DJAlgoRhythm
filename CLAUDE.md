@@ -306,6 +306,11 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
   wall and the people lists show them dimmed, links and all, instead of blinking them out; the
   "online" counts include only who is connected
+- **Big screen looks** (`ui/src/lib/visuals/looks.js`) - The one registry of the wall's looks. A song
+  gets its own by hash (`songLook`); an admin can pick another for the playing song from the
+  Visuals panel (`setLook`, `internal/chat/webchat/looks.go`), which ends when the song does.
+  The server keeps only the name and the track, never a list; `chooseLook` decides on the screen,
+  and the panel's previews (`visuals/previews.js`) are real frames in the cover's colours
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
@@ -459,6 +464,12 @@ Two things exist because of that, and should not be removed:
   rejected on every call, which all seven call sites read as a graceful failure.
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
+- **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,
+  community approval, the flood limit and lyrics start from their flags and an admin can
+  change them in the chat's Settings panel until the next restart (memory only, on purpose).
+  Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
+  through `SetSettingsObserver`. Adding one means the struct, `Validate`, the wire type in
+  `webchat/settings.go` and the panel (`ui/src/lib/SettingsPanel.svelte`).
 
 ### Message Processing Pipeline
 

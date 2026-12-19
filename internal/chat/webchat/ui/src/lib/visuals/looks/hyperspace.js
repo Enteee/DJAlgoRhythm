@@ -1,28 +1,55 @@
 // Hyperspace: stars streaming out of the middle at you. The bass sets the
-// speed, a beat throws everything into warp so the stars stretch into
-// streaks, and the highs make them twinkle.
-import { along, ground, rgba } from '../canvas.js';
+// speed; a beat throws everything into warp -- the stars stretch into long
+// streaks, thicken and brighten, and light flashes out of the middle -- and
+// the warp holds a moment before it settles. Every star twinkles on its own
+// rhythm, deeper the more treble there is, and on bright highs some flare
+// into four-pointed sparkles.
+import { along, ground, rgba, vivid } from '../canvas.js';
+import { kickLevel } from '../kick.js';
 
 /** Stars are thin lines; three quarters of the pixels keep them crisp. */
 export const HYPERSPACE_SCALE = 0.75;
 const STARS = 420;
 /** Closest a star comes before it starts again far away. */
 const NEAREST = 0.02;
-/** Depth per second: cruising, the bass on top, a beat's warp on top of that. */
+/** Depth per second: cruising, the bass on top, the warp on top of that. */
 const CRUISE = 0.12;
-const RUSH = 0.6;
-const WARP = 1.6;
-/** How much longer than their step the streaks are drawn during warp. */
-const STREAK = 6;
+const RUSH = 1.2;
+const WARP = 4.5;
+/** How much longer than their step the streaks are drawn at full warp. */
+const STREAK = 22;
+/** Seconds for the warp to fall to a third after a beat: long enough to see. */
+const WARP_FADE = 0.6;
+/** How bright the flash out of the middle is at full warp. */
+const FLASH = 0.45;
+/** Twinkle: the slowest and fastest a star pulses, in cycles per second. */
+const TWINKLE_MIN_HZ = 1.5;
+const TWINKLE_MAX_HZ = 6;
+/** How far a star dims at the bottom of its twinkle, with no treble and with full treble. */
+const TWINKLE_QUIET = 0.35;
+const TWINKLE_LOUD = 0.9;
+/** Treble above this lets stars flare; the top of a twinkle past SPARK_AT flares. */
+const SPARK_TREBLE = 0.2;
+const SPARK_AT = 0.97;
+/** The drawing is sized for a screen this tall and scaled to the real one. */
+const DESIGN_HEIGHT = 800;
 
 /**
- * A star somewhere in the box in front of the screen, at a depth.
+ * A star somewhere in the box in front of the screen, at a depth, with its
+ * own twinkle.
  *
  * @param {() => number} random 0-1
  * @param {number} z depth, 1 is farthest
  */
 export function newStar(random, z = random()) {
-  return { x: random() * 2 - 1, y: random() * 2 - 1, z: Math.max(NEAREST, z), colour: random() };
+  return {
+    x: random() * 2 - 1,
+    y: random() * 2 - 1,
+    z: Math.max(NEAREST, z),
+    colour: random(),
+    phase: random() * Math.PI * 2,
+    rate: TWINKLE_MIN_HZ + random() * (TWINKLE_MAX_HZ - TWINKLE_MIN_HZ),
+  };
 }
 
 /**
@@ -42,12 +69,41 @@ export function project(star, z, width, height) {
   return [width / 2 + (star.x / z) * focal, height / 2 + (star.y / z) * focal];
 }
 
+/**
+ * The warp, 0-1: full on a beat, then fading over WARP_FADE rather than
+ * with the beat's own quick pulse, so it can be seen.
+ *
+ * @param {number} previous last frame's warp
+ * @param {number} pulse the scene's pulse, 1 on a beat
+ * @param {number} dt seconds since last frame
+ */
+export function warpLevel(previous, pulse, dt) {
+  return kickLevel(previous, pulse, dt, WARP_FADE);
+}
+
+/**
+ * Where a star is in its twinkle at clock seconds: 1 at the top, and at the
+ * bottom down to 1 - depth, deeper with more treble. Returns the brightness
+ * and the raw wave (0-1), whose top decides a sparkle.
+ *
+ * @returns {{brightness: number, wave: number}}
+ */
+export function twinkle(star, clock, high) {
+  const wave = 0.5 + 0.5 * Math.sin(star.phase + clock * star.rate * Math.PI * 2);
+  const depth = TWINKLE_QUIET + (TWINKLE_LOUD - TWINKLE_QUIET) * Math.min(1, high * 1.5);
+
+  return { brightness: 1 - depth * (1 - wave), wave };
+}
+
 /** Hyperspace, drawn on a 2D canvas. */
 export function hyperspaceRenderer(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return null;
 
   const stars = Array.from({ length: STARS }, () => newStar(Math.random));
+  let warp = 0;
+  // Its own clock: the twinkle keeps time, not the music's pace.
+  let clock = 0;
 
   return {
     scale: HYPERSPACE_SCALE,
@@ -55,26 +111,64 @@ export function hyperspaceRenderer(canvas) {
     /** @param {import('../renderers.js').Scene} scene */
     draw({ palette, dt, bass, high, pulse }) {
       const { width, height } = canvas;
-      ground(context, width, height, palette, bass * 0.5);
+      const unit = height / DESIGN_HEIGHT;
+      clock += dt;
+      warp = warpLevel(warp, pulse, dt);
 
-      const distance = dt * (CRUISE + RUSH * bass + WARP * pulse);
+      ground(context, width, height, palette, bass * 0.5);
+      context.globalCompositeOperation = 'lighter';
+
+      // The flash: light bursting out of the middle as the warp kicks in.
+      if (warp > 0.02) {
+        const flash = context.createRadialGradient(
+          width / 2,
+          height / 2,
+          0,
+          width / 2,
+          height / 2,
+          Math.max(width, height) * 0.5,
+        );
+        const light = vivid(along(palette, 0.5));
+        flash.addColorStop(0, rgba(light, FLASH * warp));
+        flash.addColorStop(1, rgba(light, 0));
+        context.fillStyle = flash;
+        context.fillRect(0, 0, width, height);
+      }
+
+      const distance = dt * (CRUISE + RUSH * bass + WARP * warp);
       stepStars(stars, distance, Math.random);
 
-      context.globalCompositeOperation = 'lighter';
       context.lineCap = 'round';
-      const tail = distance * (1 + STREAK * pulse) + 0.004;
+      const tail = distance * (1 + STREAK * warp) + 0.004;
 
       for (const star of stars) {
         const [x, y] = project(star, star.z, width, height);
         const [tx, ty] = project(star, star.z + tail, width, height);
         const near = 1 - star.z;
-        const twinkle = 1 - high * 0.5 * Math.random();
-        context.strokeStyle = rgba(along(palette, star.colour), (0.25 + 0.6 * near) * twinkle);
-        context.lineWidth = 0.6 + 2.2 * near * near;
+        const { brightness, wave } = twinkle(star, clock, high);
+        const colour = along(palette, star.colour);
+        // The warp lifts every star towards full brightness, twinkle or not.
+        const alpha = Math.min(1, (0.3 + 0.7 * near) * (brightness + (1 - brightness) * warp) + 0.3 * warp);
+
+        context.strokeStyle = rgba(colour, alpha);
+        context.lineWidth = (0.8 + 2.6 * near * near) * (1 + 1.5 * warp) * unit;
         context.beginPath();
         context.moveTo(tx, ty);
         context.lineTo(x, y);
         context.stroke();
+
+        // On bright highs, a star at the top of its twinkle flares.
+        if (high > SPARK_TREBLE && wave > SPARK_AT && near > 0.25) {
+          const arm = (3 + 9 * near) * (0.5 + high) * unit;
+          context.strokeStyle = rgba(vivid(colour), Math.min(1, 0.5 + high));
+          context.lineWidth = 1.2 * unit;
+          context.beginPath();
+          context.moveTo(x - arm, y);
+          context.lineTo(x + arm, y);
+          context.moveTo(x, y - arm);
+          context.lineTo(x, y + arm);
+          context.stroke();
+        }
       }
     },
 

@@ -9,6 +9,7 @@
   import { fade } from 'svelte/transition';
   import {
     crewColor,
+    crewColors,
     crewLabelAt,
     edgeKey,
     newEdges,
@@ -19,15 +20,54 @@
     turned,
   } from './constellation.js';
   import { BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
+  import { kickLevel } from './visuals/kick.js';
+  import { FALLBACK_PALETTE } from './visuals/palette.js';
 
   /**
    * @type {{
    *   people: Array<{id: string, name: string, role: string, away?: boolean}>,
    *   taste: {songs: Array<object>, edges: Array<object>, crews: Array<object>, awards: Array<object>} | null,
    *   playingTrackId?: string,
+   *   audio?: import('./visuals/audio.js').AudioLevels | null,
+   *   playing?: boolean,
+   *   palette?: number[][] | null,
    * }}
    */
-  let { people, taste, playingTrackId = '' } = $props();
+  let { people, taste, playingTrackId = '', audio = null, playing = false, palette = null } = $props();
+
+  // The crews wear the cover's colours, like the background (crewColors);
+  // the people list computes the same from the same inputs.
+  const colors = $derived(crewColors((taste?.crews ?? []).map((crew) => crew.id), palette ?? FALLBACK_PALETTE));
+  /** A crew's colour now, grey for nobody's crew. */
+  function colorOf(crewId) {
+    return crewId ? (colors.get(crewId) ?? crewColor(crewId)) : 'var(--dim)';
+  }
+
+  /** How far, in px, a dot swells on the kick; the people behind the playing song twice that. */
+  const KICK_SWELL = 5;
+  /** How far, in px, a dot breathes with the bass between kicks; twice that for the playing song's people. */
+  const BASS_SWELL = 2.5;
+  /**
+   * How hard a kick pushes each dot away from the middle of its crew, in px
+   * per frame; the physics pulls it back. About 16 px out and home again, 32
+   * for the people behind the playing song.
+   */
+  const KICK_PUSH = 3;
+  /** How fast the links follow the mids: a little smoothing, so they shimmer rather than flicker. */
+  const MID_FOLLOW = 0.15;
+  /**
+   * The graph's own kick detector. The levels' beat is tuned for the
+   * background (1.4x a slow average, so nothing flickers), and on loud,
+   * mastered dance music it fired about once in six seconds: the graph never
+   * moved. A kick here is the bass this far above its own recent average...
+   */
+  const KICK_RATIO = 1.15;
+  /** ...over this much bass at least, so a quiet passage does not count... */
+  const KICK_FLOOR = 0.35;
+  /** ...no more often than this... */
+  const KICK_COOLDOWN_MS = 300;
+  /** ...against an average that follows the bass this fast, per frame. */
+  const KICK_AVERAGE_FOLLOW = 0.1;
 
   /** Above this many people only the ones that matter right now keep a name. */
   const LABEL_LIMIT = 40;
@@ -35,6 +75,10 @@
   const FLASH_MS = 4000;
   /** One slow turn of the whole map, so the wall never looks frozen. */
   const TURN_MS = 240_000;
+  /** How much faster than that busy music turns it: up to this many times, with the mids and the bass. */
+  const TURN_ENERGY = 3;
+  /** How much a kick adds to the turn, in turns per minute, fading with the kick. */
+  const TURN_KICK = 1.5;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
 
   const reducedMotion =
@@ -62,6 +106,102 @@
   });
   const glowing = $derived(playingSupporters(taste, playingTrackId));
   const awards = $derived(presentAwards(taste, online));
+
+  // The music: the kick drum (held and fading, the same kickLevel the
+  // background's looks use) and the mids, read from the same AudioLevels as
+  // the background, which hands both the same reading per frame. Nothing
+  // moves with reduced motion; without a real source the stand-in only
+  // breathes, so the links breathe and nothing kicks.
+  const listening = $derived(!!audio && playing && !reducedMotion);
+  let kick = $state(0);
+  let mid = $state(0);
+  let bass = $state(0);
+
+  $effect(() => {
+    if (!listening) {
+      kick = 0;
+      mid = 0;
+      bass = 0;
+      return;
+    }
+
+    let last = performance.now();
+    let request = 0;
+    let bassAverage = 0;
+    let lastKick = -Infinity;
+    const listen = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+
+      const levels = audio.levels(now, playing);
+      const hit =
+        levels.beat ||
+        (levels.bass > bassAverage * KICK_RATIO && levels.bass > KICK_FLOOR && now - lastKick > KICK_COOLDOWN_MS);
+      bassAverage += (levels.bass - bassAverage) * KICK_AVERAGE_FOLLOW;
+      if (hit) lastKick = now;
+
+      kick = kickLevel(kick, hit ? 1 : 0, dt);
+      mid += (levels.mid - mid) * MID_FOLLOW;
+      // Squared, so the loud moments stand out from a bass that is always there.
+      bass = levels.bass * levels.bass;
+      if (hit) push();
+
+      request = requestAnimationFrame(listen);
+    };
+    request = requestAnimationFrame(listen);
+
+    return () => cancelAnimationFrame(request);
+  });
+
+  /**
+   * The kick through the physics: every dot gets a push away from the middle
+   * of its crew (or of everyone without one), and the springs and the anchor
+   * pull the graph back together. It breathes with the music and stays where
+   * it is, so names stay readable.
+   */
+  function push() {
+    const nodes = [...sim.values()];
+    if (nodes.length < 2) return;
+
+    const centres = new Map();
+    for (const node of nodes) {
+      const centre = centres.get(node.crew ?? '') ?? { x: 0, y: 0, count: 0 };
+      centre.x += node.x;
+      centre.y += node.y;
+      centre.count++;
+      centres.set(node.crew ?? '', centre);
+    }
+
+    for (const node of nodes) {
+      const centre = centres.get(node.crew ?? '');
+      let dx = node.x - centre.x / centre.count;
+      let dy = node.y - centre.y / centre.count;
+      let length = Math.hypot(dx, dy);
+      if (length < 1) {
+        // Alone in its crew, or dead centre: any way out will do.
+        const way = Math.random() * 2 * Math.PI;
+        dx = Math.cos(way);
+        dy = Math.sin(way);
+        length = 1;
+      }
+
+      const strength = KICK_PUSH * (node.glow ? 2 : 1);
+      node.vx += (dx / length) * strength;
+      node.vy += (dy / length) * strength;
+    }
+
+    wake();
+  }
+
+  /** How bright the links are: following the mids while music plays, as they were otherwise. */
+  const linkOpacity = $derived(listening ? 0.35 + 0.65 * Math.min(1, mid * 1.5) : 1);
+
+  /** A dot's radius: its size, plus the bass and the kick, twice as much for the playing song's people. */
+  function radiusOf(glows) {
+    const music = BASS_SWELL * bass + KICK_SWELL * kick;
+
+    return glows ? 10 + 2 * music : 7 + music;
+  }
   // The same badges as the people list, after each name; the award line there
   // says what they mean.
   const badges = $derived(badgesOf(people, awards, glowing));
@@ -158,15 +298,25 @@
   }
 
   // The slow turn, its own loop: the layout settles and stops, the turn
-  // goes on. None with reduced motion.
+  // goes on. With music it follows the music: busier passages turn it faster
+  // and every kick gives it a nudge, quiet ones fall back to the slow turn.
+  // Only the positions turn, the names stay upright. None with reduced motion.
   let angle = $state(0);
   $effect(() => {
     if (reducedMotion) return;
 
-    const start = performance.now();
+    const resting = (2 * Math.PI) / TURN_MS;
+    const nudge = (TURN_KICK * 2 * Math.PI) / 60_000;
+    let last = performance.now();
     let request = 0;
     const turn = (now) => {
-      angle = (((now - start) % TURN_MS) / TURN_MS) * 2 * Math.PI;
+      const dt = now - last;
+      last = now;
+
+      // kick, mid and bass stay 0 while the graph is not listening.
+      const energy = Math.min(1, (mid + bass) / 1.5);
+      const speed = resting * (1 + TURN_ENERGY * energy) + nudge * kick;
+      angle = (angle + speed * dt) % (2 * Math.PI);
       request = requestAnimationFrame(turn);
     };
     request = requestAnimationFrame(turn);
@@ -191,9 +341,9 @@
 
 <div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
   {#if width && height}
-    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true">
+    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true" class:listening>
       {#each crewLabels as { crew, centre } (crew.id)}
-        <text class="crew" x={centre.x} y={centre.y} fill={crewColor(crew.id)} transition:fade>{crew.name}</text>
+        <text class="crew" x={centre.x} y={centre.y} fill={colorOf(crew.id)} transition:fade>{crew.name}</text>
       {/each}
 
       {#each edges as edge (edgeKey(edge.a, edge.b))}
@@ -209,7 +359,9 @@
             y1={a.y}
             x2={b.x}
             y2={b.y}
-            stroke-width={Math.min(1 + edge.weight, 5)}
+            stroke-width={Math.min(1 + edge.weight, 5) +
+              (glowing.has(edge.a) && glowing.has(edge.b) ? 2 * kick : 0)}
+            stroke-opacity={linkOpacity}
           />
           {#if flash && songs.get(flash.trackId)}
             <text class="because" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} transition:fade>
@@ -229,7 +381,10 @@
             class:away={person.away}
             transform="translate({node.x} {node.y})"
           >
-            <circle r={glowing.has(person.id) ? 10 : 7} fill={crewColor(crewOf.get(person.id))} />
+            <circle
+              r={radiusOf(glowing.has(person.id))}
+              fill={colorOf(crewOf.get(person.id))}
+            />
             {#if labelled.has(person.id)}
               <text y="26">{labelOf(person)}</text>
             {/if}
@@ -284,6 +439,7 @@
   }
 
   .crew {
+    transition: fill 2s;
     font-size: 1.3rem;
     font-weight: 700;
     font-style: italic;
@@ -307,8 +463,16 @@
     font-weight: 700;
   }
 
+  /* A new song's colours come in over two seconds, as the background's do. */
   .person circle {
-    transition: r 0.6s;
+    transition:
+      r 0.6s,
+      fill 2s;
+  }
+
+  /* Following the kick frame by frame: an easing would smear it. */
+  .listening .person circle {
+    transition: fill 2s;
   }
 
   /* Just left: still here with their links for a while, dimmed. */

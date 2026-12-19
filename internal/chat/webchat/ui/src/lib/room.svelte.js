@@ -66,6 +66,21 @@ class Room {
    */
   taste = $state(null);
   /**
+   * The look an admin picked for the playing song, or null for the song's
+   * own. Bound to the track it was picked for; the server drops it when the
+   * song changes.
+   *
+   * @type {{name: string, trackId: string} | null}
+   */
+  look = $state(null);
+  /**
+   * The settings admins can change mid-party, as the server last said. A
+   * snapshot in hello and whole on every change.
+   *
+   * @type {{adminApproval: boolean, communityApproval: number, floodLimit: number, lyrics: boolean} | null}
+   */
+  settings = $state(null);
+  /**
    * Whether the bot is logged into Spotify. loginUrl is only ever sent to
    * administrators, who get the button that starts the login.
    *
@@ -237,6 +252,12 @@ class Room {
       case 'taste':
         this.taste = event.taste ?? null;
         break;
+      case 'settings':
+        this.settings = event.settings ?? null;
+        break;
+      case 'look':
+        this.look = event.look ?? null;
+        break;
       case 'lyrics':
         this.lyrics = event.lyrics ?? null;
         break;
@@ -297,6 +318,12 @@ class Room {
     }
     if (event.taste) {
       this.taste = event.taste;
+    }
+    if (event.lookKnown) {
+      this.look = event.look ?? null;
+    }
+    if (event.settings) {
+      this.settings = event.settings;
     }
     if (event.lyrics) {
       this.lyrics = event.lyrics;
@@ -514,6 +541,24 @@ class Room {
   /** Skips the playing track. Administrators only. */
   skipTrack() {
     this.#send({ type: 'skipTrack' });
+  }
+  /**
+   * Picks the big screen's look for the playing song; an empty name goes back
+   * to the song's own. Admins only; the server refuses anyone else.
+   *
+   * @param {string} name
+   */
+  setLook(name) {
+    this.#send({ type: 'setLook', look: name });
+  }
+  /**
+   * Replaces the settings admins can change mid-party, all at once. Admins
+   * only; the server checks the bounds and tells everyone the result.
+   *
+   * @param {{adminApproval: boolean, communityApproval: number, floodLimit: number, lyrics: boolean}} settings
+   */
+  setSettings(settings) {
+    this.#send({ type: 'setSettings', settings });
   }
   /**
    * Makes another participant an admin, or a member again. Admins only; the

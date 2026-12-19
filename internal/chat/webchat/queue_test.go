@@ -28,6 +28,9 @@ type recordingControl struct {
 	removed    []string
 	playedNext []string
 	skips      int
+	settings   []core.RoomSettings
+	// onSettings stands in for the dispatcher's settings observer.
+	onSettings func(core.RoomSettings)
 
 	voteErr     error
 	removeErr   error
@@ -83,6 +86,25 @@ func (c *recordingControl) SkipCurrentTrack(_ context.Context) error {
 	}
 
 	c.skips++
+
+	return nil
+}
+
+// UpdateSettings checks the bounds as the dispatcher does, records the
+// change and tells onSettings, as the dispatcher's observer would.
+func (c *recordingControl) UpdateSettings(_ context.Context, settings core.RoomSettings) error {
+	if err := settings.Validate(); err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.settings = append(c.settings, settings)
+	tell := c.onSettings
+	c.mu.Unlock()
+
+	if tell != nil {
+		tell(settings)
+	}
 
 	return nil
 }
@@ -597,5 +619,20 @@ func TestTheBotsOwnReactionsAreNotReported(t *testing.T) {
 
 	if ev.Emoji != "🎉" {
 		t.Fatalf("first reported reaction was %q, want the guest's 🎉", ev.Emoji)
+	}
+}
+
+// TestAFailedQueueActionKeepsItsCauseForTheLog: the room gets the generic
+// message, but the log has to say what Spotify actually answered.
+func TestAFailedQueueActionKeepsItsCauseForTheLog(t *testing.T) {
+	cause := errors.New("failed to skip: Bad gateway")
+	err := queueActionError(cause)
+
+	if !errors.Is(err, errQueueActionFailed) || !errors.Is(err, cause) {
+		t.Fatalf("queueActionError(%v) = %v, want both the generic failure and its cause", cause, err)
+	}
+
+	if event := errorEvent(err); event.Reason != errQueueActionFailed.Error() {
+		t.Fatalf("the room was told %q, want only %q", event.Reason, errQueueActionFailed)
 	}
 }

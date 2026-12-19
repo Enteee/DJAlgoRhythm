@@ -1,0 +1,99 @@
+package webchat
+
+import (
+	"testing"
+	"time"
+
+	"djalgorhythm/internal/core"
+	"djalgorhythm/internal/playback"
+)
+
+// wireParty is the settings a test sends: admin approval on, three 👍,
+// four messages a minute, lyrics off.
+func wireParty() *wireSettings {
+	return &wireSettings{AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false}
+}
+
+func TestOnlyAdminsChangeTheSettings(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	guest.send(t, &clientAction{Type: actionSetSettings, Settings: wireParty()})
+
+	refusal := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if refusal.Code != codeAdminOnly {
+		t.Fatalf("a guest changing the settings got %q, want %q", refusal.Code, codeAdminOnly)
+	}
+
+	control.mu.Lock()
+	defer control.mu.Unlock()
+
+	if len(control.settings) != 0 {
+		t.Fatal("a guest's settings reached the dispatcher")
+	}
+}
+
+func TestAnAdminsChangeReachesEveryone(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.onSettings = room.frontend.UpdateSettings
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	admin.send(t, &clientAction{Type: actionSetSettings, Settings: wireParty()})
+
+	told := guest.await(t, func(e *serverEvent) bool { return e.Type == eventSettings })
+	if *told.Settings != *wireParty() {
+		t.Fatalf("guest was told %+v, want %+v", *told.Settings, *wireParty())
+	}
+
+	want := core.RoomSettings{AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false}
+	control.mu.Lock()
+	reached := control.settings
+	control.mu.Unlock()
+
+	if len(reached) != 1 || reached[0] != want {
+		t.Fatalf("the dispatcher got %+v, want %+v", reached, want)
+	}
+
+	// Someone joining later sees them at once.
+	late := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	if late.hello.Settings == nil || *late.hello.Settings != *wireParty() {
+		t.Fatalf("hello settings = %+v, want %+v", late.hello.Settings, *wireParty())
+	}
+}
+
+func TestSettingsOutOfRangeAreRefused(t *testing.T) {
+	room := newTestRoom(t, nil)
+	withControl(room)
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+
+	admin.send(t, &clientAction{Type: actionSetSettings, Settings: &wireSettings{FloodLimit: 0}})
+
+	refusal := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if refusal.Code != codeInvalidSettings {
+		t.Fatalf("out-of-range settings got %q, want %q", refusal.Code, codeInvalidSettings)
+	}
+}
+
+// TestLyricsSwitchOffAndBackOn: off clears them from the screen at once, on
+// brings the playing song's lyrics back.
+func TestLyricsSwitchOffAndBackOn(t *testing.T) {
+	source := &movableSource{state: playback.State{TrackID: "sung", Position: 20 * time.Second}}
+	room := newTestRoom(t, &Config{Lyrics: fakeFinder{}, Playback: source})
+	screen := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	room.frontend.UpdateNowPlaying(&core.NowPlaying{TrackID: "sung", Title: "Sung", Duration: 3 * time.Minute})
+	awaitLyricsAndPosition(t, screen)
+
+	room.frontend.UpdateSettings(core.RoomSettings{FloodLimitPerMinute: 6, Lyrics: false})
+	screen.await(t, func(e *serverEvent) bool {
+		return e.Type == eventLyrics && e.Lyrics.TrackID == "sung" && len(e.Lyrics.Lines) == 0
+	})
+
+	room.frontend.UpdateSettings(core.RoomSettings{FloodLimitPerMinute: 6, Lyrics: true})
+	screen.await(t, func(e *serverEvent) bool {
+		return e.Type == eventLyrics && e.Lyrics.TrackID == "sung" && len(e.Lyrics.Lines) == 2
+	})
+}

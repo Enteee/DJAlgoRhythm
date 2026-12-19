@@ -27,6 +27,9 @@ const (
 	codeLinkAdmin          = "linkAdmin"
 	codeNoDeviceControl    = "noDeviceControl"
 	codeDevicesUnavailable = "devicesUnavailable"
+	codeUnknownLook        = "unknownLook"
+	codeNothingPlaying     = "nothingPlaying"
+	codeInvalidSettings    = "invalidSettings"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -43,6 +46,9 @@ var errorCodes = map[error]string{
 	errVotingTooFast:      codeVotingTooFast,
 	errQueueEntryGone:     codeQueueEntryGone,
 	errNoPlayback:         codeNoPlayback,
+	errUnknownLook:        codeUnknownLook,
+	errNothingPlaying:     codeNothingPlaying,
+	errInvalidSettings:    codeInvalidSettings,
 	errUnknownLanguage:    codeUnsupportedLang,
 	errQueueActionFailed:  codeQueueActionFailed,
 	errUnknownUser:        codeUnknownUser,

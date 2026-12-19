@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { crewColor, crewLabelAt, edgeKey, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -122,4 +122,45 @@ test('turning the map moves people round the middle and keeps them on screen', (
 
   const corner = turned({ id: 'corner', x: WIDTH - MARGIN_X, y: 10 }, Math.PI / 4, WIDTH, HEIGHT);
   assert.ok(corner.x <= WIDTH - MARGIN_X && corner.y >= 0, 'a corner is held at the edge');
+});
+
+/** The hue of an hsl() colour string. */
+function hueIn(color) {
+  return Number(/hsl\((\d+)/.exec(color)[1]);
+}
+
+function apart(a, b) {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+test('the crews take their hues from the cover', () => {
+  // A red and a blue cover: the first two crews wear red and blue.
+  const hues = crewHues([[200, 30, 30], [30, 60, 200]], 2);
+  assert.ok(apart(hues[0], hueOf([200, 30, 30])) < 1, `first hue ${hues[0]} is not the cover's red`);
+  assert.ok(apart(hues[1], hueOf([30, 60, 200])) < 1, `second hue ${hues[1]} is not the cover's blue`);
+});
+
+test('no two crews look alike, even when the cover has fewer colours than there are crews', () => {
+  const colors = crewColors(['c1', 'c2', 'c3', 'c4', 'c5'], [[200, 30, 30], [190, 40, 35]]);
+  const hues = [...colors.values()].map(hueIn);
+  assert.equal(new Set(hues).size, 5);
+  for (let i = 0; i < hues.length; i++) {
+    for (let j = i + 1; j < hues.length; j++) {
+      assert.ok(apart(hues[i], hues[j]) >= 30, `crews ${i} and ${j} are only ${apart(hues[i], hues[j])} degrees apart`);
+    }
+  }
+});
+
+test('a grey cover still gives the crews colours', () => {
+  const colors = crewColors(['c1', 'c2'], [[40, 40, 40], [200, 200, 200]]);
+  assert.equal(colors.size, 2);
+  assert.notEqual(hueIn(colors.get('c1')), hueIn(colors.get('c2')));
+});
+
+test('the graph and the people list get the same colours whatever order they list the crews in', () => {
+  const palette = [[200, 30, 30], [30, 60, 200], [30, 180, 60]];
+  const one = crewColors(['a', 'b', 'c'], palette);
+  const other = crewColors(['c', 'a', 'b'], palette);
+  for (const id of ['a', 'b', 'c']) assert.equal(one.get(id), other.get(id));
 });

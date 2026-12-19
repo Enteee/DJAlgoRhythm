@@ -57,6 +57,17 @@ func (fg *Floodgate) Stop() {
 	})
 }
 
+// SetLimit changes the messages allowed per user per minute, from the next
+// message on. The sliding window keeps its history, so lowering the limit
+// below what someone has just sent blocks them until enough of it ages out.
+// A limit below one is taken as one: zero would block everyone for good.
+func (fg *Floodgate) SetLimit(limitPerMinute int) {
+	fg.mutex.Lock()
+	defer fg.mutex.Unlock()
+
+	fg.limitPerMinute = max(1, limitPerMinute)
+}
+
 // CheckMessage checks if a message from the specified user in the specified chat should be allowed
 // Returns true if the message should be processed, false if it should be blocked due to flood.
 func (fg *Floodgate) CheckMessage(chatID, userID string) bool {

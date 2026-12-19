@@ -61,6 +61,8 @@ type Dispatcher struct {
 	// them: once handed to Spotify a track is immovable.
 	pending *pendingQueue
 	queue   queueState
+	// settings are what an administrator can change mid-party.
+	settings settingsState
 	// taste is who stood behind which songs, for the big screen's taste map.
 	taste tasteState
 

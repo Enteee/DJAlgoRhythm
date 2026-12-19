@@ -1,9 +1,11 @@
 // Flying down a tunnel: the classic polar trick, angle and 1/distance as the
 // wall's coordinates, so scrolling the depth flies you in. The bass is the
-// speed, and the walls light up ring by ring from the spectrum: the bass
+// speed, a kick lurches you in and blazes the rings, and the walls light up
+// ring by ring from the spectrum: the bass
 // near you, the highs far down the tunnel. The middle stays dark, so the
 // panels in front of it keep their contrast.
 import { fragmentRenderer } from '../gl.js';
+import { kickLevel } from '../kick.js';
 import { SHADER_SCALE } from '../renderers.js';
 
 const SOURCE = `
@@ -24,27 +26,31 @@ void main() {
 
   // abs(a) keeps the colour seamless where the angle wraps round.
   vec3 wall = palette(abs(a) / PI * 0.5 + z * 0.04);
-  float light = (0.25 + 0.75 * level) * (0.85 * ring + 0.3 * panel) + 0.05;
+  float light = (0.12 + 1.1 * level) * ((0.85 + 1.2 * kick) * ring + 0.3 * panel) + 0.05;
   float fog = smoothstep(0.02, 0.5, r);
-  vec3 colour = wall * light * fog * (0.65 + 0.45 * bass + 0.12 * pulse);
+  vec3 colour = wall * light * fog * (0.45 + 0.85 * bass + 0.6 * kick);
   gl_FragColor = vec4(colour, 1.0);
 }
 `;
 
 /** Depth flown per second: a crawl in silence, a rush on a heavy kick. */
 const CRUISE = 0.5;
-const RUSH = 2.2;
+const RUSH = 4.0;
+/** Extra depth per second at a full kick: the lurch. */
+const LURCH = 6;
 
 /** The tunnel, or null where WebGL is unavailable. */
 export function tunnelRenderer(canvas) {
   let travel = 0;
+  let kick = 0;
 
   return fragmentRenderer(canvas, {
     source: SOURCE,
     scale: SHADER_SCALE,
     spectrum: true,
     uniforms: {
-      travel: { type: 'float', value: ({ dt, bass }) => (travel += dt * (CRUISE + RUSH * bass)) },
+      kick: { type: 'float', value: ({ pulse, dt }) => (kick = kickLevel(kick, pulse, dt)) },
+      travel: { type: 'float', value: ({ dt, bass }) => (travel += dt * (CRUISE + RUSH * bass + LURCH * kick)) },
     },
   });
 }

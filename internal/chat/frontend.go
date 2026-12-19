@@ -111,9 +111,6 @@ type Frontend interface {
 	// GetMember returns a chat member together with their role in the room.
 	GetMember(ctx context.Context, chatID, userID string) (*Member, error)
 
-	// IsAdminApprovalEnabled reports whether tracks require admin approval.
-	IsAdminApprovalEnabled() bool
-
 	// AwaitApproval asks the origin message's sender to confirm a track.
 	// Only that sender's answer counts. Returns false on timeout.
 	AwaitApproval(ctx context.Context, origin *Message, prompt i18n.Text, timeoutSec int) (approved bool, err error)

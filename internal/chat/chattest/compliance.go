@@ -76,14 +76,6 @@ func runApprovalChecks(t *testing.T, opts Options) {
 		}
 	})
 
-	t.Run("IsAdminApprovalEnabled is answerable before Start", func(t *testing.T) {
-		frontend := opts.New(t)
-
-		// The dispatcher calls this on every request, so it must not depend on
-		// a started transport. We only care that it answers without panicking.
-		_ = frontend.IsAdminApprovalEnabled()
-	})
-
 	t.Run("queue track decision handler is accepted", func(t *testing.T) {
 		frontend := opts.New(t)
 

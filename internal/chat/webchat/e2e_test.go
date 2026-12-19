@@ -533,7 +533,7 @@ func TestGuestCannotAnswerAnAdminQuestion(t *testing.T) {
 }
 
 func TestCommunityApprovalIgnoresTheRequester(t *testing.T) {
-	room := newTestRoom(t, &Config{CommunityApproval: 1})
+	room := newTestRoom(t, nil)
 
 	requester := room.connect(t, room.join(t, room.frontend.invites.guestToken))
 	other := room.connect(t, room.join(t, room.frontend.invites.guestToken))

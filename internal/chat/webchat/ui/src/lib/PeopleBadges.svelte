@@ -6,7 +6,8 @@
   // doubles as the legend. Read-only, like all of the wall.
   import { fade } from 'svelte/transition';
   import { t } from './i18n.svelte.js';
-  import { crewColor } from './constellation.js';
+  import { crewColor, crewColors } from './constellation.js';
+  import { FALLBACK_PALETTE } from './visuals/palette.js';
   import { awardText, BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
 
   /**
@@ -14,9 +15,13 @@
    *   people: Array<{id: string, name: string, role: string, away?: boolean}>,
    *   taste: {songs: Array<object>, crews: Array<object>, awards: Array<object>} | null,
    *   playingTrackId?: string,
+   *   palette?: number[][] | null,
    * }}
    */
-  let { people, taste, playingTrackId = '' } = $props();
+  let { people, taste, playingTrackId = '', palette = null } = $props();
+
+  // The same colours as the constellation: the cover's, one per crew.
+  const colors = $derived(crewColors((taste?.crews ?? []).map((crew) => crew.id), palette ?? FALLBACK_PALETTE));
 
   /** Names that fit under the QR code; the rest become "+N". */
   const PEOPLE_SHOWN = 12;
@@ -64,7 +69,7 @@
     {#each shown as person (person.id)}
       <li class:admin={ADMIN_ROLES.has(person.role)} class:away={person.away}>
         {#if crewOf.has(person.id)}
-          <span class="crew" style:background={crewColor(crewOf.get(person.id))} aria-hidden="true"></span>
+          <span class="crew" style:background={colors.get(crewOf.get(person.id)) ?? crewColor(crewOf.get(person.id))} aria-hidden="true"></span>
         {/if}
         <span class="name">{person.name}</span>
         {#each badges.get(person.id) ?? [] as badge (badge)}
@@ -143,6 +148,7 @@
   }
 
   .crew {
+    transition: background 2s;
     width: 0.55rem;
     height: 0.55rem;
     border-radius: 50%;

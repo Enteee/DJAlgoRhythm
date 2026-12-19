@@ -1,8 +1,10 @@
 // A Julia set that the music bends: its constant circles slowly through the
 // shapes the classic family offers (dendrites, spirals, dust), the mids push
-// it along and the bass swells it. It breathes in and out rather than diving,
+// it along, the bass swells it and a kick punches in and jolts it on. It
+// breathes in and out rather than diving,
 // since a deep zoom runs out of float precision on any GPU.
 import { fragmentRenderer } from '../gl.js';
+import { kickLevel } from '../kick.js';
 import { SHADER_SCALE } from '../renderers.js';
 
 const ITERATIONS = 96;
@@ -10,7 +12,7 @@ const ITERATIONS = 96;
 const SOURCE = `
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * resolution) / min(resolution.x, resolution.y);
-  float zoom = 1.2 + 0.3 * sin(time * 0.05);
+  float zoom = 1.2 + 0.3 * sin(time * 0.05) + 0.45 * kick;
   float turn = time * 0.02;
   vec2 z = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * uv * 2.6 / zoom;
 
@@ -32,17 +34,19 @@ void main() {
     // A faint glow where points escape at once, brightening towards the set.
     colour = palette(t * 3.0 + time * 0.02) * (0.12 + 0.88 * pow(clamp(t, 0.0, 1.0), 0.5));
   }
-  gl_FragColor = vec4(colour * (0.5 + 0.35 * bass + 0.1 * pulse), 1.0);
+  gl_FragColor = vec4(colour * (0.3 + 0.85 * bass + 1.0 * kick), 1.0);
 }
 `;
 
 /** The classic family c = 0.7885·e^(ia): connected, filigree sets throughout. */
 const RADIUS = 0.7885;
 /** How far the bass swells the constant outwards. */
-const SWELL = 0.025;
+const SWELL = 0.06;
 /** How fast the constant circles (radians per second), quiet and busy. */
 const ORBIT = 0.03;
-const ORBIT_MID = 0.12;
+const ORBIT_MID = 0.4;
+/** How far a full kick jolts the constant on, radians per second. */
+const JOLT = 1.2;
 
 /**
  * The Julia constant at an angle on the family's circle, swollen by the bass.
@@ -59,15 +63,17 @@ export function seedAt(angle, bass) {
 /** The Julia set, or null where WebGL is unavailable. */
 export function juliaRenderer(canvas) {
   let angle = Math.random() * 2 * Math.PI;
+  let kick = 0;
 
   return fragmentRenderer(canvas, {
     source: SOURCE,
     scale: SHADER_SCALE,
     uniforms: {
+      kick: { type: 'float', value: ({ pulse, dt }) => (kick = kickLevel(kick, pulse, dt)) },
       seed: {
         type: 'vec2',
         value: ({ dt, mid, bass }) => {
-          angle += dt * (ORBIT + ORBIT_MID * mid);
+          angle += dt * (ORBIT + ORBIT_MID * mid + JOLT * kick);
           return seedAt(angle, bass);
         },
       },

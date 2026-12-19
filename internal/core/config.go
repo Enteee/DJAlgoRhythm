@@ -20,7 +20,7 @@ const (
 	DefaultQueueCheckIntervalSecs             = 45
 	DefaultShadowQueueMaintenanceIntervalSecs = 30
 	DefaultShadowQueueMaxAgeMinutes           = 30
-	DefaultCommittedTrackMaxAgeHours          = 6
+	DefaultCommittedTrackMaxAgeHours          = 1.5
 	DefaultQueueSyncWarningTimeoutMinutes     = 30
 	DefaultFloodLimitPerMinute                = 6
 	DefaultWebchatHistoryLimit                = 200
@@ -180,10 +180,10 @@ type AppConfig struct {
 	// QueueDBPath is the SQLite file the waiting requests are kept in across
 	// restarts; empty keeps them in memory only.
 	QueueDBPath                    string
-	CommittedTrackMaxAgeHours      int // How long a played track stays out of the playlist walk
-	QueueSyncWarningTimeoutMinutes int // Timeout for queue sync warning in minutes
-	FloodLimitPerMinute            int // Maximum messages per user per minute (default: 6)
-	NowPlayingIntervalSecs         int // How often to refresh the now-playing display
+	CommittedTrackMaxAgeHours      float64 // How long a played track stays out of the playlist walk, in hours
+	QueueSyncWarningTimeoutMinutes int     // Timeout for queue sync warning in minutes
+	FloodLimitPerMinute            int     // Maximum messages per user per minute (default: 6)
+	NowPlayingIntervalSecs         int     // How often to refresh the now-playing display
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.

@@ -109,7 +109,9 @@ func (f *Frontend) CancelAdminApproval(_ context.Context, origin *chat.Message) 
 // of the full reaction set, so un-reacting lowers the count immediately.
 func (f *Frontend) AwaitCommunityApproval(ctx context.Context, msgID string,
 	requiredReactions, timeoutSec int, requesterUserID string) (bool, error) {
-	if f.config.CommunityApproval <= 0 || requiredReactions <= 0 {
+	// The dispatcher passes the live threshold; zero is community approval
+	// switched off.
+	if requiredReactions <= 0 {
 		return false, nil
 	}
 

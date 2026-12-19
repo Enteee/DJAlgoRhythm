@@ -75,13 +75,14 @@ Every flag is an env var too (`--queue-db` → `DJALGORHYTHM_QUEUE_DB`). See [`.
 djalgorhythm --help
 
 Flags:
+      --admin-approval                               Every song needs an admin's OK; admins can switch it in the chat
       --admin-needs-approval                         Require approval even for admins (for testing)
-      --committed-track-max-age-hours int            How long a played track stays out of the playlist walk before it may come round again, in hours (default 6)
-      --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature)
+      --committed-track-max-age-hours float          How long a played track stays out of the playlist walk before it may come round again, in hours (default 1.5)
+      --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature); admins can change it in the chat
       --config string                                config file (default is .env)
       --confirm-admin-timeout-secs int               Admin confirmation timeout in seconds (default 3600)
       --confirm-timeout-secs int                     Confirmation timeout in seconds (default 120)
-      --flood-limit-per-minute int                   Maximum messages per user per minute (default 6)
+      --flood-limit-per-minute int                   Maximum messages per user per minute; admins can change it in the chat (default 6)
       --generate-env-example                         Generate .env.example file from current configuration and exit
   -h, --help                                         help for djalgorhythm
       --language string                              Fallback language for a browser that asks for none of en, de, de-ch, fr, it (default "en")
@@ -92,7 +93,7 @@ Flags:
       --llm-provider string                          LLM provider (openai, anthropic, ollama) - REQUIRED
       --log-format string                            log format (json, text) (default "text")
       --log-level string                             log level (debug, info, warn, error) (default "info")
-      --lyrics                                       Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view (default true)
+      --lyrics                                       Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat (default true)
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
       --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
       --playback-state-file string                   File the Spotify app's playback position is written to (appliance); else the Web API's is used

@@ -40,10 +40,6 @@ type Config struct {
 	// SessionSecret signs identity cookies. A random per-run secret is used
 	// when empty, which invalidates existing sessions on restart.
 	SessionSecret string
-	// AdminApproval requires an administrator to approve each track.
-	AdminApproval bool
-	// CommunityApproval is the 👍 count that bypasses admin approval.
-	CommunityApproval int
 	// Language selects the localized strings shown to users.
 	Language string
 	// OpenJoin admits anyone who opens the join path without a token as a
@@ -283,11 +279,6 @@ func (f *Frontend) GetMember(_ context.Context, _, userID string) (*chat.Member,
 		User: &chat.User{ID: userID, DisplayName: name},
 		Role: role,
 	}, nil
-}
-
-// IsAdminApprovalEnabled reports whether tracks require admin approval.
-func (f *Frontend) IsAdminApprovalEnabled() bool {
-	return f.config.AdminApproval
 }
 
 // SetQueueTrackDecisionHandler registers the callback invoked when an

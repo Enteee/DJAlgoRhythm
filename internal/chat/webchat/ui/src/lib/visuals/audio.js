@@ -144,6 +144,9 @@ export class AudioLevels {
   #peak = { bass: PEAK_FLOOR, mid: PEAK_FLOOR, high: PEAK_FLOOR };
   #bassAverage = 0;
   #lastBeat = 0;
+  /** The last frame's reading, and the frame it was for. */
+  #frameNow = -1;
+  #frameLevels = IDLE;
   #edges = null;
   #spectrum = null;
   #spectrumPeak = PEAK_FLOOR;
@@ -222,8 +225,13 @@ export class AudioLevels {
   }
 
   /**
-   * The current levels, each 0–1, plus whether this frame is a beat. Call once
-   * per animation frame.
+   * The current levels, each 0–1, plus whether this frame is a beat.
+   *
+   * Several readers may ask in one frame (the background and the
+   * constellation): every requestAnimationFrame callback of a frame gets the
+   * same timestamp, so a second call with the same `now` gets the same
+   * reading. Reading twice would advance the beat detection's average twice
+   * and hand the beat to whoever asked first.
    *
    * @param {number} now performance.now()
    * @param {boolean} playing whether a track is playing, for the fallback
@@ -231,6 +239,7 @@ export class AudioLevels {
    */
   levels(now, playing) {
     if (!this.active) return playing ? breathing(now) : IDLE;
+    if (now === this.#frameNow) return this.#frameLevels;
 
     this.#analyser.getByteFrequencyData(this.#bins);
 
@@ -243,7 +252,10 @@ export class AudioLevels {
       bass > this.#bassAverage * BEAT_RATIO && bass > 0.3 && now - this.#lastBeat > BEAT_COOLDOWN_MS;
     if (beat) this.#lastBeat = now;
 
-    return { bass, mid, high, beat };
+    this.#frameNow = now;
+    this.#frameLevels = { bass, mid, high, beat };
+
+    return this.#frameLevels;
   }
 
   /**

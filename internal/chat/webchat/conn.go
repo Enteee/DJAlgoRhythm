@@ -163,7 +163,14 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 		}
 
 		if err := h.handleAction(ctx, c, &action); err != nil {
-			h.logger.Debug("Rejected client action",
+			// Most refusals are the guest's own doing (not an admin, a gone
+			// entry); a queue action Spotify failed is ours to look into.
+			log := h.logger.Debug
+			if errors.Is(err, errQueueActionFailed) {
+				log = h.logger.Warn
+			}
+
+			log("Rejected client action",
 				zap.String("userID", c.userID),
 				zap.String("action", action.Type),
 				zap.Error(err))
@@ -211,12 +218,26 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.skipTrack(ctx, c.userID)
 	case actionSetLang:
 		return h.setLang(c, action.Lang)
+	default:
+		return h.handleAdminPanelAction(ctx, c, action)
+	}
+}
+
+// handleAdminPanelAction applies the actions behind the admins' panels:
+// people, devices, the big screen's look and the live settings. Each checks
+// the role itself.
+func (h *Hub) handleAdminPanelAction(ctx context.Context, c *connection, action *clientAction) error {
+	switch action.Type {
 	case actionSetRole:
 		return h.setRole(ctx, c.userID, action.UserID, action.Admin)
 	case actionListDevices:
 		return h.sendDevices(ctx, c.userID)
 	case actionSetDeviceInternet:
 		return h.setDeviceInternet(ctx, c.userID, action.MAC, action.Allow)
+	case actionSetLook:
+		return h.setLook(c.userID, action.Look)
+	case actionSetSettings:
+		return h.setSettings(ctx, c.userID, action.Settings)
 	default:
 		return errUnknownAction
 	}
