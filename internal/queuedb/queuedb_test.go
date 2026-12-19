@@ -63,7 +63,7 @@ func sampleQueue() *core.SavedQueue {
 		Requesters: []core.Requester{{TrackID: "t0", Name: "ben"}, {TrackID: "t1", Name: "ana"}},
 		Taste: []core.TasteSong{{
 			TrackID: "t0", Title: "Le Freak", Artist: "Chic", RequesterID: "u3",
-			Supporters: []string{"u3", "u1"}, At: queuedAt,
+			Supporters: []string{"u3", "u1"}, Downvoters: []string{"u2"}, At: queuedAt,
 		}},
 	}
 }
@@ -153,5 +153,41 @@ func TestAVersionOneFileKeepsItsQueue(t *testing.T) {
 	got := load(t, openDB(t, path))
 	if len(got.Entries) != 1 || got.Entries[0].RequestedBy != "ana" || got.Entries[0].RequesterID != "" {
 		t.Fatalf("loaded %+v, want ana's request without a requester ID", got.Entries)
+	}
+}
+
+// TestAVersionTwoFileKeepsItsTaste: the taste map of a party in progress
+// survives the update that starts keeping downvoters.
+func TestAVersionTwoFileKeepsItsTaste(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+
+	old, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, statement := range []string{
+		`CREATE TABLE taste_songs (position INTEGER PRIMARY KEY, track_id TEXT NOT NULL, title TEXT NOT NULL,
+			artist TEXT NOT NULL, requester_id TEXT NOT NULL, supporters TEXT NOT NULL, at_ms INTEGER NOT NULL)`,
+		`INSERT INTO taste_songs VALUES (0, 't1', 'Le Freak', 'Chic', 'u1', '["u1","u2"]', 0)`,
+		`CREATE TABLE queue_entries (position INTEGER PRIMARY KEY, entry_id TEXT NOT NULL, track_id TEXT NOT NULL,
+			title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, year INTEGER NOT NULL,
+			duration_ms INTEGER NOT NULL, url TEXT NOT NULL, artwork_url TEXT NOT NULL, requested_by TEXT NOT NULL,
+			requester_id TEXT NOT NULL DEFAULT '', score INTEGER NOT NULL, sequence INTEGER NOT NULL,
+			queued_at_ms INTEGER NOT NULL)`,
+		"PRAGMA user_version = 2",
+	} {
+		if _, err := old.ExecContext(context.Background(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := load(t, openDB(t, path))
+	if len(got.Taste) != 1 || len(got.Taste[0].Supporters) != 2 || len(got.Taste[0].Downvoters) != 0 {
+		t.Fatalf("loaded %+v, want the song with its supporters and no downvoters", got.Taste)
 	}
 }

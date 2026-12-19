@@ -1,12 +1,24 @@
 <script>
   // The taste constellation on the big screen: everyone online as a dot,
   // linked to whoever stood behind the same songs, drifting into crews the
-  // AI names, with the people behind the playing song glowing in the middle
-  // and a ticker of small awards underneath. Read-only, like all of the wall.
+  // AI names, with the people behind the playing song glowing in the middle.
+  // It spans the whole screen behind the panels (see Screen.svelte); the
+  // people list in the right column carries the awards. Read-only, like all
+  // of the wall.
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { t } from './i18n.svelte.js';
-  import { crewLabelAt, edgeKey, hash, newEdges, seedPosition, settle, SETTLED, step } from './constellation.js';
+  import {
+    crewColor,
+    crewLabelAt,
+    edgeKey,
+    newEdges,
+    seedPosition,
+    settle,
+    SETTLED,
+    step,
+    turned,
+  } from './constellation.js';
+  import { playingSupporters, presentAwards } from './taste.js';
 
   /**
    * @type {{
@@ -18,15 +30,12 @@
   let { people, taste, playingTrackId = '' } = $props();
 
   /** Above this many people only the ones that matter right now keep a name. */
-  const LABEL_LIMIT = 24;
+  const LABEL_LIMIT = 40;
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
-  /** How long each award stays up. */
-  const AWARD_MS = 8000;
-  const CROSSFADE_MS = 600;
+  /** One slow turn of the whole map, so the wall never looks frozen. */
+  const TURN_MS = 240_000;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
-  /** Crew colors: distinct on a dark wall, all well away from the accent green. */
-  const CREW_HUES = [330, 205, 40, 275, 10, 230, 300, 55];
 
   const reducedMotion =
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,7 +51,6 @@
   let running = false;
 
   const online = $derived(new Set(people.map((person) => person.id)));
-  const names = $derived(new Map(people.map((person) => [person.id, person.name])));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
   const edges = $derived((taste?.edges ?? []).filter((edge) => online.has(edge.a) && online.has(edge.b)));
   const crewOf = $derived.by(() => {
@@ -52,26 +60,14 @@
     }
     return out;
   });
-  // The latest song with this track ID: a song requested twice counts its
-  // most recent supporters.
-  const glowing = $derived.by(() => {
-    const matches = (taste?.songs ?? []).filter((song) => song.trackId === playingTrackId);
-    return new Set(matches.at(-1)?.supporters ?? []);
-  });
-  const awards = $derived(
-    (taste?.awards ?? []).filter((award) => award.userIds.every((id) => online.has(id))),
-  );
+  const glowing = $derived(playingSupporters(taste, playingTrackId));
+  const awards = $derived(presentAwards(taste, online));
   const labelled = $derived.by(() => {
     if (people.length <= LABEL_LIMIT) return online;
     const out = new Set(glowing);
     for (const award of awards) for (const id of award.userIds) out.add(id);
     return out;
   });
-
-  /** A crew's color, decided by its ID so it keeps it while it lasts. */
-  function crewColor(crewId) {
-    return crewId ? `hsl(${CREW_HUES[hash(crewId) % CREW_HUES.length]} 75% 65%)` : 'var(--dim)';
-  }
 
   // Keep the simulation's nodes in step with who is here and what links them.
   $effect(() => {
@@ -153,35 +149,28 @@
     previousEdges = current;
   }
 
-  // The awards take turns.
-  let awardIndex = $state(0);
+  // The slow turn, its own loop: the layout settles and stops, the turn
+  // goes on. None with reduced motion.
+  let angle = $state(0);
   $effect(() => {
-    if (awards.length < 2) return;
-    const timer = setInterval(() => (awardIndex = (awardIndex + 1) % awards.length), AWARD_MS);
-    return () => clearInterval(timer);
+    if (reducedMotion) return;
+
+    const start = performance.now();
+    let request = 0;
+    const turn = (now) => {
+      angle = (((now - start) % TURN_MS) / TURN_MS) * 2 * Math.PI;
+      request = requestAnimationFrame(turn);
+    };
+    request = requestAnimationFrame(turn);
+
+    return () => cancelAnimationFrame(request);
   });
-  const award = $derived(awards.length ? awards[awardIndex % awards.length] : null);
 
-  /** One award as a line of text in the screen's current language. */
-  function awardText(item) {
-    const [first, second] = item.userIds.map((id) => names.get(id) ?? '');
-    const title = songs.get(item.trackId)?.title ?? '';
-    switch (item.kind) {
-      case 'twins':
-        return t('screen.awardTwins', { a: first, b: second, count: item.count });
-      case 'bridge':
-        return t('screen.awardBridge', { name: first, count: item.count });
-      case 'trendsetter':
-        return t('screen.awardTrendsetter', { name: first, title, count: item.count });
-      default:
-        return '';
-    }
-  }
-
-  // What the drawing reads; `frame` is what makes it re-read after a step.
+  // What the drawing reads, turned; `frame` is what makes it re-read after
+  // a step of the layout.
   const drawn = $derived.by(() => {
     void frame;
-    return [...sim.values()].map((node) => ({ ...node }));
+    return [...sim.values()].map((node) => turned(node, angle, width, height));
   });
   const at = $derived(new Map(drawn.map((node) => [node.id, node])));
   const crewLabels = $derived(
@@ -192,91 +181,60 @@
   );
 </script>
 
-<section class="constellation" aria-label={t('screen.online', { count: people.length })}>
-  <strong>{t('screen.online', { count: people.length })}</strong>
+<div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
+  {#if width && height}
+    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true">
+      {#each crewLabels as { crew, centre } (crew.id)}
+        <text class="crew" x={centre.x} y={centre.y} fill={crewColor(crew.id)} transition:fade>{crew.name}</text>
+      {/each}
 
-  <div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
-    {#if width && height}
-      <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true">
-        {#each crewLabels as { crew, centre } (crew.id)}
-          <text class="crew" x={centre.x} y={centre.y} fill={crewColor(crew.id)} transition:fade>{crew.name}</text>
-        {/each}
+      {#each edges as edge (edgeKey(edge.a, edge.b))}
+        {@const a = at.get(edge.a)}
+        {@const b = at.get(edge.b)}
+        {@const flash = flashes.get(edgeKey(edge.a, edge.b))}
+        {#if a && b}
+          <line
+            class="link"
+            class:flash={!!flash}
+            class:hot={glowing.has(edge.a) && glowing.has(edge.b)}
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            stroke-width={Math.min(1 + edge.weight, 5)}
+          />
+          {#if flash && songs.get(flash.trackId)}
+            <text class="because" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} transition:fade>
+              {songs.get(flash.trackId).title}
+            </text>
+          {/if}
+        {/if}
+      {/each}
 
-        {#each edges as edge (edgeKey(edge.a, edge.b))}
-          {@const a = at.get(edge.a)}
-          {@const b = at.get(edge.b)}
-          {@const flash = flashes.get(edgeKey(edge.a, edge.b))}
-          {#if a && b}
-            <line
-              class="link"
-              class:flash={!!flash}
-              class:hot={glowing.has(edge.a) && glowing.has(edge.b)}
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke-width={Math.min(1 + edge.weight, 5)}
-            />
-            {#if flash && songs.get(flash.trackId)}
-              <text class="because" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} transition:fade>
-                {songs.get(flash.trackId).title}
-              </text>
+      {#each people as person (person.id)}
+        {@const node = at.get(person.id)}
+        {#if node}
+          <g
+            class="person"
+            class:glow={glowing.has(person.id)}
+            class:admin={ADMIN_ROLES.has(person.role)}
+            transform="translate({node.x} {node.y})"
+          >
+            <circle r={glowing.has(person.id) ? 10 : 7} fill={crewColor(crewOf.get(person.id))} />
+            {#if labelled.has(person.id)}
+              <text y="26">{person.name}</text>
             {/if}
-          {/if}
-        {/each}
-
-        {#each people as person (person.id)}
-          {@const node = at.get(person.id)}
-          {#if node}
-            <g
-              class="person"
-              class:glow={glowing.has(person.id)}
-              class:admin={ADMIN_ROLES.has(person.role)}
-              transform="translate({node.x} {node.y})"
-            >
-              <circle r={glowing.has(person.id) ? 7 : 5} fill={crewColor(crewOf.get(person.id))} />
-              {#if labelled.has(person.id)}
-                <text y="18">{person.name}</text>
-              {/if}
-            </g>
-          {/if}
-        {/each}
-      </svg>
-    {/if}
-  </div>
-
-  {#if award}
-    <div class="awards">
-      {#key `${award.kind}:${award.userIds.join(',')}:${award.count}`}
-        <p in:fade={{ duration: CROSSFADE_MS }}>{awardText(award)}</p>
-      {/key}
-    </div>
+          </g>
+        {/if}
+      {/each}
+    </svg>
   {/if}
-</section>
+</div>
 
 <style>
-  .constellation {
-    padding: 1rem;
-    border-radius: var(--radius);
-    background: var(--veil);
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    flex: 1;
-    /* Enough for a few names; the big screen's right column gives it whatever
-       the QR code leaves, which on a 720p beamer is not much. */
-    min-height: 9rem;
-    overflow: hidden;
-  }
-
-  strong {
-    color: var(--accent);
-  }
-
   .sky {
-    flex: 1;
-    min-height: 0;
-    position: relative;
+    position: absolute;
+    inset: 1.5rem;
   }
 
   svg {
@@ -308,7 +266,7 @@
 
   .because {
     fill: #fff;
-    font-size: 0.75rem;
+    font-size: 1rem;
     font-style: italic;
     text-anchor: middle;
     paint-order: stroke;
@@ -317,7 +275,7 @@
   }
 
   .crew {
-    font-size: 0.85rem;
+    font-size: 1.3rem;
     font-weight: 700;
     font-style: italic;
     letter-spacing: 0.04em;
@@ -329,7 +287,7 @@
 
   .person text {
     fill: var(--fg);
-    font-size: 0.8rem;
+    font-size: 1.05rem;
     text-anchor: middle;
     paint-order: stroke;
     stroke: rgb(0 0 0 / 60%);
@@ -360,16 +318,6 @@
     }
   }
 
-  .awards {
-    min-height: 1.4em;
-    font-size: 0.9rem;
-    text-align: center;
-    color: var(--dim);
-  }
-
-  .awards p {
-    margin: 0;
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .link.flash,

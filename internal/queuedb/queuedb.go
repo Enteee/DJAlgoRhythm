@@ -18,7 +18,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 2
+const queueSchemaVersion = 3
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -63,16 +63,28 @@ CREATE TABLE IF NOT EXISTS taste_songs (
 	artist       TEXT    NOT NULL,
 	requester_id TEXT    NOT NULL,
 	supporters   TEXT    NOT NULL,
+	downvoters   TEXT    NOT NULL DEFAULT '[]',
 	at_ms        INTEGER NOT NULL
 );
 `
 
-// migrations bring an older file up to queueSchemaVersion, indexed by the
-// version they start from. queueSchema creates new tables by itself; these
-// change the ones an older file already has.
-var migrations = map[int]string{
+// addedColumn is a column a later version added to an existing table.
+type addedColumn struct {
+	table, column string
+	// statement adds it; whole rather than assembled, so no SQL is ever
+	// built from strings.
+	statement string
+}
+
+// addedColumns bring an older file's tables up to queueSchemaVersion.
+// queueSchema creates missing tables, already with every column, so each
+// column is added only where it is missing: a version 1 file gets
+// taste_songs from the schema, downvoters and all.
+var addedColumns = []addedColumn{
 	// Version 2 ties a request to its requester's user ID, for the taste map.
-	1: "ALTER TABLE queue_entries ADD COLUMN requester_id TEXT NOT NULL DEFAULT ''",
+	{"queue_entries", "requester_id", "ALTER TABLE queue_entries ADD COLUMN requester_id TEXT NOT NULL DEFAULT ''"},
+	// Version 3 keeps who voted a song down, for the big screen's badge.
+	{"taste_songs", "downvoters", "ALTER TABLE taste_songs ADD COLUMN downvoters TEXT NOT NULL DEFAULT '[]'"},
 }
 
 const (
@@ -128,15 +140,36 @@ func migrate(ctx context.Context, db *sql.DB) error {
 
 	// A fresh file (version 0) got the current tables from the schema.
 	if version > 0 {
-		for from := version; from < queueSchemaVersion; from++ {
-			if _, err := db.ExecContext(ctx, migrations[from]); err != nil {
-				return fmt.Errorf("migrate queue database from version %d: %w", from, err)
+		for _, added := range addedColumns {
+			if err := addColumn(ctx, db, added); err != nil {
+				return fmt.Errorf("migrate queue database from version %d: %w", version, err)
 			}
 		}
 	}
 
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", queueSchemaVersion)); err != nil {
 		return fmt.Errorf("set queue database version: %w", err)
+	}
+
+	return nil
+}
+
+// addColumn adds a column to a table unless it already has it.
+func addColumn(ctx context.Context, db *sql.DB, added addedColumn) error {
+	var count int
+
+	// pragma_table_info takes the table name as an argument, not as SQL.
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?",
+		added.table, added.column).Scan(&count); err != nil {
+		return fmt.Errorf("inspect %s: %w", added.table, err)
+	}
+
+	if count > 0 {
+		return nil
+	}
+
+	if _, err := db.ExecContext(ctx, added.statement); err != nil {
+		return fmt.Errorf("add %s.%s: %w", added.table, added.column, err)
 	}
 
 	return nil
@@ -410,10 +443,16 @@ func saveTaste(ctx context.Context, tx *sql.Tx, songs []core.TasteSong) error {
 			return fmt.Errorf("encode supporters of %s: %w", song.TrackID, err)
 		}
 
+		downvoters, err := json.Marshal(song.Downvoters)
+		if err != nil {
+			return fmt.Errorf("encode downvoters of %s: %w", song.TrackID, err)
+		}
+
 		if _, err := tx.ExecContext(ctx, `INSERT INTO taste_songs
-			(position, track_id, title, artist, requester_id, supporters, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			(position, track_id, title, artist, requester_id, supporters, downvoters, at_ms)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			position, song.TrackID, song.Title, song.Artist, song.RequesterID, string(supporters),
-			song.At.UnixMilli()); err != nil {
+			string(downvoters), song.At.UnixMilli()); err != nil {
 			return fmt.Errorf("save taste of %s: %w", song.TrackID, err)
 		}
 	}
@@ -422,7 +461,7 @@ func saveTaste(ctx context.Context, tx *sql.Tx, songs []core.TasteSong) error {
 }
 
 func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT track_id, title, artist, requester_id, supporters, at_ms
+	rows, err := s.db.QueryContext(ctx, `SELECT track_id, title, artist, requester_id, supporters, downvoters, at_ms
 		FROM taste_songs ORDER BY position`)
 	if err != nil {
 		return nil, fmt.Errorf("read taste: %w", err)
@@ -433,17 +472,22 @@ func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
 
 	for rows.Next() {
 		var (
-			song       core.TasteSong
-			supporters string
-			atMs       int64
+			song                   core.TasteSong
+			supporters, downvoters string
+			atMs                   int64
 		)
 
-		if err := rows.Scan(&song.TrackID, &song.Title, &song.Artist, &song.RequesterID, &supporters, &atMs); err != nil {
+		if err := rows.Scan(&song.TrackID, &song.Title, &song.Artist, &song.RequesterID, &supporters, &downvoters,
+			&atMs); err != nil {
 			return nil, fmt.Errorf("read a taste song: %w", err)
 		}
 
 		if err := json.Unmarshal([]byte(supporters), &song.Supporters); err != nil {
 			return nil, fmt.Errorf("decode supporters of %s: %w", song.TrackID, err)
+		}
+
+		if err := json.Unmarshal([]byte(downvoters), &song.Downvoters); err != nil {
+			return nil, fmt.Errorf("decode downvoters of %s: %w", song.TrackID, err)
 		}
 
 		song.At = time.UnixMilli(atMs)

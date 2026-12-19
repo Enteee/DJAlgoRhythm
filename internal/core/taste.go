@@ -55,8 +55,8 @@ func (d *Dispatcher) SetTasteObserver(observer func(*TasteView)) {
 	d.taste.published = nil
 }
 
-// tasteSong turns a queue entry into the song and its supporters, or reports
-// false when nobody stood behind it.
+// tasteSong turns a queue entry into the song, its supporters and its
+// downvoters, or reports false when nobody voted on it or asked for it.
 func tasteSong(entry *PendingEntry, at time.Time) (TasteSong, bool) {
 	song := TasteSong{
 		TrackID:     entry.Track.ID,
@@ -73,15 +73,19 @@ func tasteSong(entry *PendingEntry, at time.Time) (TasteSong, bool) {
 	upvoters := make([]string, 0, len(entry.Votes))
 
 	for userID, direction := range entry.Votes {
-		if direction == VoteUp && userID != entry.RequesterID {
+		switch {
+		case direction == VoteUp && userID != entry.RequesterID:
 			upvoters = append(upvoters, userID)
+		case direction == VoteDown:
+			song.Downvoters = append(song.Downvoters, userID)
 		}
 	}
 
 	sort.Strings(upvoters)
+	sort.Strings(song.Downvoters)
 	song.Supporters = append(song.Supporters, upvoters...)
 
-	return song, len(song.Supporters) > 0
+	return song, len(song.Supporters) > 0 || len(song.Downvoters) > 0
 }
 
 // recordTaste keeps a song that is leaving the queue, with whoever stood

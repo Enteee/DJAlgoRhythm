@@ -290,13 +290,21 @@ func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
 
 		return core.TasteSong{TrackID: id, Title: title, Artist: artist, RequesterID: ids[0], Supporters: ids, At: at}
 	}
+	downvotedBy := func(song core.TasteSong, names ...string) core.TasteSong {
+		for _, name := range names {
+			song.Downvoters = append(song.Downvoters, p.idOf("user:"+name))
+		}
+
+		return song
+	}
 
 	// Requester first, then who upvoted.
 	view := core.TasteViewOf([]core.TasteSong{
 		tasteOf("onemoretime", "One More Time", "Daft Punk", "Lena", "Mia", "Zoe", "Sam"),
 		tasteOf("alors", "Alors on danse", "Stromae", "Mia", "Lena", "Zoe", "Ana"),
-		tasteOf("dreams", "Dreams", "Fleetwood Mac", "Jonas", "Ana", "Noah", "Elif"),
-		tasteOf("dancing", "Dancing On My Own", "Robyn", "Noah", "Jonas", "Elif", "Ana"),
+		// Tom is not one for the soft stuff: the top downvoter's badge.
+		downvotedBy(tasteOf("dreams", "Dreams", "Fleetwood Mac", "Jonas", "Ana", "Noah", "Elif"), "Tom"),
+		downvotedBy(tasteOf("dancing", "Dancing On My Own", "Robyn", "Noah", "Jonas", "Elif", "Ana"), "Tom", "Luca"),
 		tasteOf("wanna", "Do I Wanna Know?", "Arctic Monkeys", "Sam", "Tom", "Luca"),
 		// Tom and Luca share more with each other than with Sam: a pair, not
 		// part of Sam's crew.

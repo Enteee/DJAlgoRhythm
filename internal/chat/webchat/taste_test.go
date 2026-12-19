@@ -12,6 +12,7 @@ func sampleTaste() *core.TasteView {
 	return &core.TasteView{
 		Songs: []core.TasteSong{{
 			TrackID: "t1", Title: "Le Freak", Artist: "Chic", RequesterID: "u_ana", Supporters: []string{"u_ana", "u_ben"},
+			Downvoters: []string{"u_cleo"},
 		}},
 		Edges: []core.TasteEdge{{A: "u_ana", B: "u_ben", Weight: 1, TrackIDs: []string{"t1"}}},
 	}
@@ -29,8 +30,8 @@ func TestTasteReachesTheRoom(t *testing.T) {
 		t.Fatalf("taste edges = %+v, want ana linked to ben", event.Taste.Edges)
 	}
 
-	if song := event.Taste.Songs[0]; song.TrackID != "t1" || song.Requester != "u_ana" {
-		t.Fatalf("taste song = %+v, want t1 requested by ana", song)
+	if song := event.Taste.Songs[0]; song.TrackID != "t1" || song.Requester != "u_ana" || song.Downvoters[0] != "u_cleo" {
+		t.Fatalf("taste song = %+v, want t1 requested by ana and voted down by cleo", song)
 	}
 
 	// Empty lists arrive as lists, so the screen never checks for null.

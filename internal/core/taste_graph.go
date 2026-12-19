@@ -31,11 +31,15 @@ const (
 	AwardBridge = "bridge"
 	// AwardTrendsetter goes to whoever requested what the room upvoted most.
 	AwardTrendsetter = "trendsetter"
+	// AwardUpvoter goes to whoever upvoted the most of other people's songs.
+	AwardUpvoter = "upvoter"
+	// AwardDownvoter goes to whoever downvoted the most songs.
+	AwardDownvoter = "downvoter"
 )
 
 // TasteSong is one song and the people who stood behind it: who asked for
-// it and who upvoted it. Downvotes are never recorded; the big screen is
-// public and only shows who likes what.
+// it and who upvoted it. Downvoters are kept apart: they earn a badge on the
+// big screen, but a downvote never links two people.
 type TasteSong struct {
 	TrackID string
 	Title   string
@@ -44,6 +48,8 @@ type TasteSong struct {
 	RequesterID string
 	// Supporters lists the requester first, then the upvoters, each once.
 	Supporters []string
+	// Downvoters lists who voted the song down, sorted.
+	Downvoters []string
 	// At is when the song left the queue for Spotify, or when it was queued
 	// for a song still waiting.
 	At time.Time
@@ -324,6 +330,14 @@ func computeAwards(graph tasteGraph, crews []TasteCrew, songs []TasteSong) []Tas
 		awards = append(awards, award)
 	}
 
+	if award, ok := voterAward(AwardUpvoter, songs, upvotersOf); ok {
+		awards = append(awards, award)
+	}
+
+	if award, ok := voterAward(AwardDownvoter, songs, func(song *TasteSong) []string { return song.Downvoters }); ok {
+		awards = append(awards, award)
+	}
+
 	return awards
 }
 
@@ -414,28 +428,57 @@ func trendsetterAward(songs []TasteSong) (TasteAward, bool) {
 		}
 	}
 
-	bestID, best := "", 0
-
-	for id, count := range upvotes {
-		if count > best || (count == best && id < bestID) {
-			bestID, best = id, count
-		}
-	}
-
-	if best < minAwardCount {
+	bestID, best, ok := topCount(upvotes)
+	if !ok {
 		return TasteAward{}, false
 	}
 
 	return TasteAward{Kind: AwardTrendsetter, UserIDs: []string{bestID}, TrackID: topSong[bestID].TrackID, Count: best}, true
 }
 
-// upvotesOf counts a song's supporters other than its requester.
-func upvotesOf(song *TasteSong) int {
-	if song.RequesterID == "" {
-		return len(song.Supporters)
+// voterAward picks whoever appears in the most songs' voters, as voters
+// reads them.
+func voterAward(kind string, songs []TasteSong, voters func(*TasteSong) []string) (TasteAward, bool) {
+	counts := make(map[string]int)
+
+	for i := range songs {
+		for _, id := range voters(&songs[i]) {
+			counts[id]++
+		}
 	}
 
-	return len(song.Supporters) - 1
+	bestID, best, ok := topCount(counts)
+	if !ok {
+		return TasteAward{}, false
+	}
+
+	return TasteAward{Kind: kind, UserIDs: []string{bestID}, Count: best}, true
+}
+
+// topCount returns the highest count, ties to the smallest ID, and whether
+// it reaches minAwardCount.
+func topCount(counts map[string]int) (id string, count int, ok bool) {
+	for candidate, n := range counts {
+		if n > count || (n == count && candidate < id) {
+			id, count = candidate, n
+		}
+	}
+
+	return id, count, count >= minAwardCount
+}
+
+// upvotersOf returns a song's supporters other than its requester.
+func upvotersOf(song *TasteSong) []string {
+	if song.RequesterID == "" || len(song.Supporters) == 0 {
+		return song.Supporters
+	}
+
+	return song.Supporters[1:]
+}
+
+// upvotesOf counts a song's supporters other than its requester.
+func upvotesOf(song *TasteSong) int {
+	return len(upvotersOf(song))
 }
 
 // TasteViewOf builds a taste map from songs alone, with fresh, unnamed

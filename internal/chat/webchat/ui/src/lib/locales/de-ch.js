@@ -55,6 +55,17 @@ export default {
     one: 'Trendsetter: {name}, {count} Upvote für „{title}“',
     other: 'Trendsetter: {name}, {count} Upvotes, di meischte für „{title}“',
   },
+  'screen.badge.playing': 'Hinder em Song, wo grad lauft',
+  'screen.badge.twins': 'Gschmackszwilling',
+  'screen.badge.bridge': 'D Brugg',
+  'screen.awardUpvoter': {
+    one: 'Meischti Upvotes: {name}, {count} Song aagfüüret',
+    other: 'Meischti Upvotes: {name}, {count} Songs aagfüüret',
+  },
+  'screen.awardDownvoter': {
+    one: 'Meischti Downvotes: {name}, {count} Song go schlafe gschickt',
+    other: 'Meischti Downvotes: {name}, {count} Songs go schlafe gschickt',
+  },
   'wifi.name': 'Netzwerk',
   'wifi.password': 'Passwort',
 

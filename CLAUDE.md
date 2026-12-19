@@ -296,10 +296,12 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   `make check-locales`
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
   `core.QueueStore` by `internal/queuedb` when `--queue-db` is set
-- **Taste map** (`internal/core/taste.go`, `taste_graph.go`) - Who requested or upvoted which song
-  in the last 12 hours, the links and crews that makes, and the awards, for the big screen's
-  constellation (`ui/src/lib/Constellation.svelte`). Only upvotes count: the wall is public.
-  Supporters are recorded when a request leaves for Spotify, so an admin's removal leaves no trace
+- **Taste map** (`internal/core/taste.go`, `taste_graph.go`) - Who requested, upvoted or downvoted
+  which song in the last 12 hours, the links and crews that makes, and the awards. The big screen
+  draws it as a constellation across the whole wall, behind the panels
+  (`ui/src/lib/Constellation.svelte`), and as badges on the people list (`PeopleBadges.svelte`).
+  Only upvotes draw links; downvotes earn the downvoter badge and nothing else. Votes are recorded
+  when a request leaves for Spotify, so an admin's removal leaves no trace
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box

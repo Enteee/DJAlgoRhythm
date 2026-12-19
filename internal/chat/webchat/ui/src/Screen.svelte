@@ -2,9 +2,12 @@
   // The big-screen view at /chat/screen, meant for a beamer or a TV at the
   // party. It is the same room as /chat, made of the same components, but
   // nothing on it is interactive: what is playing, what is next, the chat as
-  // it happens, and the QR code that gets a phone into it: the WiFi's when there
-  // is one, since its captive portal opens the chat, otherwise the chat's own.
+  // it happens, who is here, and the QR code that gets a phone into it: the
+  // WiFi's when there is one, since its captive portal opens the chat,
+  // otherwise the chat's own. Behind all of it, in front of the visuals, the
+  // taste constellation spans the whole screen.
   import Constellation from './lib/Constellation.svelte';
+  import PeopleBadges from './lib/PeopleBadges.svelte';
   import LyricsBar from './lib/LyricsBar.svelte';
   import Message from './lib/Message.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
@@ -62,6 +65,7 @@
   const demo = params.has('demo');
   // ?lyricsdebug shows how the lyrics' timing check is going.
   const lyricsDebug = params.has('lyricsdebug');
+
   /** The lyrics bar's height, kept free at the bottom so it covers nothing. */
   let lyricsHeight = $state(0);
   const look = $derived.by(() => {
@@ -89,6 +93,14 @@
 </script>
 
 <Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} />
+
+<!-- Who likes what, across the whole wall: in front of the visuals, behind
+     every panel, so it never covers what someone has to read. -->
+{#if people.length > 0}
+  <div class="taste" aria-hidden="true">
+    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
+  </div>
+{/if}
 
 <div class="screen" style:padding-bottom={lyricsHeight ? `calc(${lyricsHeight}px + 0.5rem)` : null}>
   <section class="now" aria-label={t('screen.nowPlaying')}>
@@ -164,8 +176,8 @@
     {/if}
 
     {#if people.length > 0}
-      <!-- Who is here, linked by the songs they stood behind. -->
-      <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
+      <!-- Who is here, and what the room has noticed about them. -->
+      <PeopleBadges {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
     {/if}
 
     {#if !room.connected}
@@ -272,6 +284,15 @@
     overflow: hidden;
   }
 
+  /* Same layer as the visuals and painted after them; the screen's panels
+     (z-index 1) and the lyrics stay on top. */
+  .taste {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
   .messages {
     display: flex;
     flex-direction: column;
@@ -293,8 +314,8 @@
     overflow: hidden;
   }
 
-  /* Room for the caption and a usable constellation below the code; a code
-     smaller than the floor would not scan from across the room. */
+  /* Room for the caption and the people below the code; a code smaller than
+     the floor would not scan from across the room. */
   .codes figure :global(.qr) {
     width: min(100%, max(9rem, 100cqh - 25rem));
     margin-inline: auto;
@@ -390,9 +411,6 @@
       overflow: visible;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-      /* No remaining height to fill when stacked; the constellation needs
-         some all the same. */
-      grid-auto-rows: minmax(20rem, auto);
     }
 
     .codes figure :global(.qr) {

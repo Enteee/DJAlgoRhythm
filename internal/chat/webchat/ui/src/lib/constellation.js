@@ -7,13 +7,13 @@
 // links yet float on a loose outer ring rather than crowding the centre,
 // which is also a gentle hint that voting is what draws you in.
 
-/** Pairwise push; larger spreads the map out. */
+/** Pairwise push at the reference size; larger spreads the map out. */
 const REPULSION = 2600;
 /** Spring stiffness per link, scaled by how many songs it stands for. */
 const SPRING = 0.02;
 /** Strongest weight that still stiffens a spring; beyond it links stay alike. */
 const MAX_SPRING_WEIGHT = 3;
-/** A link's resting length in pixels, shortened as it grows heavier. */
+/** A link's resting length in pixels at the reference size, shortened as it grows heavier. */
 const REST_LENGTH = 85;
 const REST_SHRINK = 0.25;
 /** Pull towards the middle for everyone linked. */
@@ -34,12 +34,21 @@ const DAMPING = 0.82;
 const MAX_SPEED = 12;
 /** Closest two nodes are treated as being, so the push stays finite. */
 const MIN_DISTANCE = 8;
+/**
+ * The smaller side the constants above are tuned for. A bigger drawing
+ * scales distances (and the push with their square) up to MAX_SCALE times,
+ * so the same map fills a small panel and a whole column alike.
+ */
+const REFERENCE_SIZE = 220;
+const MAX_SCALE = 3;
+/** Crew colors: distinct on a dark wall, all well away from the accent green. */
+const CREW_HUES = [330, 205, 40, 275, 10, 230, 300, 55];
 /** Below this total speed the layout counts as settled. */
 export const SETTLED = 0.05;
 /** Free space kept at the sides for a name under its dot. */
-export const MARGIN_X = 44;
+export const MARGIN_X = 60;
 export const MARGIN_TOP = 14;
-export const MARGIN_BOTTOM = 26;
+export const MARGIN_BOTTOM = 36;
 
 /** A link's key, the same whichever way round its two ends are named. */
 export function edgeKey(a, b) {
@@ -52,6 +61,16 @@ export function hash(text) {
   for (const char of text) value = (value * 31 + char.codePointAt(0)) | 0;
 
   return Math.abs(value);
+}
+
+/** A crew's color, decided by its ID so it keeps it while it lasts. */
+export function crewColor(crewId) {
+  return crewId ? `hsl(${CREW_HUES[hash(crewId) % CREW_HUES.length]} 75% 65%)` : 'var(--dim)';
+}
+
+/** How much bigger than the reference this drawing is, within limits. */
+function scaleOf(width, height) {
+  return Math.min(Math.max(Math.min(width, height) / REFERENCE_SIZE, 1), MAX_SCALE);
 }
 
 /** Where someone first appears: on a ring, at an angle their ID decides. */
@@ -89,7 +108,7 @@ function centroid(nodes) {
 }
 
 /** Pushes every pair apart. */
-function repel(nodes) {
+function repel(nodes, scale) {
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
       const a = nodes[i];
@@ -100,7 +119,7 @@ function repel(nodes) {
       if (dx === 0 && dy === 0) dx = (hash(a.id + b.id) % 2) - 0.5;
 
       const distance = Math.max(Math.hypot(dx, dy), MIN_DISTANCE);
-      const force = REPULSION / (distance * distance);
+      const force = (REPULSION * scale * scale) / (distance * distance);
       dx /= distance;
       dy /= distance;
       a.fx -= dx * force;
@@ -112,14 +131,14 @@ function repel(nodes) {
 }
 
 /** Pulls linked nodes towards their link's resting length. */
-function springs(byId, edges) {
+function springs(byId, edges, scale) {
   for (const edge of edges) {
     const a = byId.get(edge.a);
     const b = byId.get(edge.b);
     if (!a || !b) continue;
 
     const weight = Math.min(edge.weight, MAX_SPRING_WEIGHT);
-    const rest = REST_LENGTH / (1 + REST_SHRINK * (weight - 1));
+    const rest = (REST_LENGTH * scale) / (1 + REST_SHRINK * (weight - 1));
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const distance = Math.max(Math.hypot(dx, dy), MIN_DISTANCE);
@@ -197,8 +216,9 @@ export function step(nodes, edges, width, height) {
     node.fy = 0;
   }
 
-  repel(nodes);
-  springs(byId, edges);
+  const scale = scaleOf(width, height);
+  repel(nodes, scale);
+  springs(byId, edges, scale);
   crewPull(nodes);
   anchor(nodes, linked, width, height);
 
@@ -208,9 +228,9 @@ export function step(nodes, edges, width, height) {
     node.vy = (node.vy + node.fy) * DAMPING;
 
     const speed = Math.hypot(node.vx, node.vy);
-    if (speed > MAX_SPEED) {
-      node.vx *= MAX_SPEED / speed;
-      node.vy *= MAX_SPEED / speed;
+    if (speed > MAX_SPEED * scale) {
+      node.vx *= (MAX_SPEED * scale) / speed;
+      node.vy *= (MAX_SPEED * scale) / speed;
     }
 
     node.x = Math.min(Math.max(node.x + node.vx, MARGIN_X), Math.max(width - MARGIN_X, MARGIN_X));
@@ -246,4 +266,28 @@ export function crewLabelAt(nodes, members) {
   const top = Math.min(...shown.map((node) => node.y));
 
   return { x: centroid(shown).x, y: Math.max(top - CREW_LABEL_LIFT, MARGIN_TOP / 2) };
+}
+
+/**
+ * Where a node is drawn when the whole map is turned by angle (radians)
+ * about the middle. The turn is elliptical, in the drawing's own
+ * proportions, so on a wide screen people sweep along its width instead of
+ * off its top and bottom; whoever would still leave the drawing is held at
+ * its edge. Names stay upright, since only positions turn.
+ */
+export function turned(node, angle, width, height) {
+  const rx = width / 2;
+  const ry = height / 2;
+  const nx = (node.x - rx) / rx;
+  const ny = (node.y - ry) / ry;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const x = rx + (nx * cos - ny * sin) * rx;
+  const y = ry + (nx * sin + ny * cos) * ry;
+
+  return {
+    ...node,
+    x: Math.min(Math.max(x, MARGIN_X), Math.max(width - MARGIN_X, MARGIN_X)),
+    y: Math.min(Math.max(y, MARGIN_TOP), Math.max(height - MARGIN_BOTTOM, MARGIN_TOP)),
+  };
 }

@@ -320,3 +320,67 @@ func TestTheBridgeReachesAcrossMostStrongly(t *testing.T) {
 
 	t.Fatalf("awards = %+v, want a bridge", view.Awards)
 }
+
+func TestDownvotesEarnABadgeButNeverALink(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	ctx := context.Background()
+
+	for _, id := range []string{"one", "two"} {
+		entry := dispatcher.enqueueRequest(ctx, track(id, 3), "Ana", "ana")
+		_ = dispatcher.VoteQueueEntry(ctx, entry.ID, "ben", VoteDown)
+		_ = dispatcher.VoteQueueEntry(ctx, entry.ID, "cleo", VoteDown)
+		dispatcher.promotePending(ctx, id)
+	}
+
+	// Nobody but ana stood behind it, and only cleo voted it down: a song
+	// with downvoters alone is still recorded.
+	lonely := dispatcher.enqueueRequest(ctx, track("lonely", 3), "", "")
+	_ = dispatcher.VoteQueueEntry(ctx, lonely.ID, "cleo", VoteDown)
+	dispatcher.promotePending(ctx, "lonely")
+
+	view := dispatcher.TasteSnapshot(ctx)
+
+	if len(view.Edges) != 0 {
+		t.Fatalf("edges = %+v, want none: downvoting the same songs is not shared taste", view.Edges)
+	}
+
+	if len(view.Songs) != 3 {
+		t.Fatalf("songs = %d, want all three, the downvoted-only one too", len(view.Songs))
+	}
+
+	for _, award := range view.Awards {
+		if award.Kind == AwardDownvoter {
+			if !reflect.DeepEqual(award.UserIDs, []string{"cleo"}) || award.Count != 3 {
+				t.Fatalf("downvoter = %+v, want cleo with three", award)
+			}
+
+			return
+		}
+	}
+
+	t.Fatalf("awards = %+v, want a downvoter", view.Awards)
+}
+
+func TestTheUpvoterCountsOnlyOtherPeoplesSongs(t *testing.T) {
+	at := time.Now()
+	songs := []TasteSong{
+		// ana requests three songs of her own: no upvotes given.
+		tasteOf("a1", at, "ana", "ben"),
+		tasteOf("a2", at, "ana", "ben"),
+		tasteOf("a3", at, "ana"),
+	}
+
+	view := TasteViewOf(songs)
+
+	for _, award := range view.Awards {
+		if award.Kind == AwardUpvoter {
+			if !reflect.DeepEqual(award.UserIDs, []string{"ben"}) || award.Count != 2 {
+				t.Fatalf("upvoter = %+v, want ben with two", award)
+			}
+
+			return
+		}
+	}
+
+	t.Fatalf("awards = %+v, want an upvoter", view.Awards)
+}

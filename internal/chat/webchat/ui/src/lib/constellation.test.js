@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { crewLabelAt, edgeKey, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { crewColor, crewLabelAt, edgeKey, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -90,4 +90,36 @@ test('a crew name needs two of its members on screen and sits above them', () =>
 
   const label = crewLabelAt(layout, ['ana', 'ben']);
   assert.ok(label.y < Math.min(layout[0].y, layout[1].y), 'the name should sit above both dots');
+});
+
+test('a crew keeps its color, and nobody without a crew gets one', () => {
+  assert.equal(crewColor('c1'), crewColor('c1'));
+  assert.equal(crewColor(undefined), 'var(--dim)');
+});
+
+test('a whole column settles too, and spreads people further apart', () => {
+  const small = nodes('ana', 'ben', 'cleo');
+  const big = ['ana', 'ben', 'cleo'].map((id) => ({ id, ...seedPosition(id, 900, 800), vx: 0, vy: 0 }));
+  const edges = [{ a: 'ana', b: 'ben', weight: 1 }];
+
+  settle(small, edges, WIDTH, HEIGHT, 2000);
+  const steps = settle(big, edges, 900, 800, 2000);
+
+  assert.ok(steps < 2000, 'it should come to rest');
+  assert.ok(distance(big[0], big[1]) > distance(small[0], small[1]), 'a bigger drawing should use its room');
+});
+
+test('turning the map moves people round the middle and keeps them on screen', () => {
+  const middle = { id: 'mid', x: WIDTH / 2, y: HEIGHT / 2 };
+  const right = { id: 'right', x: WIDTH - 80, y: HEIGHT / 2 };
+
+  assert.deepEqual(turned(middle, 1, WIDTH, HEIGHT), middle);
+  assert.deepEqual(turned(right, 0, WIDTH, HEIGHT), right);
+
+  const quarter = turned(right, Math.PI / 2, WIDTH, HEIGHT);
+  assert.ok(Math.abs(quarter.x - WIDTH / 2) < 1e-9, 'a quarter turn takes the right-hand side to the middle');
+  assert.ok(quarter.y > HEIGHT / 2, 'and down, clockwise on screen');
+
+  const corner = turned({ id: 'corner', x: WIDTH - MARGIN_X, y: 10 }, Math.PI / 4, WIDTH, HEIGHT);
+  assert.ok(corner.x <= WIDTH - MARGIN_X && corner.y >= 0, 'a corner is held at the edge');
 });

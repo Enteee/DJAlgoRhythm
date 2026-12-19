@@ -30,7 +30,8 @@ func toWireTaste(view *core.TasteView) *wireTaste {
 			Title:      song.Title,
 			Artist:     song.Artist,
 			Requester:  song.RequesterID,
-			Supporters: song.Supporters,
+			Supporters: nonNil(song.Supporters),
+			Downvoters: nonNil(song.Downvoters),
 		})
 	}
 
@@ -52,4 +53,13 @@ func toWireTaste(view *core.TasteView) *wireTaste {
 	}
 
 	return out
+}
+
+// nonNil keeps an empty list a list on the wire, not null.
+func nonNil(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+
+	return ids
 }

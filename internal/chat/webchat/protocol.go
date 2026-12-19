@@ -232,7 +232,8 @@ type wireTaste struct {
 	Awards []wireTasteAward `json:"awards"`
 }
 
-// wireTasteSong is one song and its supporters, requester first.
+// wireTasteSong is one song: its supporters, requester first, and who voted
+// it down.
 type wireTasteSong struct {
 	// TrackID matches nowPlaying's trackId, which is how the screen knows
 	// whose song is playing.
@@ -241,6 +242,8 @@ type wireTasteSong struct {
 	Artist     string   `json:"artist"`
 	Requester  string   `json:"requester,omitempty"`
 	Supporters []string `json:"supporters"`
+	// Downvoters earn a badge on the big screen, never a link.
+	Downvoters []string `json:"downvoters"`
 }
 
 // wireTasteEdge links two user IDs who supported the same songs.

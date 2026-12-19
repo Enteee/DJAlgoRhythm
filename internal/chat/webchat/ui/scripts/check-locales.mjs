@@ -28,8 +28,9 @@ const DIALECTS = new Set(['de-ch']);
 
 // Keys built at runtime rather than written literally.
 // error.* are the server's refusal codes, notice.* what room.flash() is handed
-// for things that happen to a person without them asking.
-const DYNAMIC_PREFIXES = ['error.', 'notice.'];
+// for things that happen to a person without them asking, screen.badge.* the
+// big screen's badges, named by the award they stand for.
+const DYNAMIC_PREFIXES = ['error.', 'notice.', 'screen.badge.'];
 
 const problems = [];
 
@@ -141,7 +142,9 @@ async function sourceFiles(dir) {
     // its doc comments mention some by way of example.
     if (entry.name === 'i18n.svelte.js') continue;
 
-    if (entry.name.endsWith('.svelte') || entry.name.endsWith('.svelte.js')) {
+    // Plain modules too (lib/taste.js renders the awards), but not tests,
+    // which call t() with whatever suits them.
+    if (entry.name.endsWith('.svelte') || (entry.name.endsWith('.js') && !entry.name.endsWith('.test.js'))) {
       out.push(path);
     }
   }

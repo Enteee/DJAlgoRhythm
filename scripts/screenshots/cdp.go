@@ -76,7 +76,7 @@ func photograph(ctx context.Context, base, guestLink, adminLink, out string) err
 	if err := laptop.open(ctx, base+"/chat/screen"); err != nil {
 		return err
 	}
-	time.Sleep(6 * time.Second) // the cover, the lyrics and the visuals settle
+	time.Sleep(6 * time.Second) // the cover, the lyrics, the visuals and the constellation settle
 	return laptop.shoot(ctx, filepath.Join(out, "big-screen.png"))
 }
 
