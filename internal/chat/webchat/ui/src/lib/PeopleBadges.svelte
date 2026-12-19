@@ -79,7 +79,12 @@
   {#if award}
     <div class="awards">
       {#key `${award.kind}:${award.userIds.join(',')}:${award.count}`}
-        <p in:fade={{ duration: CROSSFADE_MS }}>{awardText(award, names, songs, t)}</p>
+        <!-- The award's own badge in front, so the line is the legend for the
+             emoji next to the names here and in the constellation. -->
+        <p in:fade={{ duration: CROSSFADE_MS }}>
+          {#if BADGES[award.kind]}<span class="badge" aria-hidden="true">{BADGES[award.kind]}</span>{/if}
+          {awardText(award, names, songs, t)}
+        </p>
       {/key}
     </div>
   {/if}

@@ -34,12 +34,23 @@
   }
 </script>
 
-<article class="msg" class:own={isOwn} class:bot={message.kind === 'bot'} class:private={message.private}>
+<article
+  class="msg"
+  class:own={isOwn}
+  class:bot={message.kind === 'bot'}
+  class:private={message.private}
+  class:ignored={message.ignored}
+>
   <header>
     <span class="who">{message.senderName}</span>
     <span class="time">{time}</span>
     {#if message.private}
       <span class="tag">{t('message.privateTag')}</span>
+    {/if}
+    <!-- The bot read it and took it for chat, not a request. The monkey it
+         reacts with is easy to miss next to the eyes, so it says so here. -->
+    {#if message.ignored}
+      <span class="tag ignored" title={t('message.ignoredHint')}>{t('message.ignoredTag')}</span>
     {/if}
   </header>
 
@@ -231,6 +242,16 @@
     background: var(--line);
     border-radius: 999px;
     padding: 0 0.4rem;
+  }
+
+  .tag.ignored {
+    background: rgb(240 217 168 / 18%);
+    color: #f0d9a8;
+  }
+
+  /* Still readable, but visibly set aside. */
+  .msg.ignored > :not(header) {
+    opacity: 0.65;
   }
 
   .quote {

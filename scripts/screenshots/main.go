@@ -112,6 +112,14 @@ func run(ctx context.Context, opts options) error {
 		return fmt.Errorf("staging the party: %w", err)
 	}
 
+	if !opts.photos {
+		// Sam and Ana are otherwise the two browsers taking the pictures, and
+		// the taste map (links, crews, awards) waits for both to be here.
+		if err := joinWithoutBrowsers(ctx, party, guestLink, adminLink); err != nil {
+			return fmt.Errorf("staging the party: %w", err)
+		}
+	}
+
 	if opts.photos {
 		if err := os.MkdirAll(opts.out, 0o755); err != nil {
 			return err
@@ -138,4 +146,16 @@ func run(ctx context.Context, opts options) error {
 	}
 
 	return nil
+}
+
+// joinWithoutBrowsers brings in Sam, an admin, and Ana, a guest, as plain
+// WebSocket clients, for a room that is staged but not photographed.
+func joinWithoutBrowsers(ctx context.Context, party *party, guestLink, adminLink string) error {
+	if _, err := join(ctx, adminLink, "Sam", party); err != nil {
+		return err
+	}
+
+	_, err := join(ctx, guestLink, "Ana", party)
+
+	return err
 }

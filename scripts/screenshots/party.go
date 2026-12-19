@@ -26,6 +26,9 @@ import (
 // playingID is the made-up song on the turntable.
 const playingID = "midnight-static"
 
+// chatterLine is what someone says that is not a request.
+const chatterLine = "anyone want a drink? 🍹"
+
 // party is the staged evening: its tracks, its lyrics, where the song is,
 // and the message IDs the guests need to react to.
 type party struct {
@@ -112,6 +115,12 @@ func (p *party) bot(ctx context.Context, frontend *webchat.Frontend) func(*chat.
 			p.remember("reply:"+track.Title, id)
 		}
 
+		// Chat, not a request: the bot sets it aside, as the dispatcher does.
+		if msg.Text == chatterLine {
+			_ = frontend.React(ctx, msg.ChatID, msg.ID, "🙈")
+			_ = frontend.MarkIgnored(ctx, msg.ChatID, msg.ID)
+		}
+
 		if strings.HasPrefix(msg.Text, "something upbeat by taylor swift") {
 			prompt := i18n.T("prompt.enhanced_approval", found.Artist, found.Title,
 				i18n.T("format.album", found.Album), i18n.T("format.year", found.Year), found.URL,
@@ -148,6 +157,7 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 		{"Jonas", "https://open.spotify.com/track/0ofHAoxe9vBkTCp2UQIavz"},
 		{"Mia", "mets du Stromae"},
 		{"Noah", "something to dance to, robyn maybe?"},
+		{"Jonas", chatterLine},
 		{"Lena", "this song is SO good 😍"},
 	}
 	for _, line := range script {

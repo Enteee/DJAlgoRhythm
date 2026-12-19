@@ -83,6 +83,7 @@ type FakeFrontend struct {
 
 	sent            []SentMessage
 	reactions       []AppliedReaction
+	ignored         []string
 	edits           []EditedMessage
 	deletions       []DeletedMessage
 	canceled        []string
@@ -213,6 +214,24 @@ func (f *FakeFrontend) React(_ context.Context, chatID, msgID string, r chat.Rea
 	f.reactions = append(f.reactions, AppliedReaction{ChatID: chatID, MsgID: msgID, Reaction: r})
 
 	return nil
+}
+
+// MarkIgnored records a message flagged as ignored.
+func (f *FakeFrontend) MarkIgnored(_ context.Context, _, msgID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.ignored = append(f.ignored, msgID)
+
+	return nil
+}
+
+// IgnoredMessages returns the IDs of every message flagged as ignored, in order.
+func (f *FakeFrontend) IgnoredMessages() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]string(nil), f.ignored...)
 }
 
 // IsUserAdmin reports the scripted admin status for userID.

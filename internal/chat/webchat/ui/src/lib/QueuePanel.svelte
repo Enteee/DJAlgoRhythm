@@ -29,7 +29,14 @@
 {#if !readonly}<div class="grip" aria-hidden="true"></div>{/if}
 
 <header>
-  <h2>{t('queue.title')}</h2>
+  <h2>
+    {t('queue.title')}
+    {#if readonly && entries.length > 0}
+      <!-- The big screen shows only the rows that fit and never scrolls, so
+           the size of the queue is said here instead. -->
+      <span class="count">{t('queue.count', { count: entries.length })}</span>
+    {/if}
+  </h2>
   {#if readonly}
     <!-- Nothing to control or close on the big screen. -->
   {:else if room.isAdmin}
@@ -41,7 +48,7 @@
   {/if}
 </header>
 
-<div class="body">
+<div class="body" class:readonly>
   {#if entries.length === 0}
     <p class="hint">{t('queue.empty')}</p>
   {/if}
@@ -132,9 +139,11 @@
     {/each}
   </ol>
 
-  {#if committedCount > 0 && entries.length > committedCount}
+  {#if !readonly && committedCount > 0 && entries.length > committedCount}
     <!-- One whole sentence from the catalog: German and French move the verb,
-         so a spliced "track is" / "tracks are" cannot be translated. -->
+         so a spliced "track is" / "tracks are" cannot be translated. Not on
+         the big screen, where its two lines cost a row of the queue and the
+         "locked" label says the same. -->
     <p class="hint">{t('queue.committedNote', { count: committedCount })}</p>
   {/if}
 </div>
@@ -163,6 +172,21 @@
     margin: 0;
     font-size: 1rem;
     flex: 1;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .count {
+    font-size: 0.75em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    background: var(--panel-raised);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.05rem 0.55rem;
   }
 
   .skip {
@@ -190,6 +214,32 @@
   .body {
     padding: 0 0.75rem 1rem;
     overflow-y: auto;
+  }
+
+  /* The big screen: nobody can scroll a wall. The list fills what the panel
+     has, and a row that does not fit whole wraps into a second column that
+     the hidden overflow keeps off screen, so no row is ever cut in half. */
+  .body.readonly {
+    flex: 1;
+    min-height: 0;
+    /* On a 720p beamer the panel has room for about one row; the phone
+       drawer's bottom padding would cut into it. */
+    padding-bottom: 0.5rem;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .body.readonly ol {
+    flex: 1;
+    min-height: 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: 2rem;
+  }
+
+  .body.readonly li {
+    width: 100%;
   }
 
   ol {

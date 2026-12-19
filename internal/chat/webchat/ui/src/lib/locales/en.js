@@ -62,6 +62,8 @@ export default {
 
   // A single message.
   'message.privateTag': 'only you',
+  'message.ignoredTag': 'ignored',
+  'message.ignoredHint': 'The DJ took this for chat, not a song request. Rephrase it if you meant a song.',
   'message.quoteGone': 'original message is no longer here',
   'message.reactionCount': { one: '{count} reaction', other: '{count} reactions' },
   'message.pickReaction': 'Pick a reaction',
@@ -122,6 +124,7 @@ export default {
   // The queue panel. queue.skip stays a bare verb: a full phrase overflows the
   // panel header in German and French.
   'queue.title': 'Up next',
+  'queue.count': { one: '{count} in queue', other: '{count} in queue' },
   'queue.skip': 'Skip current',
   'queue.close': 'Close the queue',
   'queue.empty': 'Nothing queued yet. Name a song in the chat and it turns up here.',

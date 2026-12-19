@@ -170,6 +170,8 @@ type wireMessage struct {
 	Private   bool           `json:"private,omitempty"`
 	Reactions []wireReaction `json:"reactions,omitempty"`
 	Question  *wireQuestion  `json:"question,omitempty"`
+	// Ignored marks a message the bot read and set aside as not meant for it.
+	Ignored bool `json:"ignored,omitempty"`
 }
 
 // wireNowPlaying is the currently playing track as seen by clients. A nil

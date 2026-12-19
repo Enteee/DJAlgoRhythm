@@ -87,6 +87,8 @@ type storedMessage struct {
 	visibleTo string
 	// questionID links this message to a pending question, if any.
 	questionID string
+	// ignored marks a message the bot read and set aside as not meant for it.
+	ignored bool
 }
 
 // pendingQuestion is a prompt the bot is waiting on.
@@ -321,6 +323,7 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 		Private:    msg.visibleTo != "",
 		Reactions:  h.reactionsFor(msg.id),
 		Question:   h.questionFor(msg, l),
+		Ignored:    msg.ignored,
 	}
 }
 

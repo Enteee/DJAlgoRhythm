@@ -225,6 +225,14 @@ func (f *Frontend) React(_ context.Context, _, msgID string, r chat.Reaction) er
 	return nil
 }
 
+// MarkIgnored flags a message as set aside by the bot, which the chat shows as
+// a chip next to its time.
+func (f *Frontend) MarkIgnored(_ context.Context, _, msgID string) error {
+	f.hub.markIgnored(msgID)
+
+	return nil
+}
+
 // IsUserAdmin reports whether the user joined through the admin invite.
 func (f *Frontend) IsUserAdmin(_ context.Context, _, userID string) (bool, error) {
 	role, known := f.hub.role(userID)

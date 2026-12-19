@@ -120,7 +120,8 @@ func (d *Dispatcher) reactProcessing(ctx context.Context, msg *chat.Message) {
 	}
 }
 
-// reactIgnored adds a random "see/hear/speak no evil" emoji to ignored messages.
+// reactIgnored adds a random "see/hear/speak no evil" emoji to ignored messages
+// and flags them as ignored, which the chat shows as a chip.
 func (d *Dispatcher) reactIgnored(ctx context.Context, msg *chat.Message) {
 	// Randomly choose one of the three "no evil" emojis
 	ignoredEmojis := []string{"🙈", "🙉", "🙊"}
@@ -128,6 +129,11 @@ func (d *Dispatcher) reactIgnored(ctx context.Context, msg *chat.Message) {
 
 	if err := d.frontend.React(ctx, msg.ChatID, msg.ID, chat.Reaction(emoji)); err != nil {
 		d.logger.Debug("Failed to add ignored reaction", zap.Error(err))
+	}
+
+	// The monkey alone is easy to miss next to the "looking at it" eyes.
+	if err := d.frontend.MarkIgnored(ctx, msg.ChatID, msg.ID); err != nil {
+		d.logger.Debug("Failed to mark a message as ignored", zap.Error(err))
 	}
 }
 

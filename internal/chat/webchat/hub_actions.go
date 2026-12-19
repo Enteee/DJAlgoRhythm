@@ -563,6 +563,37 @@ func (h *Hub) deleteMessage(messageID string) {
 	h.broadcast(&serverEvent{Type: eventDeleted, MessageID: messageID})
 }
 
+// markIgnored flags a message as set aside by the bot and sends it again to
+// whoever can see it, which the client takes as an update in place. A message
+// already trimmed from the history is left alone.
+func (h *Hub) markIgnored(messageID string) {
+	h.mu.Lock()
+
+	var target *storedMessage
+
+	for _, msg := range h.history {
+		if msg.id == messageID {
+			target = msg
+
+			break
+		}
+	}
+
+	if target == nil || target.ignored {
+		h.mu.Unlock()
+
+		return
+	}
+
+	target.ignored = true
+	groups := h.fanoutLocked(target.visibleTo, func(l *i18n.Localizer) *serverEvent {
+		return &serverEvent{Type: eventMessage, Message: ptr(h.toWire(target, l))}
+	})
+	h.mu.Unlock()
+
+	sendGroups(groups)
+}
+
 // removeControls retires a message's interactive controls, leaving its text in
 // place so the room keeps the record of what was asked.
 //

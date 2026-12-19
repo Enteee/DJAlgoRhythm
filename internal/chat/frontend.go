@@ -94,6 +94,11 @@ type Frontend interface {
 	// React adds an emoji reaction to a message.
 	React(ctx context.Context, chatID, msgID string, r Reaction) error
 
+	// MarkIgnored flags a message the bot read and set aside as not meant for
+	// it, so the frontend can show that plainly rather than only through a
+	// reaction that is easy to miss.
+	MarkIgnored(ctx context.Context, chatID, msgID string) error
+
 	// IsUserAdmin reports whether a user is an administrator in the chat.
 	IsUserAdmin(ctx context.Context, chatID, userID string) (bool, error)
 

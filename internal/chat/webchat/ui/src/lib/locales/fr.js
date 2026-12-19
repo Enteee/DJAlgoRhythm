@@ -50,6 +50,8 @@ export default {
   'wifi.password': 'Mot de passe',
 
   'message.privateTag': 'toi seul',
+  'message.ignoredTag': 'ignoré',
+  'message.ignoredHint': 'Le DJ a pris ça pour de la discussion, pas pour une demande. Reformule si tu voulais une chanson.',
   'message.quoteGone': "Le message d'origine n'est plus là",
   'message.reactionCount': { one: '{count} réaction', other: '{count} réactions' },
   'message.pickReaction': 'Choisir une réaction',
@@ -102,6 +104,7 @@ export default {
   'invite.copyPassword': 'Copier le mot de passe',
 
   'queue.title': 'À suivre',
+  'queue.count': { one: '{count} en file', other: '{count} en file' },
   'queue.skip': 'Passer',
   'queue.close': 'Fermer la file',
   'queue.empty': "Rien en file pour l'instant. Nomme un morceau dans le chat et il apparaîtra ici.",

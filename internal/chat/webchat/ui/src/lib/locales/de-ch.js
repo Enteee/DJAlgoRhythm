@@ -70,6 +70,8 @@ export default {
   'wifi.password': 'Passwort',
 
   'message.privateTag': 'nume du',
+  'message.ignoredTag': 'ignoriert',
+  'message.ignoredHint': 'De DJ het das für Gschnurr ghalte, nid für ä Songwunsch. Säg’s angers, we du ä Song gmeint hesch.',
   'message.quoteGone': 'D ursprünglichi Nachricht isch nid me da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktione' },
   'message.pickReaction': 'Reaktion uswähle',
@@ -120,6 +122,7 @@ export default {
   'invite.copyPassword': 'Passwort kopiere',
 
   'queue.title': 'Als Nächts',
+  'queue.count': { one: '{count} i dr Queue', other: '{count} i dr Queue' },
   'queue.skip': 'Überspringe',
   'queue.close': 'Queue zuemache',
   'queue.empty': 'Nonig öppis i dr Queue. Nenn im Chat es Lied, de stoht s da.',

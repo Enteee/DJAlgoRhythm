@@ -46,6 +46,8 @@ export default {
   'wifi.password': 'Password',
 
   'message.privateTag': 'solo tu',
+  'message.ignoredTag': 'ignorato',
+  'message.ignoredHint': 'Il DJ l’ha preso per una chiacchiera, non per una richiesta. Riformula se intendevi una canzone.',
   'message.quoteGone': 'Il messaggio originale non c’è più',
   'message.reactionCount': { one: '{count} reazione', other: '{count} reazioni' },
   'message.pickReaction': 'Scegli una reazione',
@@ -98,6 +100,7 @@ export default {
   'invite.copyPassword': 'Copia password',
 
   'queue.title': 'A seguire',
+  'queue.count': { one: '{count} in coda', other: '{count} in coda' },
   'queue.skip': 'Salta',
   'queue.close': 'Chiudi la coda',
   'queue.empty': 'Per ora non c’è niente in coda. Nomina un brano in chat e comparirà qui.',

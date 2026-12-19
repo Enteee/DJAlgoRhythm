@@ -18,7 +18,7 @@
     step,
     turned,
   } from './constellation.js';
-  import { playingSupporters, presentAwards } from './taste.js';
+  import { BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
 
   /**
    * @type {{
@@ -62,6 +62,14 @@
   });
   const glowing = $derived(playingSupporters(taste, playingTrackId));
   const awards = $derived(presentAwards(taste, online));
+  // The same badges as the people list, after each name; the award line there
+  // says what they mean.
+  const badges = $derived(badgesOf(people, awards, glowing));
+
+  /** A dot's name with its badges after it. */
+  function labelOf(person) {
+    return [person.name, ...(badges.get(person.id) ?? []).map((badge) => BADGES[badge])].join(' ');
+  }
   const labelled = $derived.by(() => {
     if (people.length <= LABEL_LIMIT) return online;
     const out = new Set(glowing);
@@ -222,7 +230,7 @@
           >
             <circle r={glowing.has(person.id) ? 10 : 7} fill={crewColor(crewOf.get(person.id))} />
             {#if labelled.has(person.id)}
-              <text y="26">{person.name}</text>
+              <text y="26">{labelOf(person)}</text>
             {/if}
           </g>
         {/if}

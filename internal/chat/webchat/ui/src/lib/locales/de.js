@@ -49,6 +49,8 @@ export default {
   'wifi.password': 'Passwort',
 
   'message.privateTag': 'nur du',
+  'message.ignoredTag': 'ignoriert',
+  'message.ignoredHint': 'Der DJ hielt das für Plauderei, nicht für einen Songwunsch. Formuliere es neu, wenn du einen Song meintest.',
   'message.quoteGone': 'Die ursprüngliche Nachricht ist nicht mehr da',
   'message.reactionCount': { one: '{count} Reaktion', other: '{count} Reaktionen' },
   'message.pickReaction': 'Reaktion wählen',
@@ -101,6 +103,7 @@ export default {
   'invite.copyPassword': 'Passwort kopieren',
 
   'queue.title': 'Als Nächstes',
+  'queue.count': { one: '{count} in der Queue', other: '{count} in der Queue' },
   'queue.skip': 'Überspringen',
   'queue.close': 'Queue schliessen',
   'queue.empty': 'Noch nichts in der Queue. Nenn im Chat einen Song, dann steht er hier.',
