@@ -13,6 +13,7 @@
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
+  import { markBackground } from './lib/mark.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { fade } from 'svelte/transition';
 
@@ -405,7 +406,12 @@
     </form>
   {:else}
     <button type="button" class="chip" onclick={startRename}>
-      {room.self?.name ?? t('bar.namePending')}
+      <!-- Your name in your own mark, the gradient it is written in on the big
+           screen, so you can find yourself there. It follows your ID, not
+           your name. -->
+      <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
+        >{room.self?.name ?? t('bar.namePending')}</span
+      >
       {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
     </button>
   {/if}
@@ -733,6 +739,12 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
+  }
+
+  .mark {
+    background-clip: text;
+    color: transparent;
+    font-weight: 700;
   }
 
   .chip.active {

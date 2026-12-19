@@ -92,3 +92,21 @@ export function awardText(award, names, songs, t) {
       return '';
   }
 }
+
+/**
+ * How active each person has been: the songs they requested, upvoted or
+ * downvoted in the taste map's window. The constellation sizes names by it.
+ *
+ * @param {{songs: Array<{supporters?: string[], downvoters?: string[]}>} | null} taste
+ * @returns {Map<string, number>} user ID to count
+ */
+export function activityOf(taste) {
+  const out = new Map();
+  for (const song of taste?.songs ?? []) {
+    for (const id of new Set([...(song.supporters ?? []), ...(song.downvoters ?? [])])) {
+      out.set(id, (out.get(id) ?? 0) + 1);
+    }
+  }
+
+  return out;
+}

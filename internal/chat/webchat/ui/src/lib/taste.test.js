@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { awardText, badgesOf, playingSupporters, presentAwards } from './taste.js';
+import { activityOf, awardText, badgesOf, playingSupporters, presentAwards } from './taste.js';
 
 const taste = {
   songs: [
@@ -49,4 +49,19 @@ test('every award reads as a sentence', () => {
 
   assert.match(awardText(taste.awards[0], names, new Map(), t), /awardTwins.*"a":"Ana","b":"Ben"/);
   assert.match(awardText(taste.awards[1], names, new Map(), t), /awardDownvoter.*"name":"Zoe","count":3/);
+});
+
+test('activity counts every song someone stood behind or voted down, once each', () => {
+  const taste = {
+    songs: [
+      { supporters: ['ana', 'ben'], downvoters: ['cy'] },
+      { supporters: ['ana'], downvoters: ['ana'] },
+      { supporters: [], downvoters: [] },
+    ],
+  };
+  const activity = activityOf(taste);
+  assert.equal(activity.get('ana'), 2);
+  assert.equal(activity.get('ben'), 1);
+  assert.equal(activity.get('cy'), 1);
+  assert.equal(activityOf(null).size, 0);
 });

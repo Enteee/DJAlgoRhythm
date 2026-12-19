@@ -19,7 +19,8 @@
     step,
     turned,
   } from './constellation.js';
-  import { BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
+  import { activityOf, BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
+  import { markOf } from './mark.js';
   import { kickLevel } from './visuals/kick.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
@@ -38,6 +39,20 @@
   // The crews wear the cover's colours, like the background (crewColors);
   // the people list computes the same from the same inputs.
   const colors = $derived(crewColors((taste?.crews ?? []).map((crew) => crew.id), palette ?? FALLBACK_PALETTE));
+  /** How much bigger the most active people's names get, at most. */
+  const NAME_GROWTH_MAX = 1.7;
+  /** How much a name grows per doubling of the songs someone stood behind or voted on. */
+  const NAME_GROWTH = 0.25;
+  const activity = $derived(activityOf(taste));
+  /**
+   * How big someone's name is: 1 for nobody, 1.25 for one song, 1.5 for three,
+   * up to NAME_GROWTH_MAX. Logarithmic, so the busiest guest stands out without
+   * a wall of giant names.
+   */
+  function nameScale(userId) {
+    return Math.min(NAME_GROWTH_MAX, 1 + NAME_GROWTH * Math.log2(1 + (activity.get(userId) ?? 0)));
+  }
+
   /** A crew's colour now, grey for nobody's crew. */
   function colorOf(crewId) {
     return crewId ? (colors.get(crewId) ?? crewColor(crewId)) : 'var(--dim)';
@@ -342,6 +357,19 @@
 <div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
   {#if width && height}
     <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true" class:listening>
+      <!-- Everyone's own mark (lib/mark.js), the gradient their name is
+           written in, here and on their phone: how someone finds themselves.
+           CSS angles start at the top and SVG's at the left, hence the -90. -->
+      <defs>
+        {#each people as person (person.id)}
+          {@const mark = markOf(person.id)}
+          <linearGradient id="mark-{person.id}" gradientTransform="rotate({mark.angle - 90} 0.5 0.5)">
+            <stop offset="0" stop-color={mark.from} />
+            <stop offset="1" stop-color={mark.to} />
+          </linearGradient>
+        {/each}
+      </defs>
+
       {#each crewLabels as { crew, centre } (crew.id)}
         <text class="crew" x={centre.x} y={centre.y} fill={colorOf(crew.id)} transition:fade>{crew.name}</text>
       {/each}
@@ -381,12 +409,22 @@
             class:away={person.away}
             transform="translate({node.x} {node.y})"
           >
-            <circle
-              r={radiusOf(glowing.has(person.id))}
-              fill={colorOf(crewOf.get(person.id))}
-            />
+            <circle r={radiusOf(glowing.has(person.id))} fill={colorOf(crewOf.get(person.id))} />
             {#if labelled.has(person.id)}
-              <text y="26">{labelOf(person)}</text>
+              {@const scale = nameScale(person.id)}
+              {@const y = 14 + 12 * scale}
+              <!-- Twice: a wide halo in their crew's colour underneath, and on
+                   top the letters in their own mark with a thin dark edge, so
+                   the gradient stays readable on the glow. As big as they have
+                   been busy. -->
+              {#if crewOf.has(person.id)}
+                <text class="halo" {y} style:font-size="{1.05 * scale}rem" style:stroke={colorOf(crewOf.get(person.id))}
+                  >{labelOf(person)}</text
+                >
+              {/if}
+              <text class="name" {y} style:font-size="{1.05 * scale}rem" style:fill="url(#mark-{person.id})"
+                >{labelOf(person)}</text
+              >
             {/if}
           </g>
         {/if}
@@ -463,6 +501,20 @@
     font-weight: 700;
   }
 
+  /* The crew's colour as a neon glow behind the name. */
+  .person text.halo {
+    fill: none;
+    stroke-opacity: 0.7;
+    stroke-width: 7px;
+    stroke-linejoin: round;
+  }
+
+  /* The letters themselves wear the mark; a thin dark edge keeps them apart from the glow. */
+  .person text.name {
+    stroke: rgb(0 0 0 / 70%);
+    stroke-width: 1.5px;
+  }
+
   /* A new song's colours come in over two seconds, as the background's do. */
   .person circle {
     transition:
@@ -487,7 +539,6 @@
   }
 
   .person.glow text {
-    fill: var(--accent);
     font-weight: 700;
   }
 
