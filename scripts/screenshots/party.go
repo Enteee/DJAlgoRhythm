@@ -111,6 +111,8 @@ func (p *party) bot(ctx context.Context, frontend *webchat.Frontend) func(*chat.
 
 		if track, ok := added[msg.Text]; ok {
 			text := i18n.T("success.track_added", track.Artist, track.Title, track.URL)
+			// The cover first, as the dispatcher does, so the reply shows it.
+			frontend.AnnounceArtwork(track.ID, track.ArtworkURL)
 			id, _ := frontend.SendText(ctx, msg.ChatID, msg.ID, text)
 			p.remember("reply:"+track.Title, id)
 		}
@@ -125,6 +127,7 @@ func (p *party) bot(ctx context.Context, frontend *webchat.Frontend) func(*chat.
 			prompt := i18n.T("prompt.enhanced_approval", found.Artist, found.Title,
 				i18n.T("format.album", found.Album), i18n.T("format.year", found.Year), found.URL,
 				"bright, bouncy pop")
+			frontend.AnnounceArtwork(found.ID, found.ArtworkURL)
 			go func() { _, _ = frontend.AwaitApproval(ctx, msg, prompt, 600) }()
 		}
 	}

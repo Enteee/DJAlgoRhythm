@@ -102,6 +102,11 @@ func (s *artStore) announce(trackID, upstreamURL string) string {
 	return artPathFor(trackID)
 }
 
+// known reports whether a track's cover was announced, and so can be served.
+func (s *artStore) known(trackID string) bool {
+	return s != nil && s.allowed.Contains(trackID)
+}
+
 // artPathFor renders the same-origin path for a track's cover.
 func artPathFor(trackID string) string {
 	return artPrefix + trackID

@@ -11,6 +11,9 @@
   let { message, pickerOpen = false, onpicker, readonly = false } = $props();
   let answerText = $state('');
   let replyText = $state('');
+  // A cover that will not load is hidden rather than shown broken.
+  let coverFailed = $state(false);
+  const cover = $derived(message.kind === 'bot' && !coverFailed ? message.artPath : '');
 
   const isOwn = $derived(message.kind === 'user' && message.senderId === room.self?.id);
 
@@ -63,14 +66,21 @@
     <p class="quote quote-gone">{t('message.quoteGone')}</p>
   {/if}
 
-  <p class="text">
-    {#each parts as part, index (index)}{#if part.href}<a
-        href={part.href}
-        target="_blank"
-        rel="noopener noreferrer"
-      >{#if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}</a
-      >{:else if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
-  </p>
+  <!-- A bot message about one song shows its album cover beside the text;
+       alt is empty because the title is right there in the text. -->
+  <div class="body" class:with-cover={!!cover}>
+    {#if cover}
+      <img class="cover" src={cover} alt="" loading="lazy" onerror={() => (coverFailed = true)} />
+    {/if}
+    <p class="text">
+      {#each parts as part, index (index)}{#if part.href}<a
+          href={part.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >{#if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}</a
+        >{:else if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
+    </p>
+  </div>
 
   <footer>
     {#each message.reactions ?? [] as reaction (reaction.emoji)}
@@ -280,6 +290,27 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .body.with-cover {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+
+  .body.with-cover .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cover {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 0.4rem;
+    object-fit: cover;
+    background: var(--panel-raised);
+    box-shadow: 0 0.2rem 0.6rem rgb(0 0 0 / 35%);
   }
 
   /* Underlined rather than only recoloured: the bubble is already tinted, and

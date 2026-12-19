@@ -62,6 +62,8 @@ func (d *Dispatcher) promptEnhancedApproval(ctx context.Context, msgCtx *Message
 		d.trackMoodText(msgCtx.TrackMood))
 	promptWithMention := d.withMention(originalMsg, prompt)
 
+	d.announceArtwork(candidate)
+
 	approved, err := d.frontend.AwaitApproval(ctx, originalMsg, promptWithMention, d.config.App.ConfirmTimeoutSecs)
 	if err != nil {
 		d.logger.Error("Failed to get enhanced approval", zap.Error(err))
@@ -189,6 +191,9 @@ func (d *Dispatcher) prepareTrackForApproval(ctx context.Context, trackID string
 	songInfo = fmt.Sprintf("%s - %s", track.Artist, track.Title)
 	songURL = track.URL
 	trackMood = d.getOrGenerateTrackMood(ctx, msgCtx, track, trackID)
+
+	// For the community message and the admins' prompt that follow.
+	d.announceArtwork(track)
 
 	return
 }
@@ -469,6 +474,8 @@ func (d *Dispatcher) sendQueueTrackApprovalMessage(
 	ctx context.Context, trackID string, track *Track, messageKey, logContext string,
 	autoApprove bool, mood, newTrackMood string,
 ) {
+	d.announceArtwork(track)
+
 	groupID := d.roomID()
 	if groupID == "" {
 		return

@@ -73,12 +73,24 @@ func (d *Dispatcher) reactAddedWithMessage(
 	successMessage := d.withMention(originalMsg,
 		i18n.T(messageKey, artist, title, trackLinkTarget(track)))
 
+	d.announceArtwork(track)
+
 	replyID, sendErr := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, successMessage)
 	if sendErr != nil {
 		d.logger.Error("Failed to send success message", zap.Error(sendErr))
 	}
 
 	d.rememberTrackMessage(replyID, trackID)
+}
+
+// announceArtwork tells the frontend a track's cover just before a message
+// about it, so the message can show it. Nothing to say without one.
+func (d *Dispatcher) announceArtwork(track *Track) {
+	if d.frontend == nil || track == nil || track.ID == "" || track.ArtworkURL == "" {
+		return
+	}
+
+	d.frontend.AnnounceArtwork(track.ID, track.ArtworkURL)
 }
 
 // reactDuplicate reacts to duplicate track attempts.

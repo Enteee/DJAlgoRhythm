@@ -82,6 +82,7 @@ type FakeFrontend struct {
 	sent            []SentMessage
 	reactions       []AppliedReaction
 	ignored         []string
+	artwork         []AnnouncedArtwork
 	edits           []EditedMessage
 	deletions       []DeletedMessage
 	canceled        []string
@@ -212,6 +213,28 @@ func (f *FakeFrontend) React(_ context.Context, chatID, msgID string, r chat.Rea
 	f.reactions = append(f.reactions, AppliedReaction{ChatID: chatID, MsgID: msgID, Reaction: r})
 
 	return nil
+}
+
+// AnnounceArtwork records a track's announced cover.
+func (f *FakeFrontend) AnnounceArtwork(trackID, artworkURL string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.artwork = append(f.artwork, AnnouncedArtwork{TrackID: trackID, URL: artworkURL})
+}
+
+// Artwork returns every announced cover, in order.
+func (f *FakeFrontend) Artwork() []AnnouncedArtwork {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return append([]AnnouncedArtwork(nil), f.artwork...)
+}
+
+// AnnouncedArtwork is one AnnounceArtwork call.
+type AnnouncedArtwork struct {
+	TrackID string
+	URL     string
 }
 
 // MarkIgnored records a message flagged as ignored.

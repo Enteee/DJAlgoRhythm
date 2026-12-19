@@ -187,6 +187,8 @@ type wireMessage struct {
 	Question  *wireQuestion  `json:"question,omitempty"`
 	// Ignored marks a message the bot read and set aside as not meant for it.
 	Ignored bool `json:"ignored,omitempty"`
+	// ArtPath is the cover of the one song a bot message is about.
+	ArtPath string `json:"artPath,omitempty"`
 }
 
 // wireNowPlaying is the currently playing track as seen by clients. A nil

@@ -120,6 +120,8 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 	}
 
 	art := newArtStore(logger)
+	// Bot messages about one track show its cover, once it was announced.
+	hub.artKnown = art.known
 
 	return &Frontend{
 		config:    config,

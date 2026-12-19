@@ -199,6 +199,7 @@ func (h *Hub) postInternal(visibleTo, replyTo string, text i18n.Text, questionID
 		timestamp:  time.Now(),
 		visibleTo:  visibleTo,
 		questionID: questionID,
+		artTrack:   h.artTrackFor(text),
 	}
 	h.append(msg)
 

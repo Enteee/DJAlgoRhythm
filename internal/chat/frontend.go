@@ -99,6 +99,11 @@ type Frontend interface {
 	// reaction that is easy to miss.
 	MarkIgnored(ctx context.Context, chatID, msgID string) error
 
+	// AnnounceArtwork tells the frontend a track's album cover, just before a
+	// message about that track, so it can show the cover with it. A frontend
+	// that shows no pictures ignores it.
+	AnnounceArtwork(trackID, artworkURL string)
+
 	// IsUserAdmin reports whether a user is an administrator in the chat.
 	IsUserAdmin(ctx context.Context, chatID, userID string) (bool, error)
 

@@ -97,6 +97,8 @@ type storedMessage struct {
 	questionID string
 	// ignored marks a message the bot read and set aside as not meant for it.
 	ignored bool
+	// artTrack is the track whose cover a bot message shows, if any.
+	artTrack string
 }
 
 // pendingQuestion is a prompt the bot is waiting on.
@@ -172,6 +174,9 @@ type Hub struct {
 	look *wireLook
 	// settings are the latest live settings, for hello.
 	settings *wireSettings
+	// artKnown reports whether a track's cover was announced, so a bot
+	// message about it can carry the cover; nil shows none.
+	artKnown func(trackID string) bool
 	// lyrics and playback are the latest snapshots, for the same reason.
 	lyrics   *wireLyrics
 	playback *wirePlayback
@@ -347,7 +352,17 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 		Reactions:  h.reactionsFor(msg.id),
 		Question:   h.questionFor(msg, l),
 		Ignored:    msg.ignored,
+		ArtPath:    artPathOf(msg.artTrack),
 	}
+}
+
+// artPathOf is a message's cover path, empty without one.
+func artPathOf(trackID string) string {
+	if trackID == "" {
+		return ""
+	}
+
+	return artPathFor(trackID)
 }
 
 // append adds a message to the history, trimming the oldest entries past the
