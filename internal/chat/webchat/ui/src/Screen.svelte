@@ -192,6 +192,11 @@
 
   <section class="feed" aria-label={t('screen.chat')} aria-live="polite">
     <div class="messages" bind:this={feed}>
+      <!-- Holds the column at the bottom. An element of its own: the first
+           message used to carry that job (margin-top: auto), and kept it while
+           fading out, when Svelte takes a leaving element out of the flow, so
+           every other message flew to the top before it vanished. -->
+      <div class="spacer" aria-hidden="true"></div>
       <!-- Only before anyone has said anything: once the room has talked, an
            empty feed is a quiet minute, and the middle belongs to the
            constellation. -->
@@ -371,6 +376,9 @@
      message leaves when its minute is up opens at the top. A full column
      dissolves upwards into the constellation instead of ending at an edge. */
   .messages {
+    /* The containing block for a message fading out, which Svelte positions
+       absolutely so the others can glide; inside the scroller, not outside. */
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -381,10 +389,11 @@
     mask-image: linear-gradient(to bottom, transparent, #000 25%);
   }
 
-  /* margin-top: auto rather than justify-content: flex-end, which would cut
-     an overflowing column off at the top where it can no longer scroll. */
-  .messages > :first-child {
-    margin-top: auto;
+  /* A growing spacer rather than justify-content: flex-end, which would cut
+     an overflowing column off at the top where it can no longer scroll. It
+     shrinks to nothing once the column is full. */
+  .spacer {
+    flex: 1 0 0;
   }
 
   .item {
