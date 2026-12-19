@@ -16,6 +16,7 @@ import { juliaRenderer } from './looks/julia.js';
 import { kaleidoscopeRenderer } from './looks/kaleidoscope.js';
 import { laserRenderer } from './looks/laser.js';
 import { moireRenderer } from './looks/moire.js';
+import { newtonRenderer } from './looks/newton.js';
 import { outrunRenderer } from './looks/outrun.js';
 import { scopeRenderer } from './looks/scope.js';
 import { tunnelRenderer } from './looks/tunnel.js';
@@ -42,6 +43,7 @@ export const LOOKS = Object.freeze({
   kaleidoscope: kaleidoscopeRenderer,
   chladni: chladniRenderer,
   julia: juliaRenderer,
+  newton: newtonRenderer,
 });
 
 /** The look names, in a fixed order. */

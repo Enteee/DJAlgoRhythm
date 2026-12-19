@@ -6,6 +6,7 @@ import { advancePlate, MAX_HOLD, MIN_HOLD, MODES, plateState } from './looks/chl
 import { newStar, project, stepStars, twinkle, warpLevel } from './looks/hyperspace.js';
 import { segmentsFor } from './looks/kaleidoscope.js';
 import { seedAt } from './looks/julia.js';
+import { novaAt, relaxationFor } from './looks/newton.js';
 import { beamAngles } from './looks/laser.js';
 import { figurePoints } from './looks/scope.js';
 
@@ -166,4 +167,13 @@ test('the screen shows testing first, then the admin pick for this song, then th
   assert.equal(chooseLook({ track, pinned: 'julia', override: { name: other, trackId: 't1' } }), 'julia');
   assert.equal(chooseLook({ track, cycling: true, cycleIndex: 2 }), LOOK_NAMES[2]);
   assert.equal(chooseLook({}), lookFor(''));
+});
+
+test('the Newton fractal steps further with the bass and drifts only with the mids', () => {
+  assert.equal(relaxationFor(0), 1, 'no bass is plain Newton');
+  assert.ok(relaxationFor(1) > relaxationFor(0.5) && relaxationFor(0.5) > 1);
+  assert.equal(relaxationFor(5), relaxationFor(1), 'the bass is capped');
+
+  assert.deepEqual(novaAt(1, 0).map(Math.abs), [0, 0], 'no mids, no drift');
+  assert.ok(Math.hypot(...novaAt(1, 1)) > Math.hypot(...novaAt(1, 0.3)));
 });
