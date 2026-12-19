@@ -91,10 +91,12 @@
 </section>
 
 <style>
+  /* No veil: each name is a chip of its own, and the constellation shows
+     around them. The heading and the award line sit on the open background
+     and bring their own shadow. */
   .people {
     padding: 1rem;
-    border-radius: var(--radius);
-    background: var(--veil);
+    text-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 70%);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;

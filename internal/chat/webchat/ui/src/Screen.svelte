@@ -23,6 +23,15 @@
 
   /** Only the tail of the conversation fits on a wall; older ones scroll off. */
   const FEED_LENGTH = 40;
+  /**
+   * How long a message stays on the wall. Nobody reads old chat off a beamer,
+   * and a quiet room should leave the middle to the constellation behind it.
+   * Phones keep the whole history.
+   */
+  const FEED_SHOW_MS = 60_000;
+  /** How often the wall looks for messages that have had their minute. */
+  const FEED_TICK_MS = 1000;
+  const FEED_FADE_MS = 800;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
   const CROSSFADE_MS = 600;
 
@@ -32,7 +41,16 @@
   const track = $derived(room.nowPlaying);
   // Private messages are addressed to this browser's session, which on a
   // screen everyone can read would be the wrong audience.
-  const messages = $derived(room.messages.filter((m) => !m.private).slice(-FEED_LENGTH));
+  const publicMessages = $derived(room.messages.filter((m) => !m.private));
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), FEED_TICK_MS);
+
+    return () => clearInterval(timer);
+  });
+  // By the server's clock, which on the appliance is this box's: a reload
+  // does not bring back what has already had its minute.
+  const messages = $derived(publicMessages.filter((m) => now - m.ts < FEED_SHOW_MS).slice(-FEED_LENGTH));
   // Read-only: promoting happens in the chat, never on the wall.
   const people = $derived(
     [...room.presence].sort((a, b) => {
@@ -135,11 +153,16 @@
 
   <section class="feed" aria-label={t('screen.chat')} aria-live="polite">
     <div class="messages" bind:this={feed}>
-      {#if messages.length === 0}
+      <!-- Only before anyone has said anything: once the room has talked, an
+           empty feed is a quiet minute, and the middle belongs to the
+           constellation. -->
+      {#if publicMessages.length === 0}
         <p class="idle">{t('chat.empty')}</p>
       {/if}
       {#each messages as message (message.id)}
-        <Message {message} readonly />
+        <div class="item" out:fade={{ duration: FEED_FADE_MS }}>
+          <Message {message} readonly />
+        </div>
       {/each}
     </div>
   </section>
@@ -272,15 +295,18 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
-    border-radius: var(--radius);
-    background: var(--veil);
+    /* No veil, like the chat: every row is a card of its own, and the
+       constellation shows around them. What is left on the open background
+       (the title, the empty-queue hint) brings its own shadow, like the
+       track above. */
+    text-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 70%);
     display: flex;
     flex-direction: column;
   }
 
+  /* No veil of its own: each message brings its bubble, and the space
+     around them shows the constellation. */
   .feed {
-    border-radius: var(--radius);
-    background: var(--veil);
     overflow: hidden;
   }
 
@@ -293,6 +319,9 @@
     pointer-events: none;
   }
 
+  /* Anchored to the bottom, where new messages arrive, so the space a
+     message leaves when its minute is up opens at the top. A full column
+     dissolves upwards into the constellation instead of ending at an edge. */
   .messages {
     display: flex;
     flex-direction: column;
@@ -301,6 +330,18 @@
     overflow-y: auto;
     scrollbar-width: none;
     flex: 1;
+    mask-image: linear-gradient(to bottom, transparent, #000 25%);
+  }
+
+  /* margin-top: auto rather than justify-content: flex-end, which would cut
+     an overflowing column off at the top where it can no longer scroll. */
+  .messages > :first-child {
+    margin-top: auto;
+  }
+
+  .item {
+    display: flex;
+    flex-direction: column;
   }
 
   /* The column is as tall as the grid makes it, never as tall as what is in
