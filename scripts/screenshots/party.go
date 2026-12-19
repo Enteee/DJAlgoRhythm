@@ -340,31 +340,49 @@ func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
 		return
 	}
 
-	// A made-up song Tom and Zoe both stand behind, every newLinkEvery: the
-	// link it makes appears, flashes with the song's cover and title, and
-	// goes again, so the dev room shows what a new link looks like.
-	extra := tasteOf(9, "static-hearts", "Static Hearts", "Neon Harbor", "Tom", "Zoe")
+	// A little story every newLinkEvery, so the dev room shows what the
+	// graph does: Tom and Zoe both stand behind a made-up song and a new link
+	// flashes with its cover; then Tom votes Zoe's next request down, which
+	// cuts that one-song link (it snaps), and Lena does too, which only
+	// shakes her link to Zoe, built on three songs; then all is as it was.
+	staged := time.Now()
+	shared := tasteOf(9, "static-hearts", "Static Hearts", "Neon Harbor", "Tom", "Zoe")
+	disliked := tasteOf(10, "neon-rain", "Neon Rain", "Neon Harbor", "Zoe")
+	disliked.Downvoters = []string{p.idOf("user:Tom"), p.idOf("user:Lena")}
+	disliked.Waiting = true
+
 	ticker := time.NewTicker(newLinkEvery)
 	defer ticker.Stop()
 
-	for shown := false; ; shown = !shown {
+	for step := 0; ; step = (step + 1) % 3 {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
 
-		if shown {
-			p.publishTaste(frontend, songs)
-			continue
+		// The evening moves along with the clock, so its links do not fade
+		// away under a dev room left running.
+		now := time.Now()
+		tonight := make([]core.TasteSong, 0, len(songs)+2)
+		for _, song := range songs {
+			song.At = song.At.Add(now.Sub(staged))
+			tonight = append(tonight, song)
 		}
 
-		extra.At = time.Now()
-		p.publishTaste(frontend, append(append([]core.TasteSong(nil), songs...), extra))
+		switch step {
+		case 0:
+			shared.At = now
+			tonight = append(tonight, shared)
+		case 1:
+			tonight = append(tonight, shared, disliked)
+		}
+
+		p.publishTaste(frontend, tonight)
 	}
 }
 
-// newLinkEvery is how often the dev room's made-up new link comes and goes.
+// newLinkEvery is how often the dev room's little story moves on.
 const newLinkEvery = 20 * time.Second
 
 // publishTaste builds the taste map of songs as of now, names its crews,

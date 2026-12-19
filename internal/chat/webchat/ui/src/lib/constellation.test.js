@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { backbone, BACKBONE_PER_PERSON, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { backbone, BACKBONE_PER_PERSON, dislikes, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -316,4 +316,52 @@ test('the backbone does not depend on the order the links arrive in', () => {
   const shuffled = [...edges].reverse();
   const key = (list) => list.map((edge) => `${edge.a}-${edge.b}`).sort();
   assert.deepEqual(key(backbone(shuffled, BACKBONE_PER_PERSON)), key(backbone(edges, BACKBONE_PER_PERSON)));
+});
+
+/** A taste map of the given links and songs. */
+function mapOf(edges, songs) {
+  return { edges, songs };
+}
+
+const firstSong = { trackId: 'first', supporters: ['ana', 'ben'], downvoters: [] };
+
+test('a new downvote that removes a link cuts it, with the song', () => {
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 1 }], [firstSong]);
+  const after = mapOf([], [firstSong, { trackId: 'next', supporters: ['ana'], downvoters: ['ben'] }]);
+  assert.deepEqual(dislikes(before, after), [{ a: 'ana', b: 'ben', trackId: 'next', kind: 'cut' }]);
+});
+
+test('a new downvote that only weakens a strong link shakes it', () => {
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 3 }], [firstSong]);
+  const after = mapOf([{ a: 'ana', b: 'ben', weight: 2 }], [firstSong, { trackId: 'next', supporters: ['ana'], downvoters: ['ben'] }]);
+  assert.deepEqual(dislikes(before, after), [{ a: 'ana', b: 'ben', trackId: 'next', kind: 'shudder' }]);
+});
+
+test('a link that runs out of time goes quietly', () => {
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 0.55 }], [firstSong]);
+  const after = mapOf([], [firstSong]);
+  assert.deepEqual(dislikes(before, after), []);
+});
+
+test('a downvote that was already there is not news', () => {
+  const old = { trackId: 'next', supporters: ['ana'], downvoters: ['ben'] };
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 1 }], [firstSong, old]);
+  const after = mapOf([], [firstSong, old]);
+  assert.deepEqual(dislikes(before, after), []);
+});
+
+test('a downvote by someone not on the link changes nothing for it', () => {
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 1 }], [firstSong]);
+  const after = mapOf([], [firstSong, { trackId: 'next', supporters: ['ana'], downvoters: ['cleo'] }]);
+  assert.deepEqual(dislikes(before, after), []);
+});
+
+test('either end may be the one who voted down', () => {
+  const before = mapOf([{ a: 'ana', b: 'ben', weight: 1 }], [firstSong]);
+  const after = mapOf([], [firstSong, { trackId: 'bens', supporters: ['ben'], downvoters: ['ana'] }]);
+  assert.deepEqual(dislikes(before, after), [{ a: 'ana', b: 'ben', trackId: 'bens', kind: 'cut' }]);
+});
+
+test('the first map is not news', () => {
+  assert.deepEqual(dislikes(null, mapOf([], [{ trackId: 'next', supporters: ['ana'], downvoters: ['ben'] }])), []);
 });

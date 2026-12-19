@@ -18,6 +18,7 @@
     SETTLED,
     step,
     projected,
+    dislikes,
     backbone,
     BACKBONE_PER_PERSON,
     reachOf,
@@ -102,6 +103,15 @@
    * for the people behind the playing song.
    */
   const KICK_PUSH = 3;
+  /** How long a cut link's snap takes, and how long the song that cut it stays. */
+  const CUT_MS = 1200;
+  const CUT_COVER_MS = 3000;
+  /** How far into the snap (0-1) the song that cut it appears. */
+  const CUT_COVER_AFTER = 0.5;
+  /** How long a weakened link shudders. */
+  const SHUDDER_MS = 800;
+  /** How hard the two ends of a cut link push apart, in px per frame. */
+  const RECOIL_PUSH = 4;
   /** A new link's cover: this big (px, before depth), this far above its title, this rounded. */
   const COVER_SIZE = 44;
   const COVER_GAP = 26;
@@ -366,6 +376,85 @@
     untrack(() => flashNew(current));
   });
 
+  // Links a downvote cut snap, links it only weakened shudder (dislikes(),
+  // constellation.js). Only links that were on the wall: both people still
+  // here and the link drawn last time. Links that fade out with time, and a
+  // downvote between two people who were never linked, show nothing.
+  /** @type {Map<string, {a: string, b: string, trackId: string, started: number}>} */
+  let cuts = $state(new Map());
+  /** @type {Map<string, number>} link key to when its shudder ends */
+  let shudders = $state(new Map());
+  /** The previous map's links between people here, with its songs, and the keys that were drawn. */
+  let previousTaste = null;
+  let previousDrawn = new Set();
+
+  $effect(() => {
+    const songsNow = taste?.songs ?? [];
+    void allEdges;
+    untrack(() => noticeDislikes({ edges: allEdges, songs: songsNow }));
+  });
+
+  /** Starts the snaps and shudders for what changed since the previous map. */
+  function noticeDislikes(current) {
+    const started = performance.now();
+    const nextCuts = new Map(cuts);
+    const nextShudders = new Map(shudders);
+
+    for (const hit of dislikes(previousTaste, current)) {
+      const key = edgeKey(hit.a, hit.b);
+      if (!previousDrawn.has(key) || !online.has(hit.a) || !online.has(hit.b)) continue;
+
+      if (hit.kind === 'cut') {
+        nextCuts.set(key, { a: hit.a, b: hit.b, trackId: hit.trackId, started });
+        recoil(hit.a, hit.b);
+      } else {
+        nextShudders.set(key, started + SHUDDER_MS);
+      }
+    }
+
+    if (nextCuts.size !== cuts.size) {
+      cuts = nextCuts;
+      setTimeout(() => {
+        const later = performance.now();
+        cuts = new Map([...cuts].filter(([, cut]) => later - cut.started < CUT_COVER_MS));
+      }, CUT_COVER_MS + 50);
+    }
+    if (nextShudders.size !== shudders.size) {
+      shudders = nextShudders;
+      setTimeout(() => {
+        const later = performance.now();
+        shudders = new Map([...shudders].filter(([, until]) => until > later));
+      }, SHUDDER_MS + 50);
+    }
+
+    previousTaste = current;
+    previousDrawn = new Set(edges.map((edge) => edgeKey(edge.a, edge.b)));
+  }
+
+  /** The two ends of a cut link push apart, so the split is felt in the movement too. */
+  function recoil(aId, bId) {
+    if (reducedMotion) return;
+
+    const a = sim.get(aId);
+    const b = sim.get(bId);
+    if (!a || !b) return;
+
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let dz = (b.z ?? 0) - (a.z ?? 0);
+    const length = Math.hypot(dx, dy, dz) || 1;
+    dx /= length;
+    dy /= length;
+    dz /= length;
+    a.vx -= dx * RECOIL_PUSH;
+    a.vy -= dy * RECOIL_PUSH;
+    a.vz = (a.vz ?? 0) - dz * RECOIL_PUSH;
+    b.vx += dx * RECOIL_PUSH;
+    b.vy += dy * RECOIL_PUSH;
+    b.vz = (b.vz ?? 0) + dz * RECOIL_PUSH;
+    wake();
+  }
+
   /** Marks the links in current that previousEdges did not have. */
   function flashNew(current) {
     if (previousEdges !== null) {
@@ -390,6 +479,8 @@
   // and every kick gives it a nudge, quiet ones fall back to the slow turn.
   // Only the positions turn, the names stay upright. None with reduced motion.
   let angle = $state(0);
+  /** The turn loop's frame time, for the animations drawn per frame (the snap). */
+  let clock = $state(performance.now());
   $effect(() => {
     if (reducedMotion) return;
 
@@ -405,6 +496,7 @@
       const energy = Math.min(1, (mid + bass) / 1.5);
       const speed = resting * (1 + TURN_ENERGY * energy) + nudge * kick;
       angle = (angle + speed * dt) % (2 * Math.PI);
+      clock = now;
       request = requestAnimationFrame(turn);
     };
     request = requestAnimationFrame(turn);
@@ -439,6 +531,31 @@
       .filter((label) => label.centre),
   );
 </script>
+
+<!-- A song at the middle of a link: its cover (when it has one) above its
+     title, as near or far as the link itself. A new link shows the song that
+     made it; a cut one, after a thumbs down, the song that broke it. -->
+{#snippet songAt(song, a, b, prefix)}
+  <g
+    class="because"
+    transform="translate({(a.x + b.x) / 2} {(a.y + b.y) / 2}) scale({(a.depth + b.depth) / 2})"
+    transition:fade
+  >
+    {#if song.artPath}
+      <image
+        href={song.artPath}
+        x={-COVER_SIZE / 2}
+        y={-COVER_SIZE - COVER_GAP}
+        width={COVER_SIZE}
+        height={COVER_SIZE}
+        clip-path="url(#because-cover)"
+        preserveAspectRatio="xMidYMid slice"
+      />
+      <rect class="cover-edge" x={-COVER_SIZE / 2} y={-COVER_SIZE - COVER_GAP} width={COVER_SIZE} height={COVER_SIZE} rx={COVER_ROUND} />
+    {/if}
+    <text y={-6}>{#if prefix}<tspan class="thumb">{prefix}</tspan>{/if}{song.title}</text>
+  </g>
+{/snippet}
 
 <div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
   {#if width && height}
@@ -479,39 +596,36 @@
             y2={b.y}
             stroke-width={linkWidth(edge.weight, (a.depth + b.depth) / 2) +
               (glowing.has(edge.a) && glowing.has(edge.b) ? 2 * kick : 0)}
+            class:shudder={!reducedMotion && shudders.has(edgeKey(edge.a, edge.b))}
             stroke-opacity={linkOpacity * linkStrength(edge.weight) * fadeOf((a.depth + b.depth) / 2)}
             style:stroke={flash || (glowing.has(edge.a) && glowing.has(edge.b)) ? null : crewLinkColor(edge)}
           />
           {#if flash && songs.get(flash.trackId)}
-            {@const song = songs.get(flash.trackId)}
             <!-- The song that made the link: its cover above its title, at the
                  link's middle, as near or far as the link itself. -->
-            <g
-              class="because"
-              transform="translate({(a.x + b.x) / 2} {(a.y + b.y) / 2}) scale({(a.depth + b.depth) / 2})"
-              transition:fade
-            >
-              {#if song.artPath}
-                <image
-                  href={song.artPath}
-                  x={-COVER_SIZE / 2}
-                  y={-COVER_SIZE - COVER_GAP}
-                  width={COVER_SIZE}
-                  height={COVER_SIZE}
-                  clip-path="url(#because-cover)"
-                  preserveAspectRatio="xMidYMid slice"
-                />
-                <rect
-                  class="cover-edge"
-                  x={-COVER_SIZE / 2}
-                  y={-COVER_SIZE - COVER_GAP}
-                  width={COVER_SIZE}
-                  height={COVER_SIZE}
-                  rx={COVER_ROUND}
-                />
-              {/if}
-              <text y={-6}>{song.title}</text>
-            </g>
+            {@render songAt(songs.get(flash.trackId), a, b, '')}
+          {/if}
+        {/if}
+      {/each}
+
+      <!-- A link a downvote cut: it snaps red in the middle, its halves pull
+           back to their dots and fade, and the downvoted song shows at the
+           break with a thumbs down. -->
+      {#each [...cuts] as [key, cut] (key)}
+        {@const a = at.get(cut.a)}
+        {@const b = at.get(cut.b)}
+        {#if a && b}
+          {@const t = Math.min(1, Math.max(0, (clock - cut.started) / CUT_MS))}
+          {#if !reducedMotion && t < 1}
+            {@const mx = (a.x + b.x) / 2}
+            {@const my = (a.y + b.y) / 2}
+            <line class="snap" x1={a.x} y1={a.y} x2={a.x + (mx - a.x) * (1 - t)} y2={a.y + (my - a.y) * (1 - t)} stroke-opacity={1 - t} />
+            <line class="snap" x1={b.x} y1={b.y} x2={b.x + (mx - b.x) * (1 - t)} y2={b.y + (my - b.y) * (1 - t)} stroke-opacity={1 - t} />
+          {/if}
+          <!-- The snap first, then the song: drawn at once, the cover hid the
+               break it sits on. -->
+          {#if songs.get(cut.trackId) && (reducedMotion || t >= CUT_COVER_AFTER)}
+            {@render songAt(songs.get(cut.trackId), a, b, '👎 ')}
           {/if}
         {/if}
       {/each}
@@ -595,6 +709,35 @@
     paint-order: stroke;
     stroke: rgb(0 0 0 / 70%);
     stroke-width: 3px;
+  }
+
+  /* Emoji fonts have no italic, so the thumbs down stands upright before the title. */
+  .because .thumb {
+    font-style: normal;
+  }
+
+  /* A cut link's halves, snapping back to their dots. */
+  .snap {
+    stroke: #ff5a5a;
+    stroke-width: 5px;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px #ff3b3b);
+  }
+
+  /* A link a downvote weakened but did not cut: a short red flicker. */
+  .link.shudder {
+    animation: shudder 0.8s ease-out;
+  }
+
+  @keyframes shudder {
+    0%,
+    40% {
+      stroke: #ff5a5a;
+    }
+    20%,
+    60% {
+      stroke: rgb(255 90 90 / 40%);
+    }
   }
 
   /* A thin light edge, so a dark cover still stands out from the wall. */

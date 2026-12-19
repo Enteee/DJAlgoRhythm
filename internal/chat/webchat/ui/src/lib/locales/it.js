@@ -232,6 +232,7 @@ export default {
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },
   'private.unreadHint': { one: '{count} messaggio privato non letto', other: '{count} messaggi privati non letti' },
   'private.whileAway': { one: '🔒 {count} messaggio privato mentre eri via', other: '🔒 {count} messaggi privati mentre eri via' },
+  'private.suggestions': 'Persone a cui puoi scrivere in privato',
   'private.show': 'Mostra',
   'private.dismiss': 'Chiudi',
   'private.composerTo': '🔒 In privato a {name}',

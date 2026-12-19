@@ -206,6 +206,11 @@ class Room {
     );
   }
 
+  /** The people this person can write privately to now, for @ suggestions. */
+  get messageablePeople() {
+    return this.presence.filter((user) => this.canMessage(user.id));
+  }
+
   /** Whether userId has a page open right now (not away, not gone). */
   isHere(userId) {
     return this.presence.some((user) => user.id === userId && !user.away);

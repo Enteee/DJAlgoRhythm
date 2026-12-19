@@ -179,7 +179,19 @@
 
   <!-- A bot message about one song shows its album cover beside the text;
        alt is empty because the title is right there in the text. -->
-  <div class="body" class:with-cover={!!cover}>
+  <!-- Tapping a private message writes back to the other of the two; the
+       reply buttons stay the keyboard's way to do it. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    class="body"
+    class:with-cover={!!cover}
+    class:tappable={direct && canWritePrivately}
+    onclick={(event) => {
+      if (!direct || !canWritePrivately || event.target.closest('a, button, input')) return;
+      room.startPrivate(other);
+      room.markPrivateSeen(message.id);
+    }}
+  >
     {#if cover}
       <img class="cover" src={cover} alt="" loading="lazy" onerror={() => (coverFailed = true)} />
     {/if}
@@ -497,6 +509,10 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .body.tappable {
+    cursor: pointer;
   }
 
   .body.with-cover {

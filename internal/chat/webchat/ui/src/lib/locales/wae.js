@@ -244,6 +244,7 @@ export default {
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },
   'private.unreadHint': { one: '{count} ungläsni privati Nachricht', other: '{count} ungläsni privati Nachrichtä' },
   'private.whileAway': { one: '🔒 {count} privati Nachricht, wa dü wäg bisch gsi', other: '🔒 {count} privati Nachrichtä, wa dü wäg bisch gsi' },
+  'private.suggestions': 'Liit, wa dü privat chasch schriibu',
   'private.show': 'Zeigu',
   'private.dismiss': 'Zuämachu',
   'private.composerTo': '🔒 Privat an {name}',

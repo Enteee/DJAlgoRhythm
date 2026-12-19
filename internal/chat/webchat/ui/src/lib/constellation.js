@@ -572,3 +572,56 @@ export function backbone(edges, perPerson, keep = () => false) {
 
   return edges.filter((edge) => kept.has(edge));
 }
+
+/** How much weaker, in songs, a link must get between two maps to count as hit by a downvote. */
+export const SHUDDER_DROP = 0.3;
+
+/**
+ * The links a downvote cut or shook between two taste maps.
+ *
+ * A downvote takes its song's strength off the downvoter's links to the
+ * song's supporters (disagree, taste_graph.go), so a link built on one
+ * upvote is gone and a stronger one gets weaker. Links also fade out with
+ * time, quietly; what tells the two apart is a downvote that is new in this
+ * map, by one end of the link, on a song the other end stood behind. Only
+ * links that existed are reported: a downvote never draws anything between
+ * two people on its own. The first map has no "before" and reports nothing.
+ *
+ * @param {{edges: Array<{a: string, b: string, weight: number}>, songs: Array<{trackId: string, supporters?: string[], downvoters?: string[]}>} | null} previous
+ * @param {{edges: Array<{a: string, b: string, weight: number}>, songs: Array<{trackId: string, supporters?: string[], downvoters?: string[]}>}} current
+ * @returns {Array<{a: string, b: string, trackId: string, kind: 'cut' | 'shudder'}>}
+ */
+export function dislikes(previous, current) {
+  if (!previous) return [];
+
+  // Who voted which song down since the previous map.
+  const before = new Map(previous.songs.map((song) => [song.trackId, new Set(song.downvoters ?? [])]));
+  const fresh = [];
+  for (const song of current.songs) {
+    const known = before.get(song.trackId) ?? new Set();
+    for (const voter of song.downvoters ?? []) {
+      if (!known.has(voter)) fresh.push({ voter, song });
+    }
+  }
+  if (!fresh.length) return [];
+
+  /** The new downvote by one end of a–b on a song the other end stood behind, if any. */
+  const causeOf = (a, b) =>
+    fresh.find(
+      ({ voter, song }) =>
+        (voter === a && (song.supporters ?? []).includes(b)) || (voter === b && (song.supporters ?? []).includes(a)),
+    );
+
+  const now = new Map(current.edges.map((edge) => [edgeKey(edge.a, edge.b), edge]));
+  const out = [];
+  for (const edge of previous.edges) {
+    const after = now.get(edgeKey(edge.a, edge.b));
+    const kind = !after ? 'cut' : edge.weight - after.weight >= SHUDDER_DROP ? 'shudder' : null;
+    if (!kind) continue;
+
+    const cause = causeOf(edge.a, edge.b);
+    if (cause) out.push({ a: edge.a, b: edge.b, trackId: cause.song.trackId, kind });
+  }
+
+  return out;
+}

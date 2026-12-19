@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { loadSeen, nextSeen, otherParty, saveSeen, unreadPrivate } from './private.js';
+import {
+  loadSeen,
+  mentionQuery,
+  nextSeen,
+  otherParty,
+  resolveMention,
+  saveSeen,
+  settledMention,
+  suggestPeople,
+  unreadPrivate,
+} from './private.js';
 
 const ME = 'u_me';
 
@@ -61,4 +71,54 @@ test('the marker survives a missing or broken storage', () => {
   assert.equal(loadSeen(broken), 0);
   saveSeen(broken, 7);
   assert.equal(loadSeen(undefined), 0);
+});
+
+const PEOPLE = [
+  { id: 'a', name: 'Anna' },
+  { id: 'al', name: 'Anna Lena' },
+  { id: 'z', name: 'Zoë' },
+  { id: 'j', name: 'Hanna' },
+];
+
+test('@ starts a mention only at the very start', () => {
+  assert.equal(mentionQuery('@an'), 'an');
+  assert.equal(mentionQuery('@'), '');
+  assert.equal(mentionQuery('hi @an'), null);
+  assert.equal(mentionQuery('@an\nx'), null);
+});
+
+test('suggestions: names starting with it first, then containing it, shortest first', () => {
+  assert.deepEqual(
+    suggestPeople(PEOPLE, 'an').map((p) => p.id),
+    ['a', 'al', 'j'],
+  );
+  assert.deepEqual(
+    suggestPeople(PEOPLE, 'zoe').map((p) => p.id),
+    ['z'],
+  );
+  assert.equal(suggestPeople(PEOPLE, '').length, 4);
+  assert.deepEqual(suggestPeople(PEOPLE, 'Zoë hi'), []);
+  assert.deepEqual(
+    suggestPeople(PEOPLE, 'anna ').map((p) => p.id),
+    ['al'],
+  );
+});
+
+test('a typed @Name picks the longest name that fits and keeps the rest', () => {
+  assert.deepEqual(resolveMention('@anna lena see you', PEOPLE), {
+    user: PEOPLE[1],
+    rest: 'see you',
+  });
+  assert.deepEqual(resolveMention('@Anna hi', PEOPLE), { user: PEOPLE[0], rest: 'hi' });
+  assert.deepEqual(resolveMention('@zoe', PEOPLE), { user: PEOPLE[2], rest: '' });
+  assert.equal(resolveMention('@annabel hi', PEOPLE), null);
+  assert.equal(resolveMention('hello', PEOPLE), null);
+});
+
+test('a typed name settles only once no other name goes on from there', () => {
+  assert.equal(settledMention('@Anna', PEOPLE), null);
+  assert.equal(settledMention('@Anna ', PEOPLE), null);
+  assert.deepEqual(settledMention('@Anna Lena ', PEOPLE), { user: PEOPLE[1], rest: '' });
+  assert.deepEqual(settledMention('@Anna h', PEOPLE), { user: PEOPLE[0], rest: 'h' });
+  assert.deepEqual(settledMention('@zoe ', PEOPLE), { user: PEOPLE[2], rest: '' });
 });
