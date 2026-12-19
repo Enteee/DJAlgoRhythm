@@ -263,7 +263,9 @@
     flex-direction: column;
     gap: 0.5rem;
     flex: 1;
-    min-height: 14rem;
+    /* Enough for a few names; the big screen's right column gives it whatever
+       the QR code leaves, which on a 720p beamer is not much. */
+    min-height: 9rem;
     overflow: hidden;
   }
 

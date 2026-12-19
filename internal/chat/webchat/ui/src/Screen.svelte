@@ -282,8 +282,22 @@
     flex: 1;
   }
 
+  /* The column is as tall as the grid makes it, never as tall as what is in
+     it: whatever does not fit would hang into the padding the lyrics bar sits
+     in, behind the lyrics. So the QR code takes what the column has to spare
+     (container units), and a last resort clips at the column, not under the
+     bar. */
   .codes {
     justify-content: flex-start;
+    container-type: size;
+    overflow: hidden;
+  }
+
+  /* Room for the caption and a usable constellation below the code; a code
+     smaller than the floor would not scan from across the room. */
+  .codes figure :global(.qr) {
+    width: min(100%, max(9rem, 100cqh - 25rem));
+    margin-inline: auto;
   }
 
   figure {
@@ -372,11 +386,17 @@
     }
 
     .codes {
+      container-type: normal;
+      overflow: visible;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
       /* No remaining height to fill when stacked; the constellation needs
          some all the same. */
       grid-auto-rows: minmax(20rem, auto);
+    }
+
+    .codes figure :global(.qr) {
+      width: 100%;
     }
   }
 </style>
