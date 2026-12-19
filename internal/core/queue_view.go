@@ -75,6 +75,10 @@ func (d *Dispatcher) queueObserver() func(*QueueView) {
 // always publishes rather than diffing, because every caller has just made a
 // change the room is waiting to see.
 func (d *Dispatcher) publishQueue(ctx context.Context) {
+	// Every queue change is a possible taste change: a vote, a request, a song
+	// leaving for Spotify.
+	defer d.publishTaste(ctx)
+
 	observer := d.queueObserver()
 	if observer == nil {
 		return
@@ -296,6 +300,9 @@ func (d *Dispatcher) promotePending(ctx context.Context, trackID string) {
 		return
 	}
 
+	// Its supporters are settled now; the taste map keeps them.
+	d.recordTaste(entry, time.Now())
+
 	d.logger.Debug("Queued a requested track",
 		zap.String("trackID", trackID),
 		zap.String("requestedBy", entry.RequestedBy),
@@ -337,12 +344,12 @@ func (d *Dispatcher) settlePlayingRequest(ctx context.Context, currentTrackID st
 // deduplication, play history and playlist position working. The returned entry
 // lets a caller whose playlist write then fails withdraw it again; it is nil
 // when the track could not be resolved.
-func (d *Dispatcher) enqueueRequest(ctx context.Context, track *Track, requestedBy string) *PendingEntry {
+func (d *Dispatcher) enqueueRequest(ctx context.Context, track *Track, requestedBy, requesterID string) *PendingEntry {
 	if track == nil {
 		return nil
 	}
 
-	entry := d.pending.add(track, requestedBy)
+	entry := d.pending.add(track, requestedBy, requesterID)
 
 	// Votes cast while the song was still waiting on confirmation or approval
 	// land before anyone sees the row, so the queue is already in the right

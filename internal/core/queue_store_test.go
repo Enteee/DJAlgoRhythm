@@ -55,9 +55,9 @@ func savedRoom(t *testing.T) *memoryQueueStore {
 	before.SetQueueStore(saved)
 	before.startQueuePersistence(ctx)
 
-	before.enqueueRequest(ctx, track("a", 3), "ana")
-	before.enqueueRequest(ctx, track("b", 3), "ben")
-	third := before.enqueueRequest(ctx, track("c", 3), "cleo")
+	before.enqueueRequest(ctx, track("a", 3), "ana", "ana")
+	before.enqueueRequest(ctx, track("b", 3), "ben", "ben")
+	third := before.enqueueRequest(ctx, track("c", 3), "cleo", "cleo")
 
 	if err := before.VoteQueueEntry(ctx, third.ID, "u1", VoteUp); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestRequestsAfterARestartCarryOn(t *testing.T) {
 	after := restartedRoom(t, savedRoom(t))
 	restored := after.pending.snapshot()
 
-	fresh := after.enqueueRequest(context.Background(), track("d", 3), "dora")
+	fresh := after.enqueueRequest(context.Background(), track("d", 3), "dora", "dora")
 
 	// No reused IDs, and a tie still goes to whoever asked first.
 	for i := range restored {
@@ -125,7 +125,7 @@ func TestEveryChangeIsSaved(t *testing.T) {
 	dispatcher.startQueuePersistence(ctx)
 	t.Cleanup(func() { dispatcher.stopQueuePersistence(ctx) })
 
-	dispatcher.enqueueRequest(ctx, track("a", 3), "ana")
+	dispatcher.enqueueRequest(ctx, track("a", 3), "ana", "ana")
 	awaitSaved(t, saved, 1)
 
 	dispatcher.pending.promote("a")

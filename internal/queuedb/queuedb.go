@@ -4,6 +4,7 @@ package queuedb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -17,7 +18,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 1
+const queueSchemaVersion = 2
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS queue_entries (
 	url          TEXT    NOT NULL,
 	artwork_url  TEXT    NOT NULL,
 	requested_by TEXT    NOT NULL,
+	requester_id TEXT    NOT NULL DEFAULT '',
 	score        INTEGER NOT NULL,
 	sequence     INTEGER NOT NULL,
 	queued_at_ms INTEGER NOT NULL
@@ -54,7 +56,24 @@ CREATE TABLE IF NOT EXISTS requesters (
 	track_id TEXT NOT NULL,
 	name     TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS taste_songs (
+	position     INTEGER PRIMARY KEY,
+	track_id     TEXT    NOT NULL,
+	title        TEXT    NOT NULL,
+	artist       TEXT    NOT NULL,
+	requester_id TEXT    NOT NULL,
+	supporters   TEXT    NOT NULL,
+	at_ms        INTEGER NOT NULL
+);
 `
+
+// migrations bring an older file up to queueSchemaVersion, indexed by the
+// version they start from. queueSchema creates new tables by itself; these
+// change the ones an older file already has.
+var migrations = map[int]string{
+	// Version 2 ties a request to its requester's user ID, for the taste map.
+	1: "ALTER TABLE queue_entries ADD COLUMN requester_id TEXT NOT NULL DEFAULT ''",
+}
 
 const (
 	counterNextID   = "next_id"
@@ -107,6 +126,15 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("create queue tables: %w", err)
 	}
 
+	// A fresh file (version 0) got the current tables from the schema.
+	if version > 0 {
+		for from := version; from < queueSchemaVersion; from++ {
+			if _, err := db.ExecContext(ctx, migrations[from]); err != nil {
+				return fmt.Errorf("migrate queue database from version %d: %w", from, err)
+			}
+		}
+	}
+
 	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", queueSchemaVersion)); err != nil {
 		return fmt.Errorf("set queue database version: %w", err)
 	}
@@ -125,6 +153,7 @@ var clearQueue = []string{
 	"DELETE FROM queue_votes",
 	"DELETE FROM queue_counters",
 	"DELETE FROM requesters",
+	"DELETE FROM taste_songs",
 }
 
 // SaveQueue replaces the saved queue with this one, in one transaction.
@@ -160,7 +189,11 @@ func writeQueue(ctx context.Context, tx *sql.Tx, queue *core.SavedQueue) error {
 		return err
 	}
 
-	return saveRequesters(ctx, tx, queue.Requesters)
+	if err := saveRequesters(ctx, tx, queue.Requesters); err != nil {
+		return err
+	}
+
+	return saveTaste(ctx, tx, queue.Taste)
 }
 
 func saveEntries(ctx context.Context, tx *sql.Tx, entries []core.PendingEntry) error {
@@ -170,11 +203,11 @@ func saveEntries(ctx context.Context, tx *sql.Tx, entries []core.PendingEntry) e
 
 		if _, err := tx.ExecContext(ctx, `INSERT INTO queue_entries
 			(position, entry_id, track_id, title, artist, album, year, duration_ms, url, artwork_url,
-			 requested_by, score, sequence, queued_at_ms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 requested_by, requester_id, score, sequence, queued_at_ms)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			position, entry.ID, track.ID, track.Title, track.Artist, track.Album, track.Year,
 			track.Duration.Milliseconds(), track.URL, track.ArtworkURL,
-			entry.RequestedBy, entry.Score, entry.Sequence, entry.QueuedAt.UnixMilli()); err != nil {
+			entry.RequestedBy, entry.RequesterID, entry.Score, entry.Sequence, entry.QueuedAt.UnixMilli()); err != nil {
 			return fmt.Errorf("save queue entry %s: %w", entry.ID, err)
 		}
 
@@ -232,12 +265,16 @@ func (s *DB) LoadQueue(ctx context.Context) (*core.SavedQueue, error) {
 		return nil, err
 	}
 
+	if queue.Taste, err = s.loadTaste(ctx); err != nil {
+		return nil, err
+	}
+
 	return queue, nil
 }
 
 func (s *DB) loadEntries(ctx context.Context) ([]core.PendingEntry, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT entry_id, track_id, title, artist, album, year, duration_ms,
-		url, artwork_url, requested_by, score, sequence, queued_at_ms
+		url, artwork_url, requested_by, requester_id, score, sequence, queued_at_ms
 		FROM queue_entries ORDER BY position`)
 	if err != nil {
 		return nil, fmt.Errorf("read queue entries: %w", err)
@@ -255,7 +292,7 @@ func (s *DB) loadEntries(ctx context.Context) ([]core.PendingEntry, error) {
 
 		track := &entry.Track
 		if err := rows.Scan(&entry.ID, &track.ID, &track.Title, &track.Artist, &track.Album, &track.Year,
-			&durationMs, &track.URL, &track.ArtworkURL, &entry.RequestedBy, &entry.Score, &entry.Sequence,
+			&durationMs, &track.URL, &track.ArtworkURL, &entry.RequestedBy, &entry.RequesterID, &entry.Score, &entry.Sequence,
 			&queuedAtMs); err != nil {
 			return nil, fmt.Errorf("read a queue entry: %w", err)
 		}
@@ -362,4 +399,60 @@ func (s *DB) loadRequesters(ctx context.Context) ([]core.Requester, error) {
 	}
 
 	return requesters, nil
+}
+
+func saveTaste(ctx context.Context, tx *sql.Tx, songs []core.TasteSong) error {
+	for position := range songs {
+		song := &songs[position]
+
+		supporters, err := json.Marshal(song.Supporters)
+		if err != nil {
+			return fmt.Errorf("encode supporters of %s: %w", song.TrackID, err)
+		}
+
+		if _, err := tx.ExecContext(ctx, `INSERT INTO taste_songs
+			(position, track_id, title, artist, requester_id, supporters, at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			position, song.TrackID, song.Title, song.Artist, song.RequesterID, string(supporters),
+			song.At.UnixMilli()); err != nil {
+			return fmt.Errorf("save taste of %s: %w", song.TrackID, err)
+		}
+	}
+
+	return nil
+}
+
+func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT track_id, title, artist, requester_id, supporters, at_ms
+		FROM taste_songs ORDER BY position`)
+	if err != nil {
+		return nil, fmt.Errorf("read taste: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var songs []core.TasteSong
+
+	for rows.Next() {
+		var (
+			song       core.TasteSong
+			supporters string
+			atMs       int64
+		)
+
+		if err := rows.Scan(&song.TrackID, &song.Title, &song.Artist, &song.RequesterID, &supporters, &atMs); err != nil {
+			return nil, fmt.Errorf("read a taste song: %w", err)
+		}
+
+		if err := json.Unmarshal([]byte(supporters), &song.Supporters); err != nil {
+			return nil, fmt.Errorf("decode supporters of %s: %w", song.TrackID, err)
+		}
+
+		song.At = time.UnixMilli(atMs)
+		songs = append(songs, song)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read taste: %w", err)
+	}
+
+	return songs, nil
 }

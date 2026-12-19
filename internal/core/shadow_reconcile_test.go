@@ -224,7 +224,7 @@ func TestASkipAndTheFillerCannotBothQueueATrack(t *testing.T) {
 	spotify := &spotifyStub{remaining: 5 * time.Second}
 	dispatcher := newQueueTestDispatcher(t, spotify)
 	dispatcher.config.App.QueuePushLeadSecs = DefaultQueuePushLeadSecs
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 
 	reentered := false
 	spotify.onAddToQueue = func() {

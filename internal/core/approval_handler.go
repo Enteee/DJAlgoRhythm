@@ -413,7 +413,7 @@ func (d *Dispatcher) executePlaylistAddAfterApproval(
 	// Show it in the room's queue now that it has been approved. A request we
 	// cannot describe is refused, for the same reason as on the direct path: an
 	// entry nobody can see is an entry nobody can vote on or take out.
-	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName, originalMsg.SenderID)
 	if entry == nil {
 		d.releaseRequest(trackID)
 		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))

@@ -147,7 +147,15 @@ export default {
   'notice.nowAdmin': 'Du bist jetzt Admin.',
   'notice.noLongerAdmin': 'Du bist nicht mehr Admin.',
   'screen.online': { one: '{count} online', other: '{count} online' },
-  'screen.onlineMore': '+{count} weitere',
+  'screen.awardTwins': {
+    one: 'Geschmackszwillinge: {a} & {b}, {count} gemeinsamer Song',
+    other: 'Geschmackszwillinge: {a} & {b}, {count} gemeinsame Songs',
+  },
+  'screen.awardBridge': { one: 'Die Brücke: {name} verbindet {count} Crew', other: 'Die Brücke: {name} verbindet {count} Crews' },
+  'screen.awardTrendsetter': {
+    one: 'Trendsetter: {name}, {count} Upvote für „{title}“',
+    other: 'Trendsetter: {name}, {count} Upvotes, die meisten für „{title}“',
+  },
   'error.unknownUser': 'Diese Person ist nicht mehr da.',
   'error.ownRole': 'Deine eigene Rolle kannst du nicht ändern.',
   'error.linkAdmin': 'Admins mit dem Admin-Link können nicht entfernt werden.',

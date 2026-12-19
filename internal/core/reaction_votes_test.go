@@ -76,7 +76,7 @@ func newReactionTestDispatcher(t *testing.T) (*Dispatcher, *chattest.FakeFronten
 func TestReactingToARequestVotesTheSongUp(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	entry := dispatcher.pending.add(track("wanted", 3), "ana")
+	entry := dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 
 	if !frontend.Reacted(context.Background(), chat.ReactionEvent{
@@ -105,7 +105,7 @@ func TestReactingToARequestVotesTheSongUp(t *testing.T) {
 func TestReactingToTheBotsReplyVotesTheSameSong(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 	dispatcher.rememberTrackMessage("msg-reply", "wanted")
 
@@ -126,7 +126,7 @@ func TestReactingToTheBotsReplyVotesTheSameSong(t *testing.T) {
 func TestRemovingAReactionClearsTheVote(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 
 	frontend.Reacted(context.Background(), chat.ReactionEvent{
@@ -152,7 +152,7 @@ func TestRemovingAReactionClearsTheVote(t *testing.T) {
 func TestAnUnrelatedReactionLeavesAVoteAlone(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	entry := dispatcher.pending.add(track("wanted", 3), "ana")
+	entry := dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 
 	// Voted in the panel, not by reacting.
@@ -175,7 +175,7 @@ func TestAnUnrelatedReactionLeavesAVoteAlone(t *testing.T) {
 func TestReactingTwiceIsStillOneVote(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 
 	frontend.Reacted(context.Background(), chat.ReactionEvent{
@@ -195,7 +195,7 @@ func TestReactingTwiceIsStillOneVote(t *testing.T) {
 func TestChangingYourMindFlipsTheVote(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 
 	frontend.Reacted(context.Background(), chat.ReactionEvent{
@@ -215,7 +215,7 @@ func TestChangingYourMindFlipsTheVote(t *testing.T) {
 func TestReactingToAnUnrelatedMessageDoesNothing(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 
 	frontend.Reacted(context.Background(), chat.ReactionEvent{
 		MessageID: "someone-said-hello", UserID: "ben", Emoji: "🔥", Emojis: []string{"🔥"},
@@ -243,8 +243,8 @@ func TestReactingToACommittedTrackIsHarmless(t *testing.T) {
 func TestReactionVotesReorderTheQueue(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("first", 3), "ana")
-	dispatcher.pending.add(track("second", 3), "ben")
+	dispatcher.pending.add(track("first", 3), "ana", "ana")
+	dispatcher.pending.add(track("second", 3), "ben", "ben")
 	dispatcher.rememberTrackMessage("msg-second", "second")
 
 	frontend.Reacted(context.Background(), chat.ReactionEvent{
@@ -278,7 +278,7 @@ func TestVotesCastBeforeApprovalAreNotLost(t *testing.T) {
 	})
 
 	// Approved: the entry is created now.
-	entry := dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+	entry := dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana", "ana")
 	if entry == nil {
 		t.Fatal("the request produced no queue entry")
 	}
@@ -297,7 +297,7 @@ func TestHeldDownvotesArriveToo(t *testing.T) {
 		MessageID: "msg-request", UserID: "ben", Emoji: "💩", Emojis: []string{"💩"},
 	})
 
-	dispatcher.enqueueRequest(context.Background(), track("unwanted", 3), "ana")
+	dispatcher.enqueueRequest(context.Background(), track("unwanted", 3), "ana", "ana")
 
 	if got := dispatcher.pending.snapshot()[0].Score; got != -1 {
 		t.Fatalf("score on arrival = %d, want the held downvote applied", got)
@@ -317,7 +317,7 @@ func TestTakingAHeldVoteBackBeforeApprovalDropsIt(t *testing.T) {
 		MessageID: "msg-request", UserID: "ben", Emoji: "👍", Emojis: nil,
 	})
 
-	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana", "ana")
 
 	if got := dispatcher.pending.snapshot()[0].Score; got != 0 {
 		t.Fatalf("score on arrival = %d, want the retracted vote to have stayed gone", got)
@@ -336,7 +336,7 @@ func TestVotesHeldBeforeTheTrackIsEvenKnown(t *testing.T) {
 
 	// The requester confirms, so the wish now has a track.
 	dispatcher.rememberTrackMessage("msg-wish", "wanted")
-	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana", "ana")
 
 	if got := dispatcher.pending.snapshot()[0].Score; got != 1 {
 		t.Fatalf("score on arrival = %d, want the vote cast before the song was known", got)
@@ -349,7 +349,7 @@ func TestVotesHeldBeforeTheTrackIsEvenKnown(t *testing.T) {
 func TestOneVoteWhicheverMessageYouReactTo(t *testing.T) {
 	dispatcher, frontend := newReactionTestDispatcher(t)
 
-	dispatcher.pending.add(track("wanted", 3), "ana")
+	dispatcher.pending.add(track("wanted", 3), "ana", "ana")
 	dispatcher.rememberTrackMessage("msg-request", "wanted")
 	dispatcher.rememberTrackMessage("msg-reply", "wanted")
 
@@ -380,7 +380,7 @@ func TestHeldVotesAreAlsoOnePerPerson(t *testing.T) {
 		frontend.Reacted(context.Background(), ev)
 	}
 
-	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana")
+	dispatcher.enqueueRequest(context.Background(), track("wanted", 3), "ana", "ana")
 
 	if got := dispatcher.pending.snapshot()[0].Score; got != 1 {
 		t.Fatalf("score after one person piling on emoji across both messages = %d, want 1", got)

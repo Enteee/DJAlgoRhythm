@@ -144,7 +144,15 @@ export default {
   'notice.nowAdmin': 'Ora sei admin.',
   'notice.noLongerAdmin': 'Non sei più admin.',
   'screen.online': { one: '{count} online', other: '{count} online' },
-  'screen.onlineMore': '+{count} altri',
+  'screen.awardTwins': {
+    one: 'Gemelli di gusto: {a} e {b}, {count} canzone in comune',
+    other: 'Gemelli di gusto: {a} e {b}, {count} canzoni in comune',
+  },
+  'screen.awardBridge': { one: 'Il ponte: {name} unisce {count} crew', other: 'Il ponte: {name} unisce {count} crew' },
+  'screen.awardTrendsetter': {
+    one: 'Trendsetter: {name}, {count} voto per «{title}»',
+    other: 'Trendsetter: {name}, {count} voti, soprattutto per «{title}»',
+  },
   'error.unknownUser': 'Questa persona è uscita.',
   'error.ownRole': 'Non puoi cambiare il tuo ruolo.',
   'error.linkAdmin': 'Gli admin entrati con il link admin non possono essere rimossi.',

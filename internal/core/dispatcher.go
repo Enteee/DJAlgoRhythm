@@ -61,6 +61,8 @@ type Dispatcher struct {
 	// them: once handed to Spotify a track is immovable.
 	pending *pendingQueue
 	queue   queueState
+	// taste is who stood behind which songs, for the big screen's taste map.
+	taste tasteState
 
 	// queueStore keeps the waiting requests across restarts; nil keeps them
 	// in memory only.

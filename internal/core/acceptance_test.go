@@ -95,11 +95,11 @@ func TestADeniedRequestReleasesItsClaim(t *testing.T) {
 func TestThePendingQueueRefusesADuplicateTrack(t *testing.T) {
 	queue := newPendingQueue()
 
-	if entry := queue.add(track("wanted", 3), "ana"); entry == nil {
+	if entry := queue.add(track("wanted", 3), "ana", "ana"); entry == nil {
 		t.Fatal("the first request was refused")
 	}
 
-	if entry := queue.add(track("wanted", 3), "ben"); entry != nil {
+	if entry := queue.add(track("wanted", 3), "ben", "ben"); entry != nil {
 		t.Fatalf("a second entry for the same track was accepted as %q", entry.ID)
 	}
 
@@ -125,7 +125,7 @@ func TestARequestWeCannotDescribeIsRefused(t *testing.T) {
 		t.Fatalf("resolveTrack returned %+v for a track Spotify would not describe", resolved)
 	}
 
-	if entry := dispatcher.enqueueRequest(context.Background(), nil, "ana"); entry != nil {
+	if entry := dispatcher.enqueueRequest(context.Background(), nil, "ana", "ana"); entry != nil {
 		t.Fatal("a nil track produced a queue entry")
 	}
 
@@ -148,7 +148,7 @@ func TestARemovalDuringAPushIsRefusedRatherThanIgnored(t *testing.T) {
 	spotify := &spotifyStub{remaining: 5 * time.Second}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	entry := dispatcher.pending.add(track("doomed", 3), "ana")
+	entry := dispatcher.pending.add(track("doomed", 3), "ana", "ana")
 
 	var (
 		removeErr  error
@@ -191,8 +191,8 @@ func TestPlayNextHandsTheTrackOverAndLocksIt(t *testing.T) {
 	spotify := &spotifyStub{remaining: time.Minute, playlist: playlistOf("p1", "p2")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	dispatcher.pending.add(track("first", 3), "ana")
-	chosen := dispatcher.pending.add(track("chosen", 3), "ben")
+	dispatcher.pending.add(track("first", 3), "ana", "ana")
+	chosen := dispatcher.pending.add(track("chosen", 3), "ben", "ben")
 
 	if err := dispatcher.PlayQueueEntryNext(context.Background(), chosen.ID); err != nil {
 		t.Fatalf("PlayQueueEntryNext: %v", err)
@@ -252,7 +252,7 @@ func TestPlayNextIsHonestWhenSomethingIsAlreadyQueued(t *testing.T) {
 	// Something of ours is already with Spotify.
 	dispatcher.addToShadowQueue(track("already", 3), sourceWalk, "playing")
 
-	chosen := dispatcher.pending.add(track("chosen", 3), "ben")
+	chosen := dispatcher.pending.add(track("chosen", 3), "ben", "ben")
 
 	if err := dispatcher.PlayQueueEntryNext(context.Background(), chosen.ID); err != nil {
 		t.Fatalf("PlayQueueEntryNext: %v", err)

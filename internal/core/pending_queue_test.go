@@ -46,9 +46,9 @@ func assertOrder(t *testing.T, queue *pendingQueue, want ...string) {
 
 func TestPendingQueueKeepsInsertionOrderWithoutVotes(t *testing.T) {
 	queue := newPendingQueue()
-	queue.add(track("a", 3), "ana")
-	queue.add(track("b", 3), "ben")
-	queue.add(track("c", 3), "cleo")
+	queue.add(track("a", 3), "ana", "ana")
+	queue.add(track("b", 3), "ben", "ben")
+	queue.add(track("c", 3), "cleo", "cleo")
 
 	// A room where nobody votes has to behave like a plain queue, or requests
 	// would appear to be reordered at random.
@@ -57,9 +57,9 @@ func TestPendingQueueKeepsInsertionOrderWithoutVotes(t *testing.T) {
 
 func TestPendingQueueOrdersByScoreThenInsertion(t *testing.T) {
 	queue := newPendingQueue()
-	queue.add(track("a", 3), "ana")
-	entryB := queue.add(track("b", 3), "ben")
-	entryC := queue.add(track("c", 3), "cleo")
+	queue.add(track("a", 3), "ana", "ana")
+	entryB := queue.add(track("b", 3), "ben", "ben")
+	entryC := queue.add(track("c", 3), "cleo", "cleo")
 
 	if err := queue.vote(entryC.ID, "u1", VoteUp); err != nil {
 		t.Fatalf("vote: %v", err)
@@ -77,8 +77,8 @@ func TestPendingQueueOrdersByScoreThenInsertion(t *testing.T) {
 
 func TestPendingQueueDownvoteSinksButDoesNotRemove(t *testing.T) {
 	queue := newPendingQueue()
-	entryA := queue.add(track("a", 3), "ana")
-	queue.add(track("b", 3), "ben")
+	entryA := queue.add(track("a", 3), "ana", "ana")
+	queue.add(track("b", 3), "ben", "ben")
 
 	if err := queue.vote(entryA.ID, "u1", VoteDown); err != nil {
 		t.Fatalf("vote: %v", err)
@@ -90,7 +90,7 @@ func TestPendingQueueDownvoteSinksButDoesNotRemove(t *testing.T) {
 
 func TestPendingQueueVoteIsOnePerUserAndToggles(t *testing.T) {
 	queue := newPendingQueue()
-	entry := queue.add(track("a", 3), "ana")
+	entry := queue.add(track("a", 3), "ana", "ana")
 
 	for range 3 {
 		if err := queue.vote(entry.ID, "u1", VoteUp); err != nil {
@@ -120,7 +120,7 @@ func TestPendingQueueVoteIsOnePerUserAndToggles(t *testing.T) {
 
 func TestPendingQueueRejectsUnknownEntryAndBadVote(t *testing.T) {
 	queue := newPendingQueue()
-	entry := queue.add(track("a", 3), "ana")
+	entry := queue.add(track("a", 3), "ana", "ana")
 
 	if err := queue.vote("nope", "u1", VoteUp); !errors.Is(err, ErrUnknownQueueEntry) {
 		t.Fatalf("vote on unknown entry = %v, want ErrUnknownQueueEntry", err)
@@ -133,8 +133,8 @@ func TestPendingQueueRejectsUnknownEntryAndBadVote(t *testing.T) {
 
 func TestPendingQueueRemoveByID(t *testing.T) {
 	queue := newPendingQueue()
-	queue.add(track("a", 3), "ana")
-	entryB := queue.add(track("b", 3), "ben")
+	queue.add(track("a", 3), "ana", "ana")
+	entryB := queue.add(track("b", 3), "ben", "ben")
 
 	removed, err := queue.remove(entryB.ID)
 	if err != nil {
@@ -154,8 +154,8 @@ func TestPendingQueueRemoveByID(t *testing.T) {
 
 func TestPendingQueuePromoteRemovesOnlyTheQueuedTrack(t *testing.T) {
 	queue := newPendingQueue()
-	queue.add(track("a", 3), "ana")
-	queue.add(track("b", 3), "ben")
+	queue.add(track("a", 3), "ana", "ana")
+	queue.add(track("b", 3), "ben", "ben")
 
 	if got := queue.promote("a"); got == nil || got.Track.ID != "a" {
 		t.Fatalf("promote(a) = %v, want the entry for a", got)
@@ -172,8 +172,8 @@ func TestPendingQueuePromoteRemovesOnlyTheQueuedTrack(t *testing.T) {
 
 func TestPendingQueueTracksFollowsVotedOrder(t *testing.T) {
 	queue := newPendingQueue()
-	queue.add(track("a", 3), "ana")
-	entryB := queue.add(track("b", 3), "ben")
+	queue.add(track("a", 3), "ana", "ana")
+	entryB := queue.add(track("b", 3), "ben", "ben")
 
 	if err := queue.vote(entryB.ID, "u1", VoteUp); err != nil {
 		t.Fatalf("vote: %v", err)
@@ -191,7 +191,7 @@ func TestPendingQueueTracksFollowsVotedOrder(t *testing.T) {
 
 func TestPendingQueueSnapshotIsACopy(t *testing.T) {
 	queue := newPendingQueue()
-	entry := queue.add(track("a", 3), "ana")
+	entry := queue.add(track("a", 3), "ana", "ana")
 
 	if err := queue.vote(entry.ID, "u1", VoteUp); err != nil {
 		t.Fatalf("vote: %v", err)

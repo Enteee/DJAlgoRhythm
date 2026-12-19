@@ -97,7 +97,7 @@ func (a *anthropicCompleter) model() string {
 
 // maxTokens is the room each question gets to answer in.
 //
-// A switch rather than a map so that exhaustive refuses a seventh question
+// A switch rather than a map so that exhaustive refuses an eighth question
 // nobody has budgeted for. No temperature appears here, and none can: the
 // Messages API rejects temperature, top_p and top_k outright from API version
 // 2026-10-21, and this SDK does not offer the fields at all.
@@ -105,7 +105,7 @@ func (a *anthropicCompleter) maxTokens(kind callKind) int64 {
 	switch kind {
 	case callChatter, callPriority, callHelp:
 		return anthropicMaxTokensClassify
-	case callMood:
+	case callMood, callCrewName:
 		return anthropicMaxTokensMood
 	case callRanking:
 		return anthropicMaxTokensRanking
@@ -126,7 +126,7 @@ func (a *anthropicCompleter) complete(ctx context.Context, req completion) (stri
 		Messages: []anthropic.MessageParam{
 			anthropic.NewUserMessage(anthropic.NewTextBlock(req.user)),
 		},
-		// None of these six questions is hard, and effort is what this API
+		// None of these seven questions is hard, and effort is what this API
 		// offers in place of a temperature.
 		OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffortLow},
 	})
@@ -144,7 +144,7 @@ func (a *anthropicCompleter) complete(ctx context.Context, req completion) (stri
 // the reasoning rather than from the JSON object it was promised.
 //
 // An empty answer is an error rather than an empty string on purpose. It is
-// what a budget spent entirely on thinking looks like, and every one of the six
+// what a budget spent entirely on thinking looks like, and every one of the seven
 // callers reads an empty reply as a graceful failure -- the classifiers as "no",
 // the mood as "play something generic". Naming the stop reason here is the
 // difference between one diagnosable line and a bot that has quietly stopped

@@ -58,6 +58,14 @@ class Room {
    */
   queue = $state([]);
   /**
+   * The room's taste map for the big screen: who stood behind which songs,
+   * the links and crews that makes, and the awards. A snapshot in hello and
+   * whole on every change, like the queue.
+   *
+   * @type {{songs: Array<object>, edges: Array<object>, crews: Array<object>, awards: Array<object>} | null}
+   */
+  taste = $state(null);
+  /**
    * Whether the bot is logged into Spotify. loginUrl is only ever sent to
    * administrators, who get the button that starts the login.
    *
@@ -209,6 +217,9 @@ class Room {
       case 'queue':
         this.queue = event.queue?.entries ?? [];
         break;
+      case 'taste':
+        this.taste = event.taste ?? null;
+        break;
       case 'lyrics':
         this.lyrics = event.lyrics ?? null;
         break;
@@ -266,6 +277,9 @@ class Room {
     }
     if (event.queue) {
       this.queue = event.queue.entries ?? [];
+    }
+    if (event.taste) {
+      this.taste = event.taste;
     }
     if (event.lyrics) {
       this.lyrics = event.lyrics;

@@ -259,3 +259,21 @@ NOT HELP, in other languages:
 
 IMPORTANT: Only mark as TRUE when explicitly asking for help/instructions. Default to FALSE when uncertain.`
 }
+
+func buildCrewNamePrompt() string {
+	return `You name groups of guests at a party by the music they share, for the big screen.
+
+Reply with a name of one to three words for the group, playful and warm, never mocking.
+Build it from genre, era, mood or dance words that read the same in English, German,
+French and Italian, because everyone in the room reads the screen in their own language.
+Never use an artist's, a band's or a song's name, and never use a real person's name.
+
+Respond with just the name: no quotes, no punctuation, no explanation.
+
+Examples:
+- Disco Revival
+- Synth Night Owls
+- Indie Heartbreak
+- Bass Brigade
+- Retro Groove`
+}

@@ -46,6 +46,15 @@ export default {
   'screen.wifiTitle': 'Is WLAN',
   'screen.wifiAlt': 'QR-Code fürs WLAN {ssid}',
   'screen.wifiHint': 'Scanne und verbinde. De Chat gaht vo sälber uf, susch uf „Im Netzwerk aamälde“ tippe.',
+  'screen.awardTwins': {
+    one: 'Gschmackszwilling: {a} & {b}, {count} gmeinsame Song',
+    other: 'Gschmackszwilling: {a} & {b}, {count} gmeinsami Songs',
+  },
+  'screen.awardBridge': { one: 'D Brugg: {name} verbindet {count} Crew', other: 'D Brugg: {name} verbindet {count} Crews' },
+  'screen.awardTrendsetter': {
+    one: 'Trendsetter: {name}, {count} Upvote für „{title}“',
+    other: 'Trendsetter: {name}, {count} Upvotes, di meischte für „{title}“',
+  },
   'wifi.name': 'Netzwerk',
   'wifi.password': 'Passwort',
 

@@ -153,6 +153,8 @@ type Hub struct {
 	nowPlaying *wireNowPlaying
 	// queue is the latest queue snapshot, kept here for the same reason.
 	queue *wireQueue
+	// taste is the latest taste map, for the same reason.
+	taste *wireTaste
 	// lyrics and playback are the latest snapshots, for the same reason.
 	lyrics   *wireLyrics
 	playback *wirePlayback
@@ -556,6 +558,19 @@ func (h *Hub) publishQueue(queue *wireQueue) {
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventQueue, Queue: queue})
+}
+
+// publishTaste records the latest taste map and sends it to every client,
+// serialized like publishQueue.
+func (h *Hub) publishTaste(taste *wireTaste) {
+	h.publishMu.Lock()
+	defer h.publishMu.Unlock()
+
+	h.mu.Lock()
+	h.taste = taste
+	h.mu.Unlock()
+
+	h.broadcast(&serverEvent{Type: eventTaste, Taste: taste})
 }
 
 // spotifyStatus renders the login state for one viewer.

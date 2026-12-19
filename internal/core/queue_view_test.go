@@ -45,7 +45,7 @@ func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 	dispatcher.addToShadowQueue(track("committed-1", 3), sourceWalk, "")
 	dispatcher.addToShadowQueue(track("committed-2", 4), sourceWalk, "")
 	dispatcher.rememberRequester("committed-1", "ana")
-	dispatcher.pending.add(track("pending-1", 2), "ben")
+	dispatcher.pending.add(track("pending-1", 2), "ben", "ben")
 
 	view := dispatcher.QueueSnapshot(context.Background())
 
@@ -80,7 +80,7 @@ func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 func TestQueueSnapshotSurvivesAStoppedPlayer(t *testing.T) {
 	spotify := &spotifyStub{remainingErr: errors.New("nothing is playing")}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.pending.add(track("pending-1", 2), "ben")
+	dispatcher.pending.add(track("pending-1", 2), "ben", "ben")
 
 	view := dispatcher.QueueSnapshot(context.Background())
 
@@ -119,8 +119,8 @@ func TestQueueSnapshotCachesTheCommittedHead(t *testing.T) {
 
 func TestVoteQueueEntryPublishesTheNewOrder(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.pending.add(track("a", 3), "ana")
-	entryB := dispatcher.pending.add(track("b", 3), "ben")
+	dispatcher.pending.add(track("a", 3), "ana", "ana")
+	entryB := dispatcher.pending.add(track("b", 3), "ben", "ben")
 
 	var published []*QueueView
 
@@ -159,8 +159,8 @@ func TestVoteQueueEntryRejectsCommittedAndUnknownEntries(t *testing.T) {
 
 func TestRemoveQueueEntryDropsItFromPlayback(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	entry := dispatcher.pending.add(track("a", 3), "ana")
-	dispatcher.pending.add(track("b", 3), "ben")
+	entry := dispatcher.pending.add(track("a", 3), "ana", "ana")
+	dispatcher.pending.add(track("b", 3), "ben", "ben")
 
 	if err := dispatcher.RemoveQueueEntry(context.Background(), entry.ID); err != nil {
 		t.Fatalf("RemoveQueueEntry: %v", err)
@@ -175,7 +175,7 @@ func TestRemoveQueueEntryDropsItFromPlayback(t *testing.T) {
 
 func TestPromotePendingPublishesAndFreesTheEntry(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.pending.add(track("a", 3), "ana")
+	dispatcher.pending.add(track("a", 3), "ana", "ana")
 
 	var published int
 
@@ -203,7 +203,7 @@ func TestPromotePendingPublishesAndFreesTheEntry(t *testing.T) {
 func TestEnqueueRequestWithdrawsCleanly(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
 
-	entry := dispatcher.enqueueRequest(context.Background(), track("a", 3), "ana")
+	entry := dispatcher.enqueueRequest(context.Background(), track("a", 3), "ana", "ana")
 
 	if entry == nil {
 		t.Fatal("enqueueRequest returned nil for a resolved track")
@@ -218,7 +218,7 @@ func TestEnqueueRequestWithdrawsCleanly(t *testing.T) {
 	}
 
 	// An unresolved track costs a queue row, not the request.
-	if dispatcher.enqueueRequest(context.Background(), nil, "ana") != nil {
+	if dispatcher.enqueueRequest(context.Background(), nil, "ana", "ana") != nil {
 		t.Fatal("enqueueRequest(nil) returned an entry")
 	}
 }
@@ -239,7 +239,7 @@ func TestSkipCurrentTrackSurfacesTheMissingDevice(t *testing.T) {
 func TestQueueObserverIsOptional(t *testing.T) {
 	spotify := &spotifyStub{}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.pending.add(track("a", 3), "ana")
+	dispatcher.pending.add(track("a", 3), "ana", "ana")
 
 	// A frontend that registers no observer must not pay for the Spotify reads
 	// behind a view nobody will see.
@@ -252,8 +252,8 @@ func TestQueueObserverIsOptional(t *testing.T) {
 
 func TestQueueFillerDrainsRequestsBeforeThePlaylist(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
-	dispatcher.pending.add(track("requested-1", 3), "ana")
-	dispatcher.pending.add(track("requested-2", 3), "ben")
+	dispatcher.pending.add(track("requested-1", 3), "ana", "ana")
+	dispatcher.pending.add(track("requested-2", 3), "ben", "ben")
 
 	// This is what makes voting affect playback rather than only the display:
 	// the one place that decides what to queue next reads the pending order
@@ -304,7 +304,7 @@ func TestQueueFillerFallsBackToThePlaylistWhenNothingIsRequested(t *testing.T) {
 func TestCommittedHeadShowsOnlyWhatWeQueued(t *testing.T) {
 	dispatcher := newQueueTestDispatcher(t, &spotifyStub{remaining: time.Minute})
 	dispatcher.addToShadowQueue(track("ours", 3), sourceWalk, "")
-	dispatcher.pending.add(track("requested", 3), "ana")
+	dispatcher.pending.add(track("requested", 3), "ana", "ana")
 
 	view := dispatcher.QueueSnapshot(context.Background())
 
@@ -325,7 +325,7 @@ func TestCommittedHeadShowsOnlyWhatWeQueued(t *testing.T) {
 func TestSkipQueuesTheRoomsChoiceBeforeAdvancing(t *testing.T) {
 	spotify := &spotifyStub{activeDevice: true}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.pending.add(track("voted-up", 3), "ana")
+	dispatcher.pending.add(track("voted-up", 3), "ana", "ana")
 
 	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
 		t.Fatalf("SkipCurrentTrack: %v", err)
@@ -351,7 +351,7 @@ func TestSkipDoesNotStackTracksOnTheQueue(t *testing.T) {
 	spotify := &spotifyStub{activeDevice: true}
 	dispatcher := newQueueTestDispatcher(t, spotify)
 	dispatcher.addToShadowQueue(track("already-queued", 3), sourceWalk, "")
-	dispatcher.pending.add(track("requested", 3), "ana")
+	dispatcher.pending.add(track("requested", 3), "ana", "ana")
 
 	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
 		t.Fatalf("SkipCurrentTrack: %v", err)

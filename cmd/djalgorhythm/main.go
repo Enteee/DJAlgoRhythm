@@ -431,9 +431,10 @@ func initializeServices(ctx context.Context) (*services, error) {
 	}
 
 	// The playback polls stay idle until something registers interest, which is
-	// what these two do.
+	// what these do.
 	dispatcher.SetNowPlayingObserver(selected.nowPlayingTo)
 	dispatcher.SetQueueObserver(selected.queueTo)
+	dispatcher.SetTasteObserver(selected.tasteTo)
 	selected.controlWith(dispatcher)
 
 	return &services{
@@ -455,6 +456,7 @@ type chatFrontend struct {
 	mounts       []httpserver.Mount
 	nowPlayingTo func(*core.NowPlaying)
 	queueTo      func(*core.QueueView)
+	tasteTo      func(*core.TasteView)
 	// controlWith hands the frontend the dispatcher once it exists, which is how
 	// the queue panel's vote, remove and skip buttons reach playback.
 	controlWith func(webchat.QueueController)
@@ -536,6 +538,7 @@ func createWebchatFrontend(position playback.Source) (*chatFrontend, error) {
 		mounts:       mounts,
 		nowPlayingTo: frontend.UpdateNowPlaying,
 		queueTo:      frontend.UpdateQueue,
+		tasteTo:      frontend.UpdateTaste,
 		controlWith:  frontend.SetQueueController,
 	}, nil
 }

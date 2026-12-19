@@ -170,6 +170,8 @@ type LLMProvider interface {
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []Track) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
+	// NameCrew gives a group of guests a short name from the songs they share.
+	NameCrew(ctx context.Context, tracks []Track) (string, error)
 }
 
 // DedupStore defines the interface for a deduplication store to prevent duplicate track additions.

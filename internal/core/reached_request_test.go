@@ -16,7 +16,7 @@ func TestARequestSpotifyReachesThroughThePlaylistPlaysOnce(t *testing.T) {
 	spotify := &spotifyStub{playlist: playlistOf("p1", "requested")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 	dispatcher.committed.commit("p1", commitReasonQueued, true)
-	dispatcher.enqueueRequest(context.Background(), track("requested", 3), "guest")
+	dispatcher.enqueueRequest(context.Background(), track("requested", 3), "guest", "guest")
 
 	// Spotify is playing the request, nearly over: the moment of the push.
 	spotify.currentTrackID = "requested"

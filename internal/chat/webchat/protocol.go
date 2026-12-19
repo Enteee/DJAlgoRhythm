@@ -58,6 +58,8 @@ const (
 	eventLyrics = "lyrics"
 	// eventPlayback carries where in the playing track playback is.
 	eventPlayback = "playback"
+	// eventTaste carries the room's taste map for the big screen.
+	eventTaste = "taste"
 )
 
 // Client-to-server envelope types.
@@ -220,6 +222,51 @@ type wireQueue struct {
 	Entries []wireQueueEntry `json:"entries"`
 }
 
+// wireTaste is the room's taste map: who stood behind which songs, who that
+// links, the crews it forms and the awards they earn. Every list is always
+// present, so the client never has to tell missing from empty.
+type wireTaste struct {
+	Songs  []wireTasteSong  `json:"songs"`
+	Edges  []wireTasteEdge  `json:"edges"`
+	Crews  []wireTasteCrew  `json:"crews"`
+	Awards []wireTasteAward `json:"awards"`
+}
+
+// wireTasteSong is one song and its supporters, requester first.
+type wireTasteSong struct {
+	// TrackID matches nowPlaying's trackId, which is how the screen knows
+	// whose song is playing.
+	TrackID    string   `json:"trackId"`
+	Title      string   `json:"title"`
+	Artist     string   `json:"artist"`
+	Requester  string   `json:"requester,omitempty"`
+	Supporters []string `json:"supporters"`
+}
+
+// wireTasteEdge links two user IDs who supported the same songs.
+type wireTasteEdge struct {
+	A        string   `json:"a"`
+	B        string   `json:"b"`
+	Weight   int      `json:"weight"`
+	TrackIDs []string `json:"trackIds"`
+}
+
+// wireTasteCrew is a group with overlapping taste. Name is empty until the
+// AI has named it.
+type wireTasteCrew struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Members []string `json:"members"`
+}
+
+// wireTasteAward is one title for the awards ticker.
+type wireTasteAward struct {
+	Kind    string   `json:"kind"`
+	UserIDs []string `json:"userIds"`
+	TrackID string   `json:"trackId,omitempty"`
+	Count   int      `json:"count"`
+}
+
 // inviteLinks holds the join URLs shown in the UI. Guests only ever receive
 // Guest; Admin is populated for administrators.
 type inviteLinks struct {
@@ -265,6 +312,8 @@ type serverEvent struct {
 	// for the same reason: a client that dropped an event must not be left with
 	// a stale list.
 	Queue *wireQueue `json:"queue,omitempty"`
+	// Taste is sent in hello and re-broadcast whole on change, like Queue.
+	Taste *wireTaste `json:"taste,omitempty"`
 	// Spotify is sent in hello and whenever the login state changes.
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.

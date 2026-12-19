@@ -200,7 +200,7 @@ func TestAutodjStandsDownWhenTheRoomSuppliesMusic(t *testing.T) {
 	flow := dispatcher.beginQueueManagementFlow()
 
 	// Somebody asked for a song while the first suggestion was on screen.
-	dispatcher.pending.add(track("requested", 3), "ana")
+	dispatcher.pending.add(track("requested", 3), "ana", "ana")
 
 	dispatcher.findAndSuggestReplacementTrack(context.Background(), flow)
 

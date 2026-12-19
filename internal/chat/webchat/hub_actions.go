@@ -47,6 +47,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 		NowPlaying:      h.nowPlaying,
 		NowPlayingKnown: true,
 		Queue:           h.queue,
+		Taste:           h.taste,
 		Spotify:         spotifyStatus(h.spotifyLogin, user.role.IsAdmin()),
 		Wifi:            h.wifi,
 		Lyrics:          h.lyrics,

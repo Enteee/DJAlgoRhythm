@@ -27,12 +27,14 @@ const (
 	rankingTemperature    = 0.3
 	extractionTemperature = 0.1 // Deterministic for extraction
 	moodTemperature       = 0.2 // Slightly creative for mood descriptions
+	crewNameTemperature   = 0.9 // A party nickname should be playful
 	maxTokensChatter      = 200
 	maxTokensPriority     = 200
 	maxTokensHelpRequest  = 200
 	maxTokensTrackRanking = 100
 	maxTokensExtraction   = 500 // For song extraction response
 	maxTokensMood         = 50  // For track mood generation
+	maxTokensCrewName     = 20  // For a one-to-three-word crew name
 
 	// defaultOpenAIModel is used when no model is configured.
 	//
@@ -99,7 +101,7 @@ func (o *openaiCompleter) model() string {
 
 // tuning is what each question is worth to OpenAI.
 //
-// A switch rather than a map so that exhaustive refuses a seventh question
+// A switch rather than a map so that exhaustive refuses an eighth question
 // nobody has tuned.
 func (o *openaiCompleter) tuning(kind callKind) (temperature float64, maxTokens int) {
 	switch kind {
@@ -115,6 +117,8 @@ func (o *openaiCompleter) tuning(kind callKind) (temperature float64, maxTokens 
 		return rankingTemperature, maxTokensTrackRanking
 	case callExtraction:
 		return extractionTemperature, maxTokensExtraction
+	case callCrewName:
+		return crewNameTemperature, maxTokensCrewName
 	default:
 		return defaultTemperature, maxTokensChatter
 	}

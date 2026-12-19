@@ -172,7 +172,12 @@ export default {
   'notice.nowAdmin': 'You are now an admin.',
   'notice.noLongerAdmin': 'You are no longer an admin.',
   'screen.online': { one: '{count} online', other: '{count} online' },
-  'screen.onlineMore': '+{count} more',
+  'screen.awardTwins': { one: 'Taste twins: {a} & {b}, {count} song in common', other: 'Taste twins: {a} & {b}, {count} songs in common' },
+  'screen.awardBridge': { one: 'The bridge: {name} links {count} crew', other: 'The bridge: {name} links {count} crews' },
+  'screen.awardTrendsetter': {
+    one: 'Trendsetter: {name}, {count} upvote for “{title}”',
+    other: 'Trendsetter: {name}, {count} upvotes, most for “{title}”',
+  },
   'error.unknownUser': 'That person has left.',
   'error.ownRole': 'You cannot change your own role.',
   'error.linkAdmin': 'Admins who joined with the admin link cannot be removed.',

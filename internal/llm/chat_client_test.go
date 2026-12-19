@@ -431,7 +431,7 @@ func TestEveryQuestionHasAName(t *testing.T) {
 	seen := map[string]bool{}
 
 	for _, kind := range []callKind{
-		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction,
+		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction, callCrewName,
 	} {
 		name := kind.String()
 		if name == "unknown" || name == "" {
@@ -456,7 +456,7 @@ func TestEveryQuestionIsTunedForOpenAI(t *testing.T) {
 	}
 
 	for _, kind := range []callKind{
-		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction,
+		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction, callCrewName,
 	} {
 		temperature, maxTokens := backend.tuning(kind)
 

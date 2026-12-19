@@ -85,7 +85,7 @@ func TestTheWalkStillOffersEarlierTracksAfterAVotedOnePlays(t *testing.T) {
 func TestAQueuedRequestIsNotAlsoOfferedByTheWalk(t *testing.T) {
 	spotify := &spotifyStub{playlist: playlistOf("p1", "requested")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
-	dispatcher.pending.add(track("requested", 3), "ana")
+	dispatcher.pending.add(track("requested", 3), "ana", "ana")
 
 	assertCandidates(t, dispatcher.walkPlaylist(spotify.playlist), "p1")
 }
@@ -152,7 +152,7 @@ func TestAnAdminRemovedTrackIsNeverOfferedAgain(t *testing.T) {
 	spotify := &spotifyStub{playlist: playlistOf("p1", "unwanted")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	entry := dispatcher.pending.add(track("unwanted", 3), "ana")
+	entry := dispatcher.pending.add(track("unwanted", 3), "ana", "ana")
 
 	if err := dispatcher.RemoveQueueEntry(context.Background(), entry.ID); err != nil {
 		t.Fatalf("RemoveQueueEntry: %v", err)
@@ -170,7 +170,7 @@ func TestRemovingATrackDoesNotAbandonThePlaylist(t *testing.T) {
 	spotify := &spotifyStub{playlist: playlistOf("p1", "p2", "unwanted")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	entry := dispatcher.pending.add(track("unwanted", 3), "ana")
+	entry := dispatcher.pending.add(track("unwanted", 3), "ana", "ana")
 	if err := dispatcher.RemoveQueueEntry(context.Background(), entry.ID); err != nil {
 		t.Fatalf("RemoveQueueEntry: %v", err)
 	}

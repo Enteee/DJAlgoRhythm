@@ -286,6 +286,10 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   `make check-locales`
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
   `core.QueueStore` by `internal/queuedb` when `--queue-db` is set
+- **Taste map** (`internal/core/taste.go`, `taste_graph.go`) - Who requested or upvoted which song
+  in the last 12 hours, the links and crews that makes, and the awards, for the big screen's
+  constellation (`ui/src/lib/Constellation.svelte`). Only upvotes count: the wall is public.
+  Supporters are recorded when a request leaves for Spotify, so an admin's removal leaves no trace
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
@@ -334,28 +338,29 @@ A provider is a transport and nothing else. The prompts, the parsing and
 the fallbacks live once in `chatClient` (`internal/llm/completer.go`), and a
 backend implements only `completer`: answer a question, name your model,
 name yourself. Adding Ollama is about 60 lines of that interface; do not add
-a second copy of the six methods.
+a second copy of the seven methods.
 
 What crosses the seam is a `callKind`, not a temperature and a token
 budget. Those do not mean the same thing to both providers and one of them
 rejects temperature outright — the Anthropic Messages API returns 400 for
 `temperature`, `top_p` or `top_k` at any value, and the Go SDK does not
-offer the fields. Each backend maps the six kinds to its own tuning in an
-exhaustive switch, so a seventh call site cannot be added without tuning it
+offer the fields. Each backend maps the seven kinds to its own tuning in an
+exhaustive switch, so an eighth call site cannot be added without tuning it
 everywhere.
 
 Anthropic specifics worth knowing before touching `anthropic.go`: thinking
 is on by default and its tokens count against `max_tokens`, so the budgets
 there are much larger than the answers need, and a reply arrives as a
 thinking block plus a text block — `answerFrom` takes only the text. A reply
-with no text at all is an error rather than an empty string, because all six
+with no text at all is an error rather than an empty string, because all seven
 callers read an empty reply as a graceful failure.
 
 ### Why the LLM layer is written defensively
 
-Every one of the six AI calls degrades gracefully and independently: the
+Every one of the seven AI calls degrades gracefully and independently: the
 classifiers answer "no", the mood falls back to a generic search, ranking
-keeps Spotify's order, extraction searches for the text as typed. That is
+keeps Spotify's order, extraction searches for the text as typed, and a crew
+the AI could not name is shown without a name. That is
 correct behaviour individually and a trap in aggregate — a retired default
 model once made every AI call 404 while the bot looked completely healthy,
 and the only visible symptom was that priority requests had silently stopped
@@ -429,7 +434,7 @@ Two things exist because of that, and should not be removed:
   `DJALGORHYTHM_LLM_API_KEY`. One method so the validation that says a key is
   present and the client that sends one cannot disagree about which key that
   is. A key is never lent across providers — sending the wrong one would be
-  rejected on every call, which all six call sites read as a graceful failure.
+  rejected on every call, which all seven call sites read as a graceful failure.
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 

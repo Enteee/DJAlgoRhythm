@@ -42,6 +42,10 @@ type PendingEntry struct {
 	// RequestedBy is the display name of whoever asked, empty when the bot
 	// queued it to keep the music going.
 	RequestedBy string
+	// RequesterID is the chat user ID of whoever asked, empty with RequestedBy.
+	// The name is for showing; the ID is what ties the request to the same
+	// person's votes, since names change and repeat.
+	RequesterID string
 	// Score is the net vote tally.
 	Score int
 	// Votes records each voter's direction so a vote can be changed or undone,
@@ -148,7 +152,7 @@ func (q *pendingQueue) restore(saved *SavedQueue, keep func(*PendingEntry) bool)
 //
 // Priority requests never come through here: they are handed to Spotify at once
 // so that they play next, which also puts them beyond voting.
-func (q *pendingQueue) add(track *Track, requestedBy string) *PendingEntry {
+func (q *pendingQueue) add(track *Track, requestedBy, requesterID string) *PendingEntry {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -169,6 +173,7 @@ func (q *pendingQueue) add(track *Track, requestedBy string) *PendingEntry {
 		ID:          "q" + strconv.FormatInt(q.nextID, 10),
 		Track:       *track,
 		RequestedBy: requestedBy,
+		RequesterID: requesterID,
 		Votes:       make(map[string]int),
 		Sequence:    q.sequence,
 		QueuedAt:    time.Now(),

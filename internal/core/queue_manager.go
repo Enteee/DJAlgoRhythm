@@ -138,7 +138,7 @@ func (d *Dispatcher) executePlaylistAddWithReaction(
 	// A request we cannot describe is refused rather than accepted invisibly: it
 	// would have no queue row, so nobody could vote on it or remove it, and the
 	// claim it holds would stop anyone asking for it again.
-	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName)
+	entry := d.enqueueRequest(ctx, d.resolveTrack(ctx, msgCtx, trackID), originalMsg.SenderName, originalMsg.SenderID)
 	if entry == nil {
 		d.releaseRequest(trackID)
 		d.reactError(ctx, msgCtx, originalMsg, i18n.T("error.spotify.not_found"))
@@ -702,7 +702,7 @@ func (d *Dispatcher) addApprovedQueueTrack(ctx context.Context, trackID string) 
 	// Show it in the room's queue with no requester, which is how the UI tells
 	// the bot's own picks apart from what people asked for. Nobody asked for it,
 	// so it is the first thing a downvote should sink.
-	entry := d.enqueueRequest(ctx, track, "")
+	entry := d.enqueueRequest(ctx, track, "", "")
 
 	// Add the approved track to playlist and wake up queue manager.
 	// The queue manager will pick it up and add it to the queue via tryFillFromPlaylistTracks.

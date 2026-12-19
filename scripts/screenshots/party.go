@@ -129,11 +129,13 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 		ArtworkURL: p.covers + "/cover/1.png", Duration: 228 * time.Second, RequestedBy: "Lena",
 	})
 	frontend.UpdateQueue(p.queue())
+	go p.stageTaste(ctx, frontend)
 
 	_, _ = frontend.SendText(ctx, webchat.RoomID, "", i18n.T("bot.startup", "https://open.spotify.com/playlist/demo"))
 
 	guests := map[string]*guest{}
-	for _, name := range []string{"Lena", "Jonas", "Mia", "Noah"} {
+	// Four who talk, four who only vote, so the big screen has a crowd.
+	for _, name := range []string{"Lena", "Jonas", "Mia", "Noah", "Elif", "Tom", "Zoe", "Luca"} {
 		g, err := join(ctx, guestLink, name, p)
 		if err != nil {
 			return err
@@ -246,9 +248,71 @@ func (g *guest) listen(ctx context.Context, p *party) {
 				ID   string `json:"id"`
 				Text string `json:"text"`
 			} `json:"message"`
+			Presence []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"presence"`
 		}
-		if json.Unmarshal(data, &event) == nil && event.Message != nil {
+		if json.Unmarshal(data, &event) != nil {
+			continue
+		}
+		if event.Message != nil {
 			p.remember(event.Message.Text, event.Message.ID)
 		}
+		for _, user := range event.Presence {
+			p.remember("user:"+user.Name, user.ID)
+		}
 	}
+}
+
+// tasteNames are the stub AI's names for the staged crews, by a member.
+var tasteNames = map[string]string{"Lena": "Disco Revival", "Jonas": "Indie Heartbreak"}
+
+// stageTaste publishes the evening's taste map once Sam and Ana, who join
+// from the browsers, are in the room: the map links people by user ID, and
+// theirs only exist once they have joined.
+func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
+	for p.idOf("user:Sam") == "" || p.idOf("user:Ana") == "" {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+
+	at := time.Now().Add(-time.Hour)
+	tasteOf := func(id, title, artist string, supporters ...string) core.TasteSong {
+		ids := make([]string, len(supporters))
+		for i, name := range supporters {
+			ids[i] = p.idOf("user:" + name)
+		}
+		at = at.Add(4 * time.Minute)
+
+		return core.TasteSong{TrackID: id, Title: title, Artist: artist, RequesterID: ids[0], Supporters: ids, At: at}
+	}
+
+	// Requester first, then who upvoted.
+	view := core.TasteViewOf([]core.TasteSong{
+		tasteOf("onemoretime", "One More Time", "Daft Punk", "Lena", "Mia", "Zoe", "Sam"),
+		tasteOf("alors", "Alors on danse", "Stromae", "Mia", "Lena", "Zoe", "Ana"),
+		tasteOf("dreams", "Dreams", "Fleetwood Mac", "Jonas", "Ana", "Noah", "Elif"),
+		tasteOf("dancing", "Dancing On My Own", "Robyn", "Noah", "Jonas", "Elif", "Ana"),
+		tasteOf("wanna", "Do I Wanna Know?", "Arctic Monkeys", "Sam", "Tom", "Luca"),
+		// Tom and Luca share more with each other than with Sam: a pair, not
+		// part of Sam's crew.
+		tasteOf("afterglow", "Afterglow City", "Neon Harbor", "Tom", "Luca"),
+		tasteOf(playingID, "Midnight Static", "Neon Harbor", "Lena", "Mia", "Sam", "Zoe"),
+	})
+
+	for i := range view.Crews {
+		for name, crewName := range tasteNames {
+			for _, member := range view.Crews[i].Members {
+				if member == p.idOf("user:"+name) {
+					view.Crews[i].Name = crewName
+				}
+			}
+		}
+	}
+
+	frontend.UpdateTaste(view)
 }

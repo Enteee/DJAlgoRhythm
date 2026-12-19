@@ -1,0 +1,322 @@
+package core
+
+import (
+	"context"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+)
+
+// tasteOf builds a taste song supported by the given people, the first being
+// its requester.
+func tasteOf(trackID string, at time.Time, supporters ...string) TasteSong {
+	requester := ""
+	if len(supporters) > 0 {
+		requester = supporters[0]
+	}
+
+	return TasteSong{TrackID: trackID, RequesterID: requester, Supporters: supporters, At: at}
+}
+
+func TestTasteGraphWeighsSharedSongsAndKeepsTheNewest(t *testing.T) {
+	start := time.Unix(1000, 0)
+
+	graph := buildTasteGraph([]TasteSong{
+		tasteOf("old", start, "ana", "ben"),
+		tasteOf("new", start.Add(time.Minute), "ben", "ana", "cleo"),
+	})
+
+	want := []TasteEdge{
+		{A: "ana", B: "ben", Weight: 2, TrackIDs: []string{"new", "old"}},
+		{A: "ana", B: "cleo", Weight: 1, TrackIDs: []string{"new"}},
+		{A: "ben", B: "cleo", Weight: 1, TrackIDs: []string{"new"}},
+	}
+
+	if !reflect.DeepEqual(graph.edges, want) {
+		t.Fatalf("edges = %+v, want %+v", graph.edges, want)
+	}
+}
+
+// twoCliques is two groups of three who share two songs each, with one song
+// shared across them by cleo and dan.
+func twoCliques() []TasteSong {
+	at := time.Now().Add(-time.Minute)
+
+	return []TasteSong{
+		tasteOf("a1", at, "ana", "ben", "cleo"),
+		tasteOf("a2", at, "ben", "cleo", "ana"),
+		tasteOf("b1", at, "dan", "eva", "finn"),
+		tasteOf("b2", at, "eva", "finn", "dan"),
+		tasteOf("x", at, "cleo", "dan"),
+		tasteOf("pair", at, "gus", "hal"),
+	}
+}
+
+func TestFindCrewsSeparatesGroupsAndLeavesPairsOut(t *testing.T) {
+	crews := findCrews(buildTasteGraph(twoCliques()))
+
+	want := [][]string{{"ana", "ben", "cleo"}, {"dan", "eva", "finn"}}
+	if !reflect.DeepEqual(crews, want) {
+		t.Fatalf("crews = %v, want %v", crews, want)
+	}
+}
+
+// TestFindCrewsIsDeterministic: the wall must not reshuffle on a republish
+// that changed nothing.
+func TestFindCrewsIsDeterministic(t *testing.T) {
+	first := findCrews(buildTasteGraph(twoCliques()))
+
+	for range 20 {
+		if again := findCrews(buildTasteGraph(twoCliques())); !reflect.DeepEqual(first, again) {
+			t.Fatalf("crews changed between runs: %v then %v", first, again)
+		}
+	}
+}
+
+func TestMatchCrewsKeepsIdentityThroughSmallChanges(t *testing.T) {
+	previous := []TasteCrew{{ID: "c1", Name: "Disco Revival", Members: []string{"ana", "ben", "cleo"}}}
+	next := 1
+
+	crews := matchCrews(previous, [][]string{
+		{"ana", "ben", "cleo", "dan"},
+		{"eva", "finn", "gus"},
+	}, func() string {
+		next++
+
+		return crewIDFrom(int64(next))
+	})
+
+	if crews[0].ID != "c1" || crews[0].Name != "Disco Revival" {
+		t.Errorf("grown crew = %+v, want it to stay c1 with its name", crews[0])
+	}
+
+	if crews[1].ID != "c2" || crews[1].Name != "" {
+		t.Errorf("new crew = %+v, want a fresh unnamed c2", crews[1])
+	}
+}
+
+func TestAwardsNeedEvidence(t *testing.T) {
+	at := time.Unix(1000, 0)
+	songs := []TasteSong{tasteOf("one", at, "ana", "ben")}
+
+	graph := buildTasteGraph(songs)
+	if awards := computeAwards(graph, nil, songs); len(awards) != 0 {
+		t.Fatalf("one shared song earned %+v, want nothing", awards)
+	}
+}
+
+func TestAwardsGoToTheRightPeople(t *testing.T) {
+	songs := twoCliques()
+	graph := buildTasteGraph(songs)
+	crews := matchCrews(nil, findCrews(graph), func() string { return "c" })
+	crews[1].ID = "c2"
+
+	got := map[string]TasteAward{}
+	for _, award := range computeAwards(graph, crews, songs) {
+		got[award.Kind] = award
+	}
+
+	if twins := got[AwardTwins]; twins.Count != 2 || len(twins.UserIDs) != 2 {
+		t.Errorf("twins = %+v, want a pair with two songs", twins)
+	}
+
+	// cleo is in the first crew and shares a song with dan in the second.
+	if bridge := got[AwardBridge]; !reflect.DeepEqual(bridge.UserIDs, []string{"cleo"}) || bridge.Count != 2 {
+		t.Errorf("bridge = %+v, want cleo linking two crews", bridge)
+	}
+
+	// Every song has two upvotes besides its requester except x and pair;
+	// ana, ben, dan and eva each requested one such song. Ties go to the
+	// smallest ID.
+	if trend := got[AwardTrendsetter]; !reflect.DeepEqual(trend.UserIDs, []string{"ana"}) || trend.Count != 2 {
+		t.Errorf("trendsetter = %+v, want ana with two upvotes", trend)
+	}
+}
+
+func TestTasteRecordsPromotedSongsWithUpvotesOnly(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	ctx := context.Background()
+
+	entry := dispatcher.enqueueRequest(ctx, track("liked", 3), "Ana", "ana")
+	_ = dispatcher.VoteQueueEntry(ctx, entry.ID, "ben", VoteUp)
+	_ = dispatcher.VoteQueueEntry(ctx, entry.ID, "cleo", VoteDown)
+	dispatcher.promotePending(ctx, "liked")
+
+	removed := dispatcher.enqueueRequest(ctx, track("removed", 3), "Ana", "ana")
+	_ = dispatcher.VoteQueueEntry(ctx, removed.ID, "ben", VoteUp)
+
+	if err := dispatcher.RemoveQueueEntry(ctx, removed.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	history := dispatcher.tasteHistory(time.Now())
+	if len(history) != 1 {
+		t.Fatalf("history = %+v, want only the played song", history)
+	}
+
+	if want := []string{"ana", "ben"}; !reflect.DeepEqual(history[0].Supporters, want) {
+		t.Fatalf("supporters = %v, want %v (no downvoter)", history[0].Supporters, want)
+	}
+}
+
+func TestTasteForgetsOldParties(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	now := time.Now()
+
+	dispatcher.restoreTaste([]TasteSong{
+		tasteOf("last-weekend", now.Add(-tasteWindow-time.Hour), "ana", "ben"),
+		tasteOf("tonight", now.Add(-time.Hour), "ana", "ben"),
+	})
+
+	history := dispatcher.tasteHistory(now)
+	if len(history) != 1 || history[0].TrackID != "tonight" {
+		t.Fatalf("history = %+v, want only tonight", history)
+	}
+}
+
+// tasteRecorder collects published taste maps.
+type tasteRecorder struct {
+	mu    sync.Mutex
+	views []*TasteView
+}
+
+func (r *tasteRecorder) observe(view *TasteView) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.views = append(r.views, view)
+}
+
+func (r *tasteRecorder) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return len(r.views)
+}
+
+func (r *tasteRecorder) last() *TasteView {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.views[len(r.views)-1]
+}
+
+func TestTastePublishesWaitingVotesAndOnlyOnChange(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	recorder := &tasteRecorder{}
+	dispatcher.SetTasteObserver(recorder.observe)
+
+	ctx := context.Background()
+	entry := dispatcher.enqueueRequest(ctx, track("waiting", 3), "Ana", "ana")
+	_ = dispatcher.VoteQueueEntry(ctx, entry.ID, "ben", VoteUp)
+
+	edges := recorder.last().Edges
+	if len(edges) != 1 || edges[0].A != "ana" || edges[0].B != "ben" {
+		t.Fatalf("edges = %+v, want ana and ben linked while the song waits", edges)
+	}
+
+	published := recorder.count()
+	dispatcher.publishQueue(ctx)
+
+	if recorder.count() != published {
+		t.Fatal("an unchanged taste map was published again")
+	}
+}
+
+// crewNamer answers only NameCrew; the taste map asks nothing else.
+type crewNamer struct {
+	LLMProvider
+
+	asked chan []Track
+}
+
+func (c *crewNamer) NameCrew(_ context.Context, tracks []Track) (string, error) {
+	c.asked <- tracks
+
+	return "Disco Revival", nil
+}
+
+func TestCrewsGetNamedAndRepublished(t *testing.T) {
+	dispatcher := newQueueTestDispatcher(t, &spotifyStub{})
+	namer := &crewNamer{asked: make(chan []Track, 1)}
+	dispatcher.llm = namer
+	recorder := &tasteRecorder{}
+	dispatcher.SetTasteObserver(recorder.observe)
+	dispatcher.restoreTaste(twoCliques()[:2])
+
+	dispatcher.publishTaste(context.Background())
+
+	select {
+	case tracks := <-namer.asked:
+		if len(tracks) != 2 {
+			t.Errorf("asked about %d songs, want the crew's two", len(tracks))
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the crew was never named")
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if crews := recorder.last().Crews; len(crews) == 1 && crews[0].Name == "Disco Revival" {
+			return
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	t.Fatalf("crews = %+v, want the name republished", recorder.last().Crews)
+}
+
+func TestTasteSurvivesARestart(t *testing.T) {
+	ctx := context.Background()
+	store := &memoryQueueStore{}
+
+	before := newQueueTestDispatcher(t, &spotifyStub{})
+	before.SetQueueStore(store)
+	before.startQueuePersistence(ctx)
+
+	entry := before.enqueueRequest(ctx, track("played", 3), "Ana", "ana")
+	_ = before.VoteQueueEntry(ctx, entry.ID, "ben", VoteUp)
+	before.promotePending(ctx, "played")
+	before.stopQueuePersistence(ctx)
+
+	after := newQueueTestDispatcher(t, &spotifyStub{})
+	after.SetQueueStore(store)
+	after.restoreQueue(ctx)
+
+	history := after.tasteHistory(time.Now())
+	if len(history) != 1 || !reflect.DeepEqual(history[0].Supporters, []string{"ana", "ben"}) {
+		t.Fatalf("history after restart = %+v, want ana and ben behind the played song", history)
+	}
+}
+
+// TestTheBridgeReachesAcrossMostStrongly: one shared song with another crew
+// is a link; the bridge is whoever shares the most with the other side.
+func TestTheBridgeReachesAcrossMostStrongly(t *testing.T) {
+	at := time.Now()
+	songs := []TasteSong{
+		tasteOf("a1", at, "ana", "ben", "cleo"),
+		tasteOf("a2", at, "ben", "cleo", "ana"),
+		tasteOf("b1", at, "dan", "eva", "finn"),
+		tasteOf("b2", at, "eva", "finn", "dan"),
+		// finn shares three songs with the first crew, ana one with the second.
+		tasteOf("x1", at, "finn", "ben"),
+		tasteOf("x2", at, "finn", "cleo"),
+		tasteOf("x3", at, "finn", "ana"),
+	}
+
+	view := TasteViewOf(songs)
+
+	for _, award := range view.Awards {
+		if award.Kind == AwardBridge {
+			if !reflect.DeepEqual(award.UserIDs, []string{"finn"}) {
+				t.Fatalf("bridge = %v, want finn", award.UserIDs)
+			}
+
+			return
+		}
+	}
+
+	t.Fatalf("awards = %+v, want a bridge", view.Awards)
+}

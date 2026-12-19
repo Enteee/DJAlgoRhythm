@@ -4,6 +4,7 @@
   // nothing on it is interactive: what is playing, what is next, the chat as
   // it happens, and the QR code that gets a phone into it: the WiFi's when there
   // is one, since its captive portal opens the chat, otherwise the chat's own.
+  import Constellation from './lib/Constellation.svelte';
   import LyricsBar from './lib/LyricsBar.svelte';
   import Message from './lib/Message.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
@@ -19,8 +20,6 @@
 
   /** Only the tail of the conversation fits on a wall; older ones scroll off. */
   const FEED_LENGTH = 40;
-  /** Names that fit under the QR code; the rest become "+N". */
-  const PEOPLE_SHOWN = 12;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
   const CROSSFADE_MS = 600;
 
@@ -164,17 +163,8 @@
     {/if}
 
     {#if people.length > 0}
-      <section class="people" aria-label={t('screen.online', { count: people.length })}>
-        <strong>{t('screen.online', { count: people.length })}</strong>
-        <ul>
-          {#each people.slice(0, PEOPLE_SHOWN) as user (user.id)}
-            <li class:admin={ADMIN_ROLES.has(user.role)}>{user.name}</li>
-          {/each}
-          {#if people.length > PEOPLE_SHOWN}
-            <li class="more">{t('screen.onlineMore', { count: people.length - PEOPLE_SHOWN })}</li>
-          {/if}
-        </ul>
-      </section>
+      <!-- Who is here, linked by the songs they stood behind. -->
+      <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} />
     {/if}
 
     {#if !room.connected}
@@ -347,45 +337,6 @@
     font-size: 0.9rem;
   }
 
-  .people {
-    padding: 1rem;
-    border-radius: var(--radius);
-    background: var(--veil);
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .people strong {
-    color: var(--accent);
-  }
-
-  .people ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  .people li {
-    background: var(--panel-raised);
-    border-radius: 999px;
-    padding: 0.1rem 0.6rem;
-    font-size: 0.9rem;
-  }
-
-  .people li.admin {
-    color: var(--accent);
-  }
-
-  .people li.more {
-    color: var(--dim);
-  }
-
   .offline {
     color: #f0d9a8;
     text-align: center;
@@ -422,6 +373,9 @@
     .codes {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      /* No remaining height to fill when stacked; the constellation needs
+         some all the same. */
+      grid-auto-rows: minmax(20rem, auto);
     }
   }
 </style>

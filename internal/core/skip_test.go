@@ -86,7 +86,7 @@ func TestSkippingWithNothingLeftAsksTheAutodj(t *testing.T) {
 func TestSkippingPrefersARequestOverThePlaylist(t *testing.T) {
 	spotify := &spotifyStub{playlist: playlistOf("p1")}
 	dispatcher := newSkipTestDispatcher(t, spotify)
-	dispatcher.pending.add(track("requested", 3), "ana")
+	dispatcher.pending.add(track("requested", 3), "ana", "ana")
 
 	if err := dispatcher.SkipCurrentTrack(context.Background()); err != nil {
 		t.Fatalf("SkipCurrentTrack: %v", err)

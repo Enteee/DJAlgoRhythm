@@ -12,7 +12,7 @@ import (
 	"djalgorhythm/internal/core"
 )
 
-// callKind names the six questions the bot ever asks.
+// callKind names the seven questions the bot ever asks.
 //
 // The kind crosses the seam instead of a temperature and a token budget,
 // because those do not mean the same thing to every backend and one of them
@@ -21,7 +21,7 @@ import (
 // shared struct with a temperature in it compiles, passes every test against
 // a fake, and fails only in production.
 //
-// A switch rather than a map, so the exhaustive linter makes a seventh
+// A switch rather than a map, so the exhaustive linter makes an eighth
 // question impossible to add without tuning it in every backend.
 type callKind uint8
 
@@ -32,6 +32,7 @@ const (
 	callMood
 	callRanking
 	callExtraction
+	callCrewName
 )
 
 // String names the call for logs.
@@ -49,6 +50,8 @@ func (k callKind) String() string {
 		return "track ranking"
 	case callExtraction:
 		return "song extraction"
+	case callCrewName:
+		return "crew name"
 	default:
 		return "unknown"
 	}
@@ -67,7 +70,7 @@ type completion struct {
 //
 // Everything above this line — the prompts, the parsing, the fallbacks — is
 // the same whichever model answers, so it lives in one place and each backend
-// implements only the part that genuinely differs. Two copies of six methods
+// implements only the part that genuinely differs. Two copies of seven methods
 // would be two sets of behavior pretending to be one, and the difference
 // would surface as "the bot acts strangely since I switched providers".
 type completer interface {
@@ -80,7 +83,7 @@ type completer interface {
 	provider() string
 }
 
-// chatClient answers the dispatcher's six questions through any completer.
+// chatClient answers the dispatcher's seven questions through any completer.
 type chatClient struct {
 	llm    completer
 	logger *zap.Logger
@@ -347,4 +350,54 @@ func (c *chatClient) ExtractSongQuery(ctx context.Context, userText string) (str
 		zap.String("extracted_query", reply))
 
 	return reply, nil
+}
+
+// maxCrewNameLength caps a crew name so it fits on the big screen.
+const maxCrewNameLength = 32
+
+// NameCrew gives a group of guests a short name from the songs they share.
+//
+// Unlike the other calls this one has no fallback: an unnamed crew is simply
+// shown without a label, which is what the error tells the caller to do.
+func (c *chatClient) NameCrew(ctx context.Context, tracks []core.Track) (string, error) {
+	if len(tracks) == 0 {
+		return "", errors.New("no songs to name a crew after")
+	}
+
+	var songs strings.Builder
+
+	songs.WriteString("Songs this group loves:\n")
+
+	for i := range tracks {
+		fmt.Fprintf(&songs, "- %s by %s\n", tracks[i].Title, tracks[i].Artist)
+	}
+
+	reply, err := c.ask(ctx, completion{
+		kind:   callCrewName,
+		system: buildCrewNamePrompt(),
+		user:   songs.String(),
+	})
+	if err != nil {
+		return "", err
+	}
+
+	name := cleanCrewName(reply)
+	if name == "" {
+		return "", errors.New("the model gave no crew name")
+	}
+
+	return name, nil
+}
+
+// cleanCrewName keeps the first line of a reply, without quotes or a final
+// full stop, cut to maxCrewNameLength characters.
+func cleanCrewName(reply string) string {
+	name, _, _ := strings.Cut(strings.TrimSpace(reply), "\n")
+	name = strings.TrimSpace(strings.Trim(strings.TrimSpace(name), "\"'“”‘’«»`*."))
+
+	if runes := []rune(name); len(runes) > maxCrewNameLength {
+		name = strings.TrimSpace(string(runes[:maxCrewNameLength]))
+	}
+
+	return name
 }

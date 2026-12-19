@@ -20,6 +20,9 @@ type SavedQueue struct {
 	Sequence int64
 	// Requesters maps track IDs to who asked for them, oldest first.
 	Requesters []Requester
+	// Taste is who stood behind the songs played inside the taste window,
+	// oldest first.
+	Taste []TasteSong
 }
 
 // Requester is who asked for a track.
@@ -73,10 +76,14 @@ func (d *Dispatcher) restoreQueue(ctx context.Context) {
 		d.rememberRequester(requester.TrackID, requester.Name)
 	}
 
+	d.restoreTaste(saved.Taste)
+
 	dropped := 0
 	kept := d.pending.restore(saved, func(entry *PendingEntry) bool {
 		if d.committed.has(entry.Track.ID) {
 			dropped++
+			// It played while the box was off; its supporters still count.
+			d.recordTaste(entry, time.Now())
 
 			return false
 		}
@@ -151,7 +158,10 @@ func (d *Dispatcher) saveQueue(ctx context.Context) {
 	defer cancel()
 
 	entries, nextID, sequence := d.pending.saved()
-	queue := &SavedQueue{Entries: entries, NextID: nextID, Sequence: sequence, Requesters: d.requesterList()}
+	queue := &SavedQueue{
+		Entries: entries, NextID: nextID, Sequence: sequence,
+		Requesters: d.requesterList(), Taste: d.tasteHistory(time.Now()),
+	}
 
 	if err := d.queueStore.SaveQueue(ctx, queue); err != nil {
 		d.logger.Warn("Could not save the queue", zap.Error(err))

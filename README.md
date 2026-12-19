@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <img src="docs/screenshots/big-screen.png"
-  alt="The big screen: now playing, up next, the chat, a WiFi QR code and karaoke lyrics"/>
+  alt="The big screen: now playing, up next, the chat, a WiFi QR code, the guests' taste crews and karaoke lyrics"/>
 
 </div>
 
@@ -22,7 +22,7 @@
 | 🗳️ | The room votes on what plays next. 🔥 up, 😴 down. |
 | 🎛️ | No requests? An AI DJ keeps it going. |
 | 🌍 | English, German, Bärndütsch, French, Italian, per person. |
-| 🖥️ | Big screen with visuals and karaoke lyrics. |
+| 🖥️ | Big screen with visuals, karaoke lyrics, and crews of guests who like the same songs. |
 | 📦 | Or flash a USB stick and get a whole party box. |
 
 <table>
