@@ -3,7 +3,8 @@
 #
 #   backend    DJAlgoRhythm on 127.0.0.1:8080, wired like the appliance
 #   ui         the Vite dev server on 127.0.0.1:5173, proxying to the backend
-#   screen     the big screen in a Chromium app window, opened as admin
+#   screen     the big screen in a Chromium app window, opened as admin, with
+#              the "DJAlgoRhythm visuals" source its background listens to
 #   playback   the Spotify app's position over MPRIS, for the lyrics
 #
 # DJALGO_DEV=real (the default) runs the real backend with .env; DJALGO_DEV=fake
@@ -78,6 +79,33 @@ ui() {
 	exec pnpm dev --host 127.0.0.1 --port 5173 --strictPort
 }
 
+# visuals_source offers what this machine's speakers play as a microphone
+# named "DJAlgoRhythm visuals", for as long as the screen runs: the appliance
+# gets it from its PipeWire config (appliance/desktop.nix), this desktop from
+# a pw-loopback with the same properties. The big screen listens to that
+# source by name and to nothing else, so without it the background only
+# breathes. Prints the loopback's PID, or nothing when there is none to stop.
+visuals_source() {
+	if ! command -v pw-loopback >/dev/null || ! command -v pw-dump >/dev/null; then
+		echo "dev-room: no PipeWire tools; the background will not hear the music" >&2
+		return
+	fi
+
+	if pw-dump 2>/dev/null | jq -e 'any(.[]; .info.props["media.class"]? == "Audio/Source"
+		and .info.props["node.description"]? == "DJAlgoRhythm visuals")' >/dev/null; then
+		echo "dev-room: a DJAlgoRhythm visuals source already exists; using it" >&2
+		return
+	fi
+
+	pw-loopback -n djalgorhythm-visuals-dev \
+		--capture-props='{ node.name=djalgorhythm-visuals-capture audio.position=[FL FR]
+			stream.capture.sink=true node.passive=true }' \
+		--playback-props='{ node.name=djalgorhythm-visuals node.description="DJAlgoRhythm visuals"
+			media.class=Audio/Source audio.position=[FL FR] }' >/dev/null 2>&1 &
+	echo "dev-room: the background listens to the default output" >&2
+	echo $!
+}
+
 screen() {
 	echo "dev-room: waiting for the backend's invite links and the UI dev server"
 	until [[ -s "${invites}" ]] && curl -sf -o /dev/null "${ui_url}/chat/"; do
@@ -92,10 +120,16 @@ screen() {
 	# against another glibc into Chromium.
 	unset LD_LIBRARY_PATH
 
+	# Globals, not locals: the EXIT trap runs after screen() has returned.
+	loopback="$(visuals_source)"
+	# Not exec, so the loopback goes when the screen does.
+	trap '[[ -n "${loopback}" ]] && kill "${loopback}" 2>/dev/null; kill "${browser:-}" 2>/dev/null' EXIT
+	trap 'exit 0' INT TERM
+
 	# The same flags as the kiosk (appliance/desktop.nix), but whatever display
 	# server this desktop has. The microphone prompt (the visuals and the lyrics
 	# check listen to the music) is answered once and kept in the profile.
-	exec "${CHROMIUM:-chromium}" \
+	"${CHROMIUM:-chromium}" \
 		--user-data-dir="${state}/kiosk" \
 		--ozone-platform-hint=auto \
 		--no-first-run \
@@ -105,7 +139,9 @@ screen() {
 		--hide-crash-restore-bubble \
 		--password-store=basic \
 		--autoplay-policy=no-user-gesture-required \
-		--app="${ui_url}${path}&next=/chat/screen"
+		--app="${ui_url}${path}&next=/chat/screen" &
+	browser=$!
+	wait "${browser}"
 }
 
 playback() {

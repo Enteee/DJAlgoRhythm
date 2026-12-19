@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FALLBACK_PALETTE, PALETTE_SIZE, paletteFrom } from './palette.js';
+import { FALLBACK_PALETTE, PALETTE_SIZE, loadCover, paletteFrom } from './palette.js';
 
 /** RGBA pixels: each [r, g, b, count] becomes count opaque pixels. */
 function pixels(...runs) {
@@ -50,4 +50,11 @@ test('the same cover always gives the same palette', () => {
   const cover = pixels([10, 200, 180, 50], [200, 10, 180, 50], [180, 200, 10, 50]);
 
   assert.deepEqual(paletteFrom(cover), paletteFrom([...cover]));
+});
+
+test('no cover gives the fallback palette and no image', async () => {
+  const cover = await loadCover('');
+
+  assert.equal(cover.palette, FALLBACK_PALETTE);
+  assert.equal(cover.image, null);
 });

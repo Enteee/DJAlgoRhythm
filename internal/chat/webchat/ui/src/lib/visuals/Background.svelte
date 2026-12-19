@@ -2,21 +2,14 @@
   // The big screen's moving background: the cover's colours, moving with the
   // music. Several looks (see renderers.js) chosen by the caller; this component
   // owns the canvas, the animation loop and the colour cross-fade.
-  import {
-    SPECTRUM_BANDS,
-    blobRenderer,
-    particleRenderer,
-    ridgeRenderer,
-    shaderRenderer,
-    spectrumRenderer,
-    waterfallRenderer,
-  } from './renderers.js';
-  import { FALLBACK_PALETTE, loadPalette } from './palette.js';
+  import { SPECTRUM_BANDS, blobRenderer } from './renderers.js';
+  import { LOOKS } from './looks.js';
+  import { FALLBACK_PALETTE, loadCover } from './palette.js';
 
   /**
    * @type {{
    *   cover: string,
-   *   look: 'blobs' | 'shader' | 'spectrum' | 'particles' | 'waterfall' | 'ridges',
+   *   look: keyof typeof LOOKS,
    *   playing: boolean,
    *   audio: import('./audio.js').AudioLevels,
    * }}
@@ -39,12 +32,17 @@
   // fade is smooth rather than stepping through integers).
   let target = FALLBACK_PALETTE;
   let current = FALLBACK_PALETTE.map((colour) => [...colour]);
+  // The artwork itself, for the looks that draw it; null without one.
+  /** @type {HTMLImageElement | null} */
+  let coverImage = null;
 
   $effect(() => {
     let stale = false;
 
-    loadPalette(cover).then((palette) => {
-      if (!stale) target = palette;
+    loadCover(cover).then(({ palette, image }) => {
+      if (stale) return;
+      target = palette;
+      coverImage = image;
     });
 
     return () => {
@@ -57,14 +55,7 @@
   $effect(() => {
     if (!canvas) return;
 
-    const pick = {
-      shader: shaderRenderer,
-      spectrum: spectrumRenderer,
-      particles: particleRenderer,
-      waterfall: waterfallRenderer,
-      ridges: ridgeRenderer,
-    }[look];
-    const renderer = pick?.(canvas) || blobRenderer(canvas);
+    const renderer = LOOKS[look]?.(canvas) || blobRenderer(canvas);
     if (!renderer) return;
 
     const resize = () => {
@@ -97,7 +88,9 @@
       }
 
       const spectrum = audio.spectrum(SPECTRUM_BANDS, now, playing);
-      renderer.draw({ palette: current, time, dt, ...levels, pulse, spectrum });
+      // Only a look that asks for the sound itself gets it.
+      const waveform = renderer.waveform ? audio.waveform(renderer.waveform, now, playing) : null;
+      renderer.draw({ palette: current, time, dt, ...levels, pulse, spectrum, waveform, cover: coverImage });
 
       if (!reducedMotion) frame = requestAnimationFrame(draw);
     }

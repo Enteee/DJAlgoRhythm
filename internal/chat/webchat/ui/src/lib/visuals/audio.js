@@ -36,6 +36,8 @@ const RELEASE = 0.08;
 const PEAK_DECAY = 0.997;
 /** Below this the peak is not trusted, so silence does not get amplified. */
 const PEAK_FLOOR = 0.02;
+/** The quietest waveform peak the scope scales up to; below it is near silence. */
+const WAVEFORM_FLOOR = 0.05;
 
 /** A beat is bass this far above its recent average... */
 const BEAT_RATIO = 1.4;
@@ -145,6 +147,9 @@ export class AudioLevels {
   #edges = null;
   #spectrum = null;
   #spectrumPeak = PEAK_FLOOR;
+  #samples = null;
+  #waveform = null;
+  #waveformPeak = WAVEFORM_FLOOR;
 
   /**
    * Tries to attach to the visuals source. Resolves either way; `active` says
@@ -305,6 +310,38 @@ export class AudioLevels {
     return this.#spectrum;
   }
 
+  /**
+   * The sound itself: the latest `count` samples of the waveform, -1..1,
+   * scaled by a rolling peak so a quiet song still fills the scope. A gentle
+   * stand-in without a real source.
+   *
+   * @param {number} count at most FFT_SIZE
+   * @param {number} now performance.now()
+   * @param {boolean} playing
+   * @returns {Float32Array}
+   */
+  waveform(count, now, playing) {
+    if (this.#waveform?.length !== count) this.#waveform = new Float32Array(count);
+
+    if (!this.active) {
+      fakeWaveform(this.#waveform, now, playing);
+      return this.#waveform;
+    }
+
+    this.#samples ??= new Float32Array(FFT_SIZE);
+    this.#analyser.getFloatTimeDomainData(this.#samples);
+
+    let loudest = 0;
+    for (let i = 0; i < count; i++) loudest = Math.max(loudest, Math.abs(this.#samples[i]));
+    this.#waveformPeak = Math.max(loudest, this.#waveformPeak * PEAK_DECAY, WAVEFORM_FLOOR);
+
+    for (let i = 0; i < count; i++) {
+      this.#waveform[i] = Math.max(-1, Math.min(1, this.#samples[i] / this.#waveformPeak));
+    }
+
+    return this.#waveform;
+  }
+
   /** One band's level: mean magnitude, normalised by its peak, smoothed. */
   #band(name, [low, high]) {
     const hzPerBin = this.#context.sampleRate / FFT_SIZE;
@@ -351,5 +388,30 @@ function fakeSpectrum(out, now, playing) {
     const x = i / out.length;
     const wave = 0.5 + 0.5 * Math.sin(now / 1400 + x * 9) * Math.sin(now / 2300 - x * 4);
     out[i] = (0.55 - 0.35 * x) * (0.4 + 0.6 * wave);
+  }
+}
+
+/** How loud the waveform stand-in is when nothing plays: a faint hum. */
+const IDLE_WAVEFORM = 0.05;
+
+/**
+ * A waveform-shaped stand-in without audio: a few summed tones in simple
+ * ratios, whose mix drifts and whose loudness breathes like the fake levels,
+ * so a scope draws slowly turning figures. A faint hum when nothing plays.
+ *
+ * @param {Float32Array} out filled in place
+ * @param {number} now performance.now()
+ * @param {boolean} playing
+ */
+export function fakeWaveform(out, now, playing) {
+  const phase = (now % BREATH_PERIOD_MS) / BREATH_PERIOD_MS;
+  const loudness = playing ? 0.55 + 0.35 * (0.5 - 0.5 * Math.cos(phase * 2 * Math.PI)) : IDLE_WAVEFORM;
+  const drift = now / 3000;
+
+  for (let i = 0; i < out.length; i++) {
+    const t = i / 48;
+    const sum =
+      Math.sin(t + drift) * 0.6 + Math.sin(t * 1.5 + drift * 0.7) * 0.3 + Math.sin(t * 2.01 - drift * 1.3) * 0.1;
+    out[i] = Math.max(-1, Math.min(1, sum * loudness));
   }
 }

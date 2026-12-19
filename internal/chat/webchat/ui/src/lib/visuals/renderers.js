@@ -1,16 +1,17 @@
-// The two backgrounds the big screen alternates between. Each takes a canvas
-// and draws one frame from a scene: the palette (four RGB triples, 0–255),
-// the music levels (0–1) and a running clock that already includes the
-// music's speed. Both are deliberately dim: they sit behind text that has to
-// be readable from across a room.
+// The big screen's first six looks (the rest live in looks/, one file each;
+// looks.js lists them all). Each takes a canvas and draws one frame from a
+// scene: the palette (four RGB triples, 0–255), the music levels (0–1) and a
+// running clock that already includes the music's speed. All are deliberately
+// dim: they sit behind text that has to be readable from across a room.
+
+import { BACKGROUND, along, ground, mixColour, rgba, slice, vivid } from './canvas.js';
+import { fragmentRenderer } from './gl.js';
 
 const BLOB_COUNT = 5;
 /** Blobs are blurred by nature, so half resolution looks the same. */
 export const BLOB_SCALE = 0.5;
 /** The shader is the expensive one; a third of the pixels keeps 4K smooth. */
 export const SHADER_SCALE = 1 / 3;
-
-const BACKGROUND = [15, 17, 21];
 
 /**
  * @typedef {{
@@ -22,60 +23,13 @@ const BACKGROUND = [15, 17, 21];
  *   high: number,
  *   pulse: number,
  *   spectrum: Float32Array,
+ *   waveform: Float32Array | null,
+ *   cover: HTMLImageElement | null,
  * }} Scene
  */
 
 /** How many bands the spectrum looks ask for. */
 export const SPECTRUM_BANDS = 64;
-
-/** CSS colour from a palette entry, at an alpha. */
-function rgba([r, g, b], alpha) {
-  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${alpha})`;
-}
-
-/** Linear blend between two palette colours. */
-function mixColour(a, b, t) {
-  return [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t);
-}
-
-/** A colour at position t (0-1) along the palette, wrapping round. */
-function along(palette, t) {
-  const scaled = (((t % 1) + 1) % 1) * palette.length;
-  const i = Math.floor(scaled);
-  return mixColour(palette[i], palette[(i + 1) % palette.length], scaled - i);
-}
-
-/** Paints the dark ground plus a soft glow of the first colour that breathes with the bass. */
-function ground(context, width, height, palette, bass) {
-  context.globalCompositeOperation = 'source-over';
-  context.fillStyle = `rgb(${BACKGROUND.join()})`;
-  context.fillRect(0, 0, width, height);
-
-  const glow = context.createRadialGradient(
-    width / 2,
-    height / 2,
-    0,
-    width / 2,
-    height / 2,
-    Math.max(width, height) * 0.6,
-  );
-  glow.addColorStop(0, rgba(palette[0], 0.18 + 0.12 * bass));
-  glow.addColorStop(1, rgba(palette[0], 0));
-  context.fillStyle = glow;
-  context.fillRect(0, 0, width, height);
-}
-
-/**
- * The mean of a slice of the spectrum, 0-1: the share of the bands from
- * `from` to `to` (both 0-1 of the range).
- */
-function slice(spectrum, from, to) {
-  const start = Math.floor(from * spectrum.length);
-  const end = Math.max(start + 1, Math.floor(to * spectrum.length));
-  let sum = 0;
-  for (let i = start; i < end; i++) sum += spectrum[i];
-  return sum / (end - start);
-}
 
 /**
  * Soft colour blobs on slow Lissajous paths. Each listens to its own part of
@@ -129,11 +83,6 @@ export function blobRenderer(canvas) {
   };
 }
 
-const VERTEX = `
-attribute vec2 position;
-void main() { gl_Position = vec4(position, 0.0, 1.0); }
-`;
-
 // Domain-warped fbm (the "warped noise" technique): noise whose input is
 // itself displaced by noise, which reads as smoke or liquid. The bass is its
 // light and colour, the mids how much it curls, the highs a fine shimmer.
@@ -141,42 +90,7 @@ void main() { gl_Position = vec4(position, 0.0, 1.0); }
 // The bass also pumps the scale. That reads as moving towards and away from
 // the wall, which some people find dizzying on a big screen; it was taken out
 // once and put back on request. If it bothers anyone, ZOOM is the knob.
-const FRAGMENT = `
-precision mediump float;
-uniform vec2 resolution;
-uniform float time;
-uniform float bass;
-uniform float mid;
-uniform float high;
-uniform float pulse;
-uniform vec3 c0;
-uniform vec3 c1;
-uniform vec3 c2;
-uniform vec3 c3;
-
-float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-
-float fbm(vec2 p) {
-  float sum = 0.0;
-  float amplitude = 0.5;
-  for (int i = 0; i < 5; i++) {
-    sum += amplitude * noise(p);
-    p = p * 2.03 + vec2(1.7, 9.2);
-    amplitude *= 0.5;
-  }
-  return sum;
-}
-
+const SMOKE = `
 void main() {
   vec2 uv = (gl_FragCoord.xy - 0.5 * resolution) / min(resolution.x, resolution.y);
   // One gentle drift, the same way for every layer, and the bass zoom.
@@ -207,81 +121,9 @@ void main() {
 }
 `;
 
-function compile(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    gl.deleteShader(shader);
-    return null;
-  }
-
-  return shader;
-}
-
 /** The warped-noise flow, or null where WebGL is unavailable. */
 export function shaderRenderer(canvas) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false });
-  if (!gl) return null;
-
-  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-  if (!vertex || !fragment) return null;
-
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-
-  gl.useProgram(program);
-
-  // One triangle that covers the screen.
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, 'position');
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  const uniform = (name) => gl.getUniformLocation(program, name);
-  const at = {
-    resolution: uniform('resolution'),
-    time: uniform('time'),
-    bass: uniform('bass'),
-    mid: uniform('mid'),
-    high: uniform('high'),
-    pulse: uniform('pulse'),
-    colours: ['c0', 'c1', 'c2', 'c3'].map(uniform),
-  };
-
-  return {
-    scale: SHADER_SCALE,
-
-    /** @param {Scene} scene */
-    draw({ palette, time, bass, mid, high, pulse }) {
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(at.resolution, canvas.width, canvas.height);
-      gl.uniform1f(at.time, time);
-      gl.uniform1f(at.bass, bass);
-      gl.uniform1f(at.mid, mid);
-      gl.uniform1f(at.high, high);
-      gl.uniform1f(at.pulse, pulse);
-      at.colours.forEach((location, i) => {
-        const [r, g, b] = palette[i % palette.length];
-        gl.uniform3f(location, r / 255, g / 255, b / 255);
-      });
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    },
-
-    destroy() {
-      gl.deleteBuffer(buffer);
-      gl.deleteProgram(program);
-      gl.deleteShader(vertex);
-      gl.deleteShader(fragment);
-    },
-  };
+  return fragmentRenderer(canvas, { source: SMOKE, scale: SHADER_SCALE });
 }
 
 /** Fine enough for crisp bars, still well under full resolution. */
@@ -447,12 +289,6 @@ const WATERFALL_ROWS_PER_SECOND = 8;
 const WATERFALL_HORIZON = 0.22;
 /** Frequency stops per row gradient; every other band is plenty for a blur. */
 const WATERFALL_STOPS = 32;
-
-/** Pushes a colour away from grey, so pale covers still give a vivid wall. */
-function vivid([r, g, b], amount = 1.8) {
-  const mean = (r + g + b) / 3;
-  return [r, g, b].map((c) => Math.max(0, Math.min(255, mean + (c - mean) * amount)));
-}
 
 /**
  * The waterfall's colour for one frequency (0 = bass, 1 = highs) at one

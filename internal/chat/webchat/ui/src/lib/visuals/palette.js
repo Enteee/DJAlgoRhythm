@@ -111,15 +111,19 @@ export function paletteFrom(pixels) {
   return picked;
 }
 
+/** What loadCover gives back when there is no usable cover. */
+export const NO_COVER = Object.freeze({ palette: FALLBACK_PALETTE, image: null });
+
 /**
- * Loads a cover and returns its palette, or the fallback when there is no
+ * Loads a cover and returns its palette and the image itself (for looks that
+ * draw the artwork), or the fallback palette and no image when there is no
  * cover or it cannot be read.
  *
  * @param {string} src same-origin image URL
- * @returns {Promise<number[][]>}
+ * @returns {Promise<{palette: number[][], image: HTMLImageElement | null}>}
  */
-export function loadPalette(src) {
-  if (!src) return Promise.resolve(FALLBACK_PALETTE);
+export function loadCover(src) {
+  if (!src) return Promise.resolve(NO_COVER);
 
   return new Promise((resolve) => {
     const image = new Image();
@@ -132,12 +136,12 @@ export function loadPalette(src) {
 
         const context = canvas.getContext('2d', { willReadFrequently: true });
         context.drawImage(image, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-        resolve(paletteFrom(context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data));
+        resolve({ palette: paletteFrom(context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data), image });
       } catch {
-        resolve(FALLBACK_PALETTE);
+        resolve(NO_COVER);
       }
     };
-    image.onerror = () => resolve(FALLBACK_PALETTE);
+    image.onerror = () => resolve(NO_COVER);
     image.src = src;
   });
 }

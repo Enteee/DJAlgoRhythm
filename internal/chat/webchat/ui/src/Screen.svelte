@@ -16,6 +16,7 @@
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import Background from './lib/visuals/Background.svelte';
   import { AudioLevels } from './lib/visuals/audio.js';
+  import { LOOK_NAMES, lookFor } from './lib/visuals/looks.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { wifiPayload } from './lib/wifi.js';
@@ -74,10 +75,20 @@
   });
 
   // One look per song, chosen by the song, so a reload keeps it.
-  // ?look=<name> pins one of LOOKS, for trying them out on a beamer.
-  const LOOKS = ['blobs', 'shader', 'spectrum', 'particles', 'waterfall', 'ridges'];
+  // ?look=<name> pins one (see lib/visuals/looks.js), for trying it out on a
+  // beamer; ?look=cycle shows every look in turn, its name in a corner.
+  /** How long ?look=cycle shows each look. */
+  const CYCLE_LOOK_MS = 20_000;
   const params = new URLSearchParams(location.search);
   const pinnedLook = params.get('look');
+  const cycling = pinnedLook === 'cycle';
+  let cycleIndex = $state(0);
+  $effect(() => {
+    if (!cycling) return;
+
+    const timer = setInterval(() => (cycleIndex = (cycleIndex + 1) % LOOK_NAMES.length), CYCLE_LOOK_MS);
+    return () => clearInterval(timer);
+  });
   // ?demo moves the background as if something were playing, to judge the
   // looks on a beamer without music.
   const demo = params.has('demo');
@@ -87,13 +98,10 @@
   /** The lyrics bar's height, kept free at the bottom so it covers nothing. */
   let lyricsHeight = $state(0);
   const look = $derived.by(() => {
-    if (LOOKS.includes(pinnedLook)) return pinnedLook;
+    if (cycling) return LOOK_NAMES[cycleIndex];
+    if (LOOK_NAMES.includes(pinnedLook)) return pinnedLook;
 
-    const key = track?.artPath || track?.title || '';
-    let hash = 0;
-    for (const char of key) hash = (hash * 31 + char.codePointAt(0)) | 0;
-
-    return LOOKS[Math.abs(hash) % LOOKS.length];
+    return lookFor(track?.artPath || track?.title || '');
   });
 
   // Always follow: there is nobody to scroll back on a wall.
@@ -111,6 +119,10 @@
 </script>
 
 <Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} />
+{#if cycling}
+  <!-- A code name, for whoever is judging the looks; never on a real night. -->
+  <p class="look-name">{look}</p>
+{/if}
 
 <!-- Who likes what, across the whole wall: in front of the visuals, behind
      every panel, so it never covers what someone has to read. -->
@@ -457,5 +469,19 @@
     .codes figure :global(.qr) {
       width: 100%;
     }
+  }
+
+  .look-name {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 0.25rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    margin: 0;
+    padding: 0.1rem 0.6rem;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 55%);
+    color: var(--dim);
+    font: 0.8rem ui-monospace, monospace;
   }
 </style>

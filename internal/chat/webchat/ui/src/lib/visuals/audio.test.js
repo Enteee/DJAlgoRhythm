@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { audible, bandEdges, vocalRatio } from './audio.js';
+import { audible, bandEdges, fakeWaveform, vocalRatio } from './audio.js';
 
 test('spectrum bands cover the range in order, each with at least one bin', () => {
   const edges = bandEdges(64, 48000, 2048);
@@ -44,4 +44,17 @@ test('the vocal ratio rises when the voice range is loud and falls when the bass
 test('silence, or music playing elsewhere, is not audible', () => {
   assert.equal(audible(new Uint8Array(1024).fill(3), 48000, 2048), false);
   assert.equal(audible(new Uint8Array(1024).fill(120), 48000, 2048), true);
+});
+
+test('the stand-in waveform stays within the scope and hums when nothing plays', () => {
+  const playing = new Float32Array(512);
+  const idle = new Float32Array(512);
+
+  fakeWaveform(playing, 4000, true);
+  fakeWaveform(idle, 4000, false);
+
+  const loudest = (samples) => samples.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
+  assert.ok(playing.every((s) => s >= -1 && s <= 1));
+  assert.ok(loudest(playing) > 0.3, 'playing should fill the scope');
+  assert.ok(loudest(idle) > 0 && loudest(idle) < 0.1, 'idle should be a faint hum');
 });
