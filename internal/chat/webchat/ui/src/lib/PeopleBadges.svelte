@@ -11,7 +11,7 @@
 
   /**
    * @type {{
-   *   people: Array<{id: string, name: string, role: string}>,
+   *   people: Array<{id: string, name: string, role: string, away?: boolean}>,
    *   taste: {songs: Array<object>, crews: Array<object>, awards: Array<object>} | null,
    *   playingTrackId?: string,
    * }}
@@ -26,6 +26,9 @@
   const ADMIN_ROLES = new Set(['owner', 'admin']);
 
   const online = $derived(new Set(people.map((person) => person.id)));
+  // Who just left stays listed for a while, dimmed (the server's presence
+  // grace), but only who is connected counts as online.
+  const here = $derived(people.filter((person) => !person.away).length);
   const names = $derived(new Map(people.map((person) => [person.id, person.name])));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
   const awards = $derived(presentAwards(taste, online));
@@ -55,11 +58,11 @@
   const award = $derived(awards.length ? awards[awardIndex % awards.length] : null);
 </script>
 
-<section class="people" aria-label={t('screen.online', { count: people.length })}>
-  <strong>{t('screen.online', { count: people.length })}</strong>
+<section class="people" aria-label={t('screen.online', { count: here })}>
+  <strong>{t('screen.online', { count: here })}</strong>
   <ul>
     {#each shown as person (person.id)}
-      <li class:admin={ADMIN_ROLES.has(person.role)}>
+      <li class:admin={ADMIN_ROLES.has(person.role)} class:away={person.away}>
         {#if crewOf.has(person.id)}
           <span class="crew" style:background={crewColor(crewOf.get(person.id))} aria-hidden="true"></span>
         {/if}
@@ -125,6 +128,10 @@
     border-radius: 999px;
     padding: 0.1rem 0.6rem;
     font-size: 0.9rem;
+  }
+
+  li.away {
+    opacity: 0.45;
   }
 
   li.admin .name {

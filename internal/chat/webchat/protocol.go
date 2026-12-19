@@ -110,6 +110,10 @@ type wireUser struct {
 	// ViaLink marks an administrator who joined with the admin link. They
 	// cannot be demoted from the people list; room admins can.
 	ViaLink bool `json:"viaLink,omitempty"`
+	// Away marks someone whose last connection closed a moment ago. They stay
+	// in presence for presenceGrace, so a phone that locks its screen or hops
+	// WiFi does not blink out of the people list and the big screen.
+	Away bool `json:"away,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The

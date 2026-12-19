@@ -295,13 +295,17 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   has its own catalogs under `internal/chat/webchat/ui/src/lib/locales/`, checked by
   `make check-locales`
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
-  `core.QueueStore` by `internal/queuedb` when `--queue-db` is set
+  `core.QueueStore` by `internal/queuedb` when `--queue-db` is set. The same file keeps who is who
+  (`chat.IdentityStore`): names, who has ever been an admin, and which device first joined as whom
 - **Taste map** (`internal/core/taste.go`, `taste_graph.go`) - Who requested, upvoted or downvoted
   which song in the last 12 hours, the links and crews that makes, and the awards. The big screen
   draws it as a constellation across the whole wall, behind the panels
   (`ui/src/lib/Constellation.svelte`), and as badges on the people list (`PeopleBadges.svelte`).
   Only upvotes draw links; downvotes earn the downvoter badge and nothing else. Votes are recorded
-  when a request leaves for Spotify, so an admin's removal leaves no trace
+  when a request leaves for Spotify, so an admin's removal leaves no trace. Presence keeps someone
+  whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
+  wall and the people lists show them dimmed, links and all, instead of blinking them out; the
+  "online" counts include only who is connected
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
@@ -416,6 +420,12 @@ Two things exist because of that, and should not be removed:
 - `djalgorhythm-netd` (`netd.nix`, `internal/netd`) is the only root part the chat can drive: it
   keeps granted MACs in `/var/lib/djalgorhythm-netd/granted` and in the `granted` nft sets of
   the portal and isolation tables, and re-applies them when nftables reloads.
+- The session cookie always decides who someone is. Only a phone's portal sheet, which forgets
+  its cookies on every reconnect, falls back to the device: `/join` without a cookie asks netd
+  (`GET /devices/by-ip/{ip}`, from nginx's `X-Real-IP`, believed only over loopback) which MAC it
+  is and hands that device's first user back (`internal/chat/webchat/identity.go`); a `/join` with
+  a cookie claims an unclaimed device for the cookie's user. Never handed back to anyone who has
+  ever been an admin: a MAC is easy to copy, and the role would come along.
 - Karaoke lyrics: `internal/lyrics` finds them on LRCLIB and rejects any whose duration or timing
   cannot be the playing version (Spotify's own lyrics are not in its public API; never use the
   internal endpoint). The position comes from the Spotify app's MPRIS, which only the kiosk user's

@@ -13,12 +13,13 @@ import (
 	// compiles stay as they are.
 	_ "modernc.org/sqlite"
 
+	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/core"
 )
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 3
+const queueSchemaVersion = 4
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -66,6 +67,17 @@ CREATE TABLE IF NOT EXISTS taste_songs (
 	downvoters   TEXT    NOT NULL DEFAULT '[]',
 	at_ms        INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_users (
+	user_id    TEXT    PRIMARY KEY,
+	name       TEXT    NOT NULL,
+	was_admin  INTEGER NOT NULL,
+	updated_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_devices (
+	mac        TEXT    PRIMARY KEY,
+	user_id    TEXT    NOT NULL,
+	updated_ms INTEGER NOT NULL
+);
 `
 
 // addedColumn is a column a later version added to an existing table.
@@ -92,12 +104,16 @@ const (
 	counterSequence = "sequence"
 )
 
-// DB keeps the room's queue in a SQLite file. It implements core.QueueStore.
+// DB keeps the room's queue and who is who in a SQLite file. It implements
+// core.QueueStore and chat.IdentityStore.
 type DB struct {
 	db *sql.DB
 }
 
-var _ core.QueueStore = (*DB)(nil)
+var (
+	_ core.QueueStore    = (*DB)(nil)
+	_ chat.IdentityStore = (*DB)(nil)
+)
 
 // Open opens, or creates, the queue database at path.
 func Open(ctx context.Context, path string) (*DB, error) {
@@ -180,7 +196,8 @@ func (s *DB) Close() error {
 	return s.db.Close()
 }
 
-// clearQueue empties every table a save rewrites.
+// clearQueue empties every table a save rewrites. The chat_ tables are not
+// among them: a queue save must never forget who is who.
 var clearQueue = []string{
 	"DELETE FROM queue_entries",
 	"DELETE FROM queue_votes",

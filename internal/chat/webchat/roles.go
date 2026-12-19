@@ -1,6 +1,7 @@
 package webchat
 
 import (
+	"context"
 	"errors"
 
 	"go.uber.org/zap"
@@ -25,11 +26,13 @@ var (
 
 // setRole makes targetID an administrator, or a member again, on behalf of
 // callerID.
-func (h *Hub) setRole(callerID, targetID string, admin bool) error {
+func (h *Hub) setRole(ctx context.Context, callerID, targetID string, admin bool) error {
 	changed, err := h.applyRole(callerID, targetID, admin)
 	if err != nil || !changed {
 		return err
 	}
+
+	h.persistIdentities(ctx)
 
 	h.logger.Info("Participant role changed from the people list",
 		zap.String("by", callerID),
@@ -75,6 +78,8 @@ func (h *Hub) applyRole(callerID, targetID string, admin bool) (bool, error) {
 	} else {
 		target.role = chat.RoleMember
 	}
+
+	h.rememberLocked(target)
 
 	return true, nil
 }

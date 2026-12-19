@@ -68,6 +68,11 @@ in
             extraConfig = ''
               # The chat checks that a WebSocket's Origin matches its Host.
               proxy_set_header Host $host;
+              # Who the guest is, from the connection itself: the chat asks
+              # netd which phone holds that lease, so a portal sheet that
+              # forgot its cookie gets its guest back. X-Forwarded-For would
+              # not do, nginx appends to whatever the client sent.
+              proxy_set_header X-Real-IP $remote_addr;
               proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
               # A quiet room still holds its sockets open.
               proxy_read_timeout 1h;

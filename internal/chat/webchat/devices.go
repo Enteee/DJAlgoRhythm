@@ -32,6 +32,9 @@ var (
 type DeviceController interface {
 	List(ctx context.Context) ([]netd.Device, error)
 	SetInternet(ctx context.Context, mac string, allow bool) error
+	// MACForIP names the device holding the lease for ip, or "" when none
+	// does. It is how a phone whose portal sheet lost its cookie is known.
+	MACForIP(ctx context.Context, ip string) (string, error)
 }
 
 // deviceTimeout bounds one call to the helper, which answers from local files
@@ -106,6 +109,34 @@ func (s *socketDevices) SetInternet(ctx context.Context, mac string, allow bool)
 	}
 
 	return nil
+}
+
+func (s *socketDevices) MACForIP(ctx context.Context, ip string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, helperURL+"/devices/by-ip/"+url.PathEscape(ip), http.NoBody)
+	if err != nil {
+		return "", err
+	}
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return "", nil
+	default:
+		return "", fmt.Errorf("netd: by-ip returned %s", resp.Status)
+	}
+
+	var answer netd.MACByIP
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		return "", fmt.Errorf("netd: decode by-ip: %w", err)
+	}
+
+	return answer.MAC, nil
 }
 
 // sendDevices answers an admin's listDevices with the current list, to that

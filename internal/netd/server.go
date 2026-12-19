@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -34,6 +35,11 @@ type Sources struct {
 //	GET  /devices                -> []Device
 //	POST /devices/{mac}/grant    -> 204
 //	POST /devices/{mac}/revoke   -> 204
+//	GET  /devices/by-ip/{ip}     -> {"mac": "..."} or 404
+//
+// The by-IP lookup is how the web chat recognizes a phone whose captive-portal
+// sheet forgot its cookie: nginx passes the phone's address, the lease names
+// its MAC.
 type Server struct {
 	Grants  *Grants
 	Sources Sources
@@ -50,6 +56,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /devices", s.list)
 	mux.HandleFunc("POST /devices/{mac}/grant", func(w http.ResponseWriter, r *http.Request) { s.set(w, r, true) })
 	mux.HandleFunc("POST /devices/{mac}/revoke", func(w http.ResponseWriter, r *http.Request) { s.set(w, r, false) })
+	mux.HandleFunc("GET /devices/by-ip/{ip}", s.byIP)
 
 	return mux
 }
@@ -60,6 +67,32 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(devices); err != nil {
 		s.Logger.Warn("Writing the device list failed", "error", err)
+	}
+}
+
+// MACByIP is the answer to a by-IP lookup.
+type MACByIP struct {
+	MAC string `json:"mac"`
+}
+
+// byIP answers which device holds the lease for an address. It reads only the
+// lease file, so it is cheap enough for every join.
+func (s *Server) byIP(w http.ResponseWriter, r *http.Request) {
+	ip := net.ParseIP(r.PathValue("ip"))
+	if ip == nil {
+		http.Error(w, "invalid IP address", http.StatusBadRequest)
+		return
+	}
+
+	mac, ok := LeaseMAC(s.leases(), ip)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(MACByIP{MAC: mac}); err != nil {
+		s.Logger.Warn("Writing a by-IP answer failed", "error", err)
 	}
 }
 

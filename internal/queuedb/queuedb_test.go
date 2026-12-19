@@ -154,6 +154,8 @@ func TestAVersionOneFileKeepsItsQueue(t *testing.T) {
 	if len(got.Entries) != 1 || got.Entries[0].RequestedBy != "ana" || got.Entries[0].RequesterID != "" {
 		t.Fatalf("loaded %+v, want ana's request without a requester ID", got.Entries)
 	}
+
+	assertVersion(t, path)
 }
 
 // TestAVersionTwoFileKeepsItsTaste: the taste map of a party in progress

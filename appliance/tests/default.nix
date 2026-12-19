@@ -298,6 +298,28 @@ in
           )
           assert "101 Switching Protocols" in upgrade, upgrade
 
+      with subtest("a portal sheet that forgot its cookie gets the same guest back"):
+          import base64
+
+          def session_user(jar):
+              # The cookie is base64url(JSON).signature; the JSON names the user.
+              line = next(l for l in box.succeed(f"cat {jar}").splitlines() if "djalgorhythm_session" in l)
+              payload = line.split("\t")[-1].split(".")[0]
+              return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["uid"]
+
+          # netd names the phone by the address nginx passes on.
+          phone_ip = box.succeed(f"{phone} ip -4 -o addr show wlan1 | awk '{{print $4}}' | cut -d/ -f1").strip()
+          phone_mac = box.succeed(f"{phone} cat /sys/class/net/wlan1/address").strip()
+          by_ip = json.loads(box.succeed(
+              f"curl -sf --unix-socket /run/djalgorhythm-netd/sock http://netd/devices/by-ip/{phone_ip}"
+          ))
+          assert by_ip["mac"] == phone_mac, by_ip
+
+          # A fresh cookie jar is the sheet opening again after a reconnect.
+          box.succeed(f"{phone} curl -sf -c /tmp/jar2 -o /dev/null http://10.42.0.1/join?next=/chat")
+          first, again = session_user("/tmp/jar"), session_user("/tmp/jar2")
+          assert first == again, f"the phone came back as {again}, want {first}"
+
       with subtest("guests reach nothing but the chat"):
           assert box.succeed(f"{phone} curl -s -o /dev/null -w '%{{http_code}}' http://10.42.0.1/metrics") == "404"
           assert box.succeed(f"{phone} curl -s -o /dev/null -w '%{{http_code}}' http://10.42.0.1/callback") == "404"

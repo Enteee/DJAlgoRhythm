@@ -2,9 +2,11 @@ package webchat
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"io/fs"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -13,7 +15,9 @@ import (
 	"github.com/coder/websocket"
 	"go.uber.org/zap"
 
+	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/i18n"
+	"djalgorhythm/internal/netd"
 )
 
 // Routes served by the web chat. They are deliberately scoped under /chat so
@@ -101,17 +105,12 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 
 	// Reuse an existing identity so that re-scanning a QR code does not create
 	// a second guest, but let the admin link upgrade an existing guest.
-	sess, err := f.sessions.read(r)
+	sess, err := f.sessionFor(r)
 	if err != nil {
-		userID, idErr := newUserID()
-		if idErr != nil {
-			f.logger.Error("Failed to mint a user ID", zap.Error(idErr))
-			http.Error(w, "could not start a session", http.StatusInternalServerError)
+		f.logger.Error("Failed to mint a user ID", zap.Error(err))
+		http.Error(w, "could not start a session", http.StatusInternalServerError)
 
-			return
-		}
-
-		sess = session{UserID: userID}
+		return
 	}
 
 	if role.IsAdmin() {
@@ -126,7 +125,7 @@ func (f *Frontend) handleJoin(w http.ResponseWriter, r *http.Request) {
 		// Promote any socket this identity already has open, so the controls
 		// appear in a tab that joined as a guest instead of only after a
 		// reconnect.
-		f.hub.promote(sess.UserID, role)
+		f.hub.promote(r.Context(), sess.UserID, role)
 	}
 
 	if err := f.sessions.write(w, sess); err != nil {
@@ -254,4 +253,119 @@ func (f *Frontend) handleFavicon(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 
 	http.ServeContent(w, r, "favicon.png", time.Time{}, bytes.NewReader(favicon))
+}
+
+// deviceLookupTimeout bounds asking the network helper who a phone is; a
+// helper that does not answer must not hold up a join.
+const deviceLookupTimeout = 2 * time.Second
+
+// sessionFor decides who a join is. The cookie comes first, always; the
+// device only stands in for a cookie that is missing. A browser that brings
+// its cookie still claims its device for that user if nobody has yet, so the
+// same phone's portal sheet, which never shares the browser's cookies, finds
+// this user rather than becoming a second one.
+func (f *Frontend) sessionFor(r *http.Request) (session, error) {
+	sess, err := f.sessions.read(r)
+	if err != nil {
+		return f.newSession(r)
+	}
+
+	if mac := f.deviceMAC(r); mac != "" {
+		f.hub.claimDevice(r.Context(), mac, sess.UserID)
+	}
+
+	return sess, nil
+}
+
+// newSession starts the identity of a browser that arrived without a cookie.
+// On the appliance a phone the box has seen before gets its user back by MAC
+// (identity.go explains when not); everyone else is someone new.
+func (f *Frontend) newSession(r *http.Request) (session, error) {
+	mac := f.deviceMAC(r)
+
+	var adopted string
+
+	if mac != "" {
+		userID, name := f.hub.deviceIdentity(mac)
+		if userID != "" {
+			f.hub.claimDevice(r.Context(), mac, userID)
+
+			return session{UserID: userID, Role: chat.RoleMember}, nil
+		}
+
+		adopted = name
+	}
+
+	userID, err := newUserID()
+	if err != nil {
+		return session{}, err
+	}
+
+	if mac != "" {
+		f.hub.adoptName(r.Context(), userID, adopted)
+		f.hub.claimDevice(r.Context(), mac, userID)
+	}
+
+	return session{UserID: userID}, nil
+}
+
+// deviceMAC asks the network helper which device the request came from, or
+// returns "" when there is no helper, no trustworthy address or no lease.
+func (f *Frontend) deviceMAC(r *http.Request) string {
+	if f.hub.devices == nil {
+		return ""
+	}
+
+	ip := clientIP(r)
+	if ip == "" {
+		return ""
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), deviceLookupTimeout)
+	defer cancel()
+
+	mac, err := f.hub.devices.MACForIP(ctx, ip)
+	if err != nil {
+		f.logger.Debug("Could not tell which device joined", zap.Error(err))
+
+		return ""
+	}
+
+	if mac == "" {
+		return ""
+	}
+
+	normalized, err := netd.NormalizeMAC(mac)
+	if err != nil {
+		return ""
+	}
+
+	return normalized
+}
+
+// realIPHeader carries the guest's address from nginx, which sets it from the
+// connection itself. X-Forwarded-For would not do: nginx appends to whatever
+// the client sent.
+const realIPHeader = "X-Real-IP"
+
+// clientIP returns the address nginx says a request came from. Only a
+// request that reached us over loopback can have come through nginx; from
+// anywhere else the header is the client's own claim and is ignored. The
+// kiosk talks to us over loopback without the header, so it has no device.
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return ""
+	}
+
+	if peer := net.ParseIP(host); peer == nil || !peer.IsLoopback() {
+		return ""
+	}
+
+	ip := net.ParseIP(strings.TrimSpace(r.Header.Get(realIPHeader)))
+	if ip == nil {
+		return ""
+	}
+
+	return ip.String()
 }

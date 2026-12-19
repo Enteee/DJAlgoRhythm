@@ -19,6 +19,10 @@ const (
 	// outboundBuffer is how many events may queue for one connection before
 	// the slowest client starts losing updates rather than stalling the room.
 	outboundBuffer = 64
+	// defaultPresenceGrace keeps someone who just left in the people list and
+	// on the big screen for a while: phones lock their screens, sheets close,
+	// WiFi hops, and a party should not watch people blink in and out.
+	defaultPresenceGrace = 15 * time.Minute
 	// maxNameLength bounds a chosen display name.
 	maxNameLength = 32
 	// maxTextLength bounds a single chat message.
@@ -70,6 +74,9 @@ type hubUser struct {
 	// supporting, and name and role are already per user.
 	lang  string
 	conns int
+	// leftAt is when the last connection closed; zero while connected or for
+	// someone who never was (the big screen's own user).
+	leftAt time.Time
 }
 
 // storedMessage is a message retained in the room history.
@@ -167,8 +174,10 @@ type Hub struct {
 	wifi       *wireWifi
 	nextConnID int64
 	users      map[string]*hubUser
-	questions  map[string]*pendingQuestion
-	watchers   map[string][]chan struct{}
+	// known is who is who beyond this run's connections (identity.go).
+	known     identityBook
+	questions map[string]*pendingQuestion
+	watchers  map[string][]chan struct{}
 
 	handler func(*chat.Message)
 	// devices is the appliance's network helper, or nil where there is none.
@@ -184,6 +193,10 @@ type Hub struct {
 	// which would be a vote for everything.
 	reactionHandler func(context.Context, chat.ReactionEvent)
 
+	// presenceGrace is how long someone stays in presence, as away, after
+	// their last connection closed. A field so tests need not wait minutes.
+	presenceGrace time.Duration
+
 	// votes rate-limits the vote action, which is the only client action cheap
 	// enough to be worth spamming.
 	votes *flood.Floodgate
@@ -192,18 +205,20 @@ type Hub struct {
 // NewHub creates an empty room.
 func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User, defaultLang string) *Hub {
 	return &Hub{
-		logger:       logger,
-		roomID:       roomID,
-		historyLimit: historyLimit,
-		defaultLang:  i18n.Normalize(defaultLang),
-		bot:          bot,
-		parser:       text.NewParser(),
-		reactions:    make(map[string]map[string]map[string]bool),
-		conns:        make(map[int64]*connection),
-		users:        make(map[string]*hubUser),
-		questions:    make(map[string]*pendingQuestion),
-		watchers:     make(map[string][]chan struct{}),
-		votes:        flood.New(votesPerMinute),
+		logger:        logger,
+		roomID:        roomID,
+		historyLimit:  historyLimit,
+		defaultLang:   i18n.Normalize(defaultLang),
+		bot:           bot,
+		parser:        text.NewParser(),
+		reactions:     make(map[string]map[string]map[string]bool),
+		conns:         make(map[int64]*connection),
+		users:         make(map[string]*hubUser),
+		known:         newIdentityBook(),
+		questions:     make(map[string]*pendingQuestion),
+		watchers:      make(map[string][]chan struct{}),
+		votes:         flood.New(votesPerMinute),
+		presenceGrace: defaultPresenceGrace,
 	}
 }
 
@@ -360,13 +375,19 @@ func (h *Hub) historyFor(userID string, l *i18n.Localizer) []wireMessage {
 	return out
 }
 
-// presenceLocked renders the connected users. Callers must hold h.mu.
+// presenceLocked renders the connected users, and as away those who left
+// within presenceGrace. Callers must hold h.mu.
 func (h *Hub) presenceLocked() []wireUser {
 	out := make([]wireUser, 0, len(h.users))
 	for _, user := range h.users {
-		if user.conns > 0 {
-			out = append(out, *toWireUser(user))
+		away := user.conns == 0
+		if away && (user.leftAt.IsZero() || time.Since(user.leftAt) >= h.presenceGrace) {
+			continue
 		}
+
+		wire := toWireUser(user)
+		wire.Away = away
+		out = append(out, *wire)
 	}
 
 	return out
@@ -378,6 +399,7 @@ func (h *Hub) userLocked(userID string, role chat.Role) *hubUser {
 	user, ok := h.users[userID]
 	if !ok {
 		user = &hubUser{id: userID, name: defaultDisplayName(userID), role: role}
+		h.restoreNameLocked(user)
 		h.users[userID] = user
 	}
 
@@ -502,7 +524,7 @@ func (h *Hub) hasChosenName(userID string) bool {
 // promote raises a participant to an administrator through the admin link and
 // tells their open connections. It is a no-op for someone who has never
 // connected; register picks the role up when they do.
-func (h *Hub) promote(userID string, role chat.Role) {
+func (h *Hub) promote(ctx context.Context, userID string, role chat.Role) {
 	h.mu.Lock()
 
 	user, ok := h.users[userID]
@@ -519,8 +541,10 @@ func (h *Hub) promote(userID string, role chat.Role) {
 		user.role = role
 	}
 	user.viaLink = true
+	h.rememberLocked(user)
 	h.mu.Unlock()
 
+	h.persistIdentities(ctx)
 	h.announceRole(userID)
 }
 

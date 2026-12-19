@@ -13,12 +13,24 @@ import (
 )
 
 // register attaches a connection to the room and returns the hello event that
-// brings the client up to date. Presence must be broadcast by the caller.
-func (h *Hub) register(c *connection, sess session) *serverEvent {
+// brings the client up to date, and whether this is someone the room has never
+// seen, who gets the welcome. Presence must be broadcast by the caller.
+func (h *Hub) register(c *connection, sess session) (hello *serverEvent, first bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	user := h.userLocked(c.userID, sess.Role)
+
+	// The big screen is a wall, not someone joining: it neither counts as
+	// having seen the room nor is welcomed, so the kiosk admin's own chat
+	// still gets the welcome when it opens.
+	if !c.screen {
+		_, seen := h.known.users[user.id]
+		first = !seen
+		// Saved by serveConn once the lock is released: an admin link is
+		// remembered as such, so the device alone never hands this ID back.
+		h.rememberLocked(user)
+	}
 
 	// The session carries what /join negotiated from the browser's
 	// Accept-Language. A choice already made in the room wins over it, since
@@ -58,7 +70,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 		Playback:        h.playback,
 		DeviceControl:   h.devices != nil && user.role.IsAdmin(),
 		Languages:       i18n.GetSupportedLanguages(),
-	}
+	}, first
 }
 
 // unregister detaches a connection from the room.
@@ -68,6 +80,15 @@ func (h *Hub) unregister(c *connection) {
 
 	if user, ok := h.users[c.userID]; ok && !c.screen && user.conns > 0 {
 		user.conns--
+		if user.conns == 0 {
+			user.leftAt = time.Now()
+			// They are away now and gone once the grace is over; tell the
+			// room then too. A stale timer after a reconnect only re-sends
+			// the same list.
+			time.AfterFunc(h.presenceGrace, func() {
+				h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+			})
+		}
 	}
 	h.mu.Unlock()
 
@@ -511,7 +532,7 @@ func (h *Hub) notifyReactionWatchers(messageID string) {
 }
 
 // setName changes a participant's display name and announces the new presence.
-func (h *Hub) setName(userID, name string) error {
+func (h *Hub) setName(ctx context.Context, userID, name string) error {
 	name = truncate(strings.TrimSpace(name), maxNameLength)
 	if name == "" {
 		return errEmptyMessage
@@ -521,8 +542,11 @@ func (h *Hub) setName(userID, name string) error {
 	user := h.userLocked(userID, chat.RoleMember)
 	user.name = name
 	user.named = true
+	h.rememberLocked(user)
 	self := toWireUser(user)
 	h.mu.Unlock()
+
+	h.persistIdentities(ctx)
 
 	h.deliver(&serverEvent{Type: eventHello, Self: self}, userID)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})

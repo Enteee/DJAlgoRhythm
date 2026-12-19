@@ -32,7 +32,7 @@
     placeholder={t('name.placeholder')}
     aria-label={t('name.label')}
     maxlength="32"
-    autocomplete="off"
+    autocomplete="nickname"
     spellcheck="false"
     required
   />

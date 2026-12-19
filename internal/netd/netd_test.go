@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -341,5 +342,47 @@ func TestServerListsDevices(t *testing.T) {
 	want := []Device{{MAC: chromecast, IP: "10.42.0.190", Connected: true, Granted: true}}
 	if !slices.Equal(devices, want) {
 		t.Errorf("devices = %+v, want %+v", devices, want)
+	}
+}
+
+func TestServerFindsTheMACByIP(t *testing.T) {
+	ts, _ := testServer(t)
+
+	code, body := do(t, http.MethodGet, ts.URL+"/devices/by-ip/10.42.0.190")
+	if code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+
+	var answer MACByIP
+	if err := json.Unmarshal(body, &answer); err != nil {
+		t.Fatal(err)
+	}
+
+	if answer.MAC != chromecast {
+		t.Errorf("mac = %q, want %q", answer.MAC, chromecast)
+	}
+
+	if code, _ := do(t, http.MethodGet, ts.URL+"/devices/by-ip/10.42.0.191"); code != http.StatusNotFound {
+		t.Errorf("unleased address: status %d, want 404", code)
+	}
+
+	if code, _ := do(t, http.MethodGet, ts.URL+"/devices/by-ip/not-an-ip"); code != http.StatusBadRequest {
+		t.Errorf("bad address: status %d, want 400", code)
+	}
+}
+
+func TestLeaseMACRefusesAnAmbiguousAddress(t *testing.T) {
+	ip := net.ParseIP("10.42.0.150")
+	leases := []Lease{
+		{MAC: "aa:aa:aa:aa:aa:aa", IP: "10.42.0.150"},
+		{MAC: "bb:bb:bb:bb:bb:bb", IP: "10.42.0.150"},
+	}
+
+	if mac, ok := LeaseMAC(leases, ip); ok {
+		t.Errorf("two MACs on one address answered %q", mac)
+	}
+
+	if mac, ok := LeaseMAC(leases[:1], ip); !ok || mac != "aa:aa:aa:aa:aa:aa" {
+		t.Errorf("one lease: got %q, %v", mac, ok)
 	}
 }

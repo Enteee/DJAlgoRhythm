@@ -137,7 +137,7 @@ func init() {
 	rootCmd.PersistentFlags().Int("shadow-queue-max-age-mins", defaultShadowQueueMaxAgeMinutes,
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
 	rootCmd.PersistentFlags().String("queue-db", "",
-		"SQLite file the room's waiting requests are kept in across restarts; empty keeps them in memory only")
+		"SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only")
 	rootCmd.PersistentFlags().Int("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
 		"How long a played track stays out of the playlist walk before it may come round again, in hours")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
@@ -399,7 +399,22 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 	spotifyClient := spotify.NewClient(&config.Spotify, logger.Named("spotify"), llmProvider)
 
-	selected, err := createWebchatFrontend(playbackSource(spotifyClient))
+	// One file keeps the queue and who is who; opened before the frontend,
+	// which loads the names as it starts.
+	var queueDB *queuedb.DB
+
+	var identities chat.IdentityStore
+
+	if config.App.QueueDBPath != "" {
+		queueDB, err = queuedb.Open(ctx, config.App.QueueDBPath)
+		if err != nil {
+			return nil, fmt.Errorf("queue database: %w", err)
+		}
+
+		identities = queueDB
+	}
+
+	selected, err := createWebchatFrontend(ctx, playbackSource(spotifyClient), identities)
 	if err != nil {
 		return nil, err
 	}
@@ -421,12 +436,7 @@ func initializeServices(ctx context.Context) (*services, error) {
 	dispatcher := core.NewDispatcher(config, selected.frontend, spotifyClient, llmProvider, dedup, musicLinkMgr,
 		logger.Named("dispatcher"))
 
-	if config.App.QueueDBPath != "" {
-		queueDB, err := queuedb.Open(ctx, config.App.QueueDBPath)
-		if err != nil {
-			return nil, fmt.Errorf("queue database: %w", err)
-		}
-
+	if queueDB != nil {
 		dispatcher.SetQueueStore(queueDB)
 	}
 
@@ -482,7 +492,7 @@ func playbackSource(spotifyClient *spotify.Client) playback.Source {
 	return playback.Fallback{Primary: playback.FileSource{Path: config.Webchat.PlaybackStateFile}, Secondary: api}
 }
 
-func createWebchatFrontend(position playback.Source) (*chatFrontend, error) {
+func createWebchatFrontend(ctx context.Context, position playback.Source, identities chat.IdentityStore) (*chatFrontend, error) {
 	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
 
 	// An interface holding a nil *lyrics.Client is not nil, so it is only
@@ -508,6 +518,10 @@ func createWebchatFrontend(position playback.Source) (*chatFrontend, error) {
 	}, logger.Named("webchat"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
+	}
+
+	if identities != nil {
+		frontend.UseIdentities(ctx, identities)
 	}
 
 	if config.Webchat.InviteFile != "" {
@@ -998,7 +1012,8 @@ func generateAppQueueSection(content *strings.Builder, cmd *cobra.Command) {
 	fmt.Fprintf(content, "%s=30\n", flagToEnvVar("queue-sync-warning-timeout-minutes"))
 	content.WriteString("## SQLite file the waiting requests (order, votes, who asked) are saved to\n")
 	content.WriteString("## after every change and restored from at startup. Empty keeps them in\n")
-	content.WriteString("## memory only, and a restart loses them.\n")
+	content.WriteString("## memory only, and a restart loses them. The same file keeps the taste\n")
+	content.WriteString("## map and the chat's names, so guests need not pick theirs again.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("queue-db"))
 	content.WriteString("\n")
 }

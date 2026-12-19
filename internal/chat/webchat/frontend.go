@@ -122,6 +122,7 @@ func NewFrontend(config *Config, logger *zap.Logger) (*Frontend, error) {
 	case config.DevicesSocket != "":
 		hub.devices = newSocketDevices(config.DevicesSocket)
 	}
+
 	art := newArtStore(logger)
 
 	return &Frontend{
@@ -144,6 +145,13 @@ func resolveSessionSecret(configured string) ([]byte, error) {
 	}
 
 	return randomBytes(sessionSecretSize)
+}
+
+// UseIdentities loads who is who from store and keeps saving to it: names,
+// who has been an admin, and which device is whose, across restarts. Call it
+// before serving; without it they live in memory for this run only.
+func (f *Frontend) UseIdentities(ctx context.Context, store chat.IdentityStore) {
+	f.hub.loadIdentities(ctx, store)
 }
 
 // InviteLinks returns the guest and admin join URLs, for logging at startup.

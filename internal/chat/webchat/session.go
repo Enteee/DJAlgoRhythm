@@ -25,8 +25,9 @@ const (
 	userIDSize = 8
 	// inviteTokenSize is the length of an invite token in bytes.
 	inviteTokenSize = 16
-	// sessionMaxAge bounds how long a browser keeps its identity. Sessions do
-	// not survive a restart regardless, since room state is in memory.
+	// sessionMaxAge bounds how long a browser keeps its identity. With a fixed
+	// session secret a cookie survives a restart, and with an identity store
+	// so does the name behind it.
 	sessionMaxAge = 7 * 24 * time.Hour
 )
 

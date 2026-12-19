@@ -339,7 +339,7 @@
     title={t('people.open')}
     onclick={togglePeople}
   >
-    {t('bar.online', { count: room.presence.length })}
+    {t('bar.online', { count: room.presence.filter((user) => !user.away).length })}
   </button>
 
   <div class="spacer"></div>

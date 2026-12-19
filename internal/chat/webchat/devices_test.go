@@ -15,7 +15,20 @@ const testSpeaker = "54:60:09:e8:74:02"
 type fakeDevices struct {
 	mu      sync.Mutex
 	granted map[string]bool
-	fail    bool
+	// macs maps a leased IP to its device, for MACForIP.
+	macs map[string]string
+	fail bool
+}
+
+func (f *fakeDevices) MACForIP(_ context.Context, ip string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.fail {
+		return "", errors.New("helper down")
+	}
+
+	return f.macs[ip], nil
 }
 
 func (f *fakeDevices) List(context.Context) ([]netd.Device, error) {

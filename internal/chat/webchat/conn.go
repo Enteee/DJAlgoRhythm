@@ -9,6 +9,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/i18n"
 )
 
 const (
@@ -80,12 +82,20 @@ func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess sessio
 
 	c := newConnection(sess.UserID, cancel)
 	c.screen = screen
-	hello := h.register(c, sess)
+	hello, first := h.register(c, sess)
 
 	defer h.unregister(c)
 
+	h.persistIdentities(ctx)
+
 	c.send(hello)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+
+	// Someone new hears how the bot works, privately and once: after hello,
+	// so it lands below the history rather than replacing it.
+	if first {
+		h.postPrivate(c.userID, i18n.T("bot.welcome"))
+	}
 
 	var writers sync.WaitGroup
 
@@ -179,7 +189,7 @@ func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAct
 
 		return nil
 	case actionSetName:
-		return h.setName(c.userID, action.Name)
+		return h.setName(ctx, c.userID, action.Name)
 	case actionAnswer:
 		return h.answerQuestion(c.userID, action.QuestionID, action)
 	default:
@@ -202,7 +212,7 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 	case actionSetLang:
 		return h.setLang(c, action.Lang)
 	case actionSetRole:
-		return h.setRole(c.userID, action.UserID, action.Admin)
+		return h.setRole(ctx, c.userID, action.UserID, action.Admin)
 	case actionListDevices:
 		return h.sendDevices(ctx, c.userID)
 	case actionSetDeviceInternet:

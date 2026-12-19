@@ -67,6 +67,15 @@ var swissGermanMessages = map[string]string{
 		"Gwüssi Lieder bruche Admin-Freigab oder Community Votes.\n\n" +
 		"Schick eifach din Wunsch und ig kümmer mi drum! 🎶",
 
+	// Sent once, privately, to someone joining the web chat for the first time.
+	"bot.welcome": "👋 Willkomme a de Party! Ig bi de DJ, und i däm Chat seisch mer, was söu laufe.\n\n" +
+		"🎵 **Wünsch der es Lied:** schriibs eifach – „Bohemian Rhapsody vo Queen“, „öppis vo Daft Punk“ " +
+		"oder „öppis zum Tanze“.\n" +
+		"🔗 **Oder schick e Link** vo Spotify, YouTube, Apple Music, SoundCloud und meh.\n" +
+		"🗳️ **Stimm ab:** mach d **Queue** uf und schiib Lieder ufe oder abe, " +
+		"oder reagier uf e Wunsch mit 👍 🔥 💃 – oder 👎 😴.\n" +
+		"❓ Frog mi jederziit nach **Hiuf**.",
+
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nid welle spiele, drum isch s us dr Queue use. Vilicht e anderi Version wünsche?",

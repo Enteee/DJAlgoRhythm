@@ -22,7 +22,7 @@
 
   /**
    * @type {{
-   *   people: Array<{id: string, name: string, role: string}>,
+   *   people: Array<{id: string, name: string, role: string, away?: boolean}>,
    *   taste: {songs: Array<object>, edges: Array<object>, crews: Array<object>, awards: Array<object>} | null,
    *   playingTrackId?: string,
    * }}
@@ -226,6 +226,7 @@
             class="person"
             class:glow={glowing.has(person.id)}
             class:admin={ADMIN_ROLES.has(person.role)}
+            class:away={person.away}
             transform="translate({node.x} {node.y})"
           >
             <circle r={glowing.has(person.id) ? 10 : 7} fill={crewColor(crewOf.get(person.id))} />
@@ -308,6 +309,12 @@
 
   .person circle {
     transition: r 0.6s;
+  }
+
+  /* Just left: still here with their links for a while, dimmed. */
+  .person.away {
+    opacity: 0.4;
+    transition: opacity 0.6s;
   }
 
   .person.glow circle {

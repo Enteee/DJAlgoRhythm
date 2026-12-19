@@ -60,7 +60,7 @@
 <ul class="body">
   {#each people as user (user.id)}
     {@const action = actionFor(user)}
-    <li>
+    <li class:away={user.away}>
       <span class="name">
         {user.name}
         {#if user.id === room.self?.id}<span class="you">{t('people.you')}</span>{/if}
@@ -145,6 +145,11 @@
     gap: 0.5rem;
     padding: 0.45rem 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  /* Left a moment ago; listed until the server's presence grace is over. */
+  li.away {
+    opacity: 0.5;
   }
 
   .name {

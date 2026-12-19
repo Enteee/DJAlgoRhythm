@@ -99,6 +99,28 @@ func ParseLeases(r io.Reader) []Lease {
 	return leases
 }
 
+// LeaseMAC returns the MAC holding the lease for ip. Two leases naming the
+// same address with different MACs (a stale line) answer nothing rather than
+// a guess: whoever asks hands identities out by it.
+func LeaseMAC(leases []Lease, ip net.IP) (string, bool) {
+	var found string
+
+	for _, lease := range leases {
+		leased := net.ParseIP(lease.IP)
+		if leased == nil || !leased.Equal(ip) {
+			continue
+		}
+
+		if found != "" && found != lease.MAC {
+			return "", false
+		}
+
+		found = lease.MAC
+	}
+
+	return found, found != ""
+}
+
 // ParseStations reads the MAC addresses of associated stations out of
 // either `iw dev <ap> station dump` ("Station 54:60:09:… (on djwl0)") or
 // `hostapd_cli all_sta` (each MAC alone on a line, then key=value lines).
