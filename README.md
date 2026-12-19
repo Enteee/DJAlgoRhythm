@@ -21,6 +21,7 @@
 | 🤖 | AI finds the song. Spotify, YouTube, Apple Music and Tidal links work too. |
 | 🗳️ | The room votes on what plays next. 🔥 up, 😴 down. |
 | 🔒 | Guests can message each other privately; never on the big screen, and admins can switch it off. |
+| ✏️ | Draw yourself a stick figure and pick a few labels (🎂 💘 🇫🇷). It shows up on the big screen when your song plays. |
 | 🎛️ | No requests? An AI DJ keeps it going. |
 | 🌍 | English, German, Bärndütsch, Wallissertiitsch, French, Italian, per person. |
 | 🖥️ | Big screen with visuals, karaoke lyrics, and crews of guests who like the same songs. |

@@ -45,12 +45,12 @@ func (m *memoryIdentities) LoadIdentities(context.Context) (*chat.Identities, er
 	return out, nil
 }
 
-func (m *memoryIdentities) SaveUser(_ context.Context, user chat.KnownUser) error {
+func (m *memoryIdentities) SaveUser(_ context.Context, user *chat.KnownUser) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	user.WasAdmin = user.WasAdmin || m.users[user.ID].WasAdmin
-	m.users[user.ID] = user
+	m.users[user.ID] = *user
 
 	return nil
 }

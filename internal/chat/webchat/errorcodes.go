@@ -34,6 +34,9 @@ const (
 	codePrivateRefused     = "privateRefused"
 	codeOwnPrivate         = "ownPrivate"
 	codeTooFast            = "tooFast"
+	codeInvalidTags        = "invalidTags"
+	codeInvalidDrawing     = "invalidDrawing"
+	codeDrawingRemoved     = "drawingRemoved"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -57,6 +60,9 @@ var errorCodes = map[error]string{
 	errPrivateRefused:     codePrivateRefused,
 	errOwnPrivate:         codeOwnPrivate,
 	errTooFast:            codeTooFast,
+	errInvalidTags:        codeInvalidTags,
+	errInvalidDrawing:     codeInvalidDrawing,
+	errDrawingRemoved:     codeDrawingRemoved,
 	errUnknownLanguage:    codeUnsupportedLang,
 	errQueueActionFailed:  codeQueueActionFailed,
 	errUnknownUser:        codeUnknownUser,

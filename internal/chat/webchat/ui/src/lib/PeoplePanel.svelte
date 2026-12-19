@@ -4,6 +4,9 @@
   // these buttons only appear for admins, and the server refuses anyone else.
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
+  import Avatar from './Avatar.svelte';
+  import TagChips from './TagChips.svelte';
+  import ProfileView from './ProfileView.svelte';
 
   let { onclose } = $props();
 
@@ -57,14 +60,22 @@
   <button type="button" class="close" aria-label={t('people.close')} onclick={onclose}>✕</button>
 </header>
 
+{#if room.viewing}
+  <ProfileView {people} onback={() => (room.viewing = '')} onwrite={() => onclose?.()} />
+{:else}
 <ul class="body">
   {#each people as user (user.id)}
     {@const action = actionFor(user)}
     <li class:away={user.away}>
-      <span class="name">
-        {user.name}
-        {#if user.id === room.self?.id}<span class="you">{t('people.you')}</span>{/if}
-      </span>
+      <!-- Tapping someone opens their profile. -->
+      <button type="button" class="who" onclick={() => (room.viewing = user.id)}>
+        <Avatar userId={user.id} name={user.name} drawing={room.drawings[user.id]} size="2rem" />
+        <span class="name">
+          {user.name}
+          {#if user.id === room.self?.id}<span class="you">{t('people.you')}</span>{/if}
+          <TagChips codes={room.tagsOf(user.id)} />
+        </span>
+      </button>
 
       {#if room.canMessage(user.id)}
         <button
@@ -107,6 +118,7 @@
 
 {#if room.isAdmin}
   <p class="hint">{t('people.hint')}</p>
+{/if}
 {/if}
 
 <style>
@@ -163,6 +175,20 @@
   /* Left a moment ago; listed until the server's presence grace is over. */
   li.away {
     opacity: 0.5;
+  }
+
+  li button.who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+    text-align: left;
+    color: inherit;
   }
 
   .name {

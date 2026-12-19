@@ -25,6 +25,7 @@
   } from './constellation.js';
   import { activityOf, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
   import { markOf } from './mark.js';
+  import Avatar from './Avatar.svelte';
   import { kickLevel } from './visuals/kick.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
@@ -36,9 +37,21 @@
    *   audio?: import('./visuals/audio.js').AudioLevels | null,
    *   playing?: boolean,
    *   palette?: number[][] | null,
+   *   drawings?: Record<string, object>,
    * }}
    */
-  let { people, taste, playingTrackId = '', audio = null, playing = false, palette = null } = $props();
+  let {
+    people,
+    taste,
+    playingTrackId = '',
+    audio = null,
+    playing = false,
+    palette = null,
+    drawings = {},
+  } = $props();
+
+  /** How much bigger than their dot someone's drawing is drawn. */
+  const AVATAR_GROWTH = 9;
 
   // The crews wear the cover's colours, like the background (crewColors);
   // the people list computes the same from the same inputs.
@@ -633,6 +646,8 @@
       {#each byDepth as person (person.id)}
         {@const node = at.get(person.id)}
         {#if node}
+          {@const drawn = !!drawings[person.id]}
+          {@const r = radiusOf(glowing.has(person.id)) + (drawn ? AVATAR_GROWTH : 0)}
           <!-- Scaled and faded by its depth: dot, glow and name shrink and dim
                together towards the back. -->
           <g
@@ -643,10 +658,19 @@
             transform="translate({node.x} {node.y}) scale({node.depth})"
             style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
           >
-            <circle r={radiusOf(glowing.has(person.id))} fill={colorOf(crewOf.get(person.id))} />
+            <circle {r} fill={colorOf(crewOf.get(person.id))} />
+            {#if drawn}
+              <!-- Their own drawing on the dot, ringed in their crew's colour;
+                   it draws itself in when it first appears or changes. -->
+              {#key drawings[person.id]}
+                <g transform="translate({-(r - 2)} {-(r - 2)})">
+                  <Avatar userId={person.id} name={person.name} drawing={drawings[person.id]} px={2 * (r - 2)} animate />
+                </g>
+              {/key}
+            {/if}
             {#if labelled.has(person.id)}
               {@const scale = nameScale(person.id)}
-              {@const y = 14 + 12 * scale}
+              {@const y = 14 + 12 * scale + (drawn ? AVATAR_GROWTH : 0)}
               <!-- Twice: a wide halo in their crew's colour underneath, and on
                    top the letters in their own mark with a thin dark edge, so
                    the gradient stays readable on the glow. As big as they have

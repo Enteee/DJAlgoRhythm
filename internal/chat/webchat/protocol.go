@@ -3,7 +3,11 @@
 // invite link grants administrator privileges.
 package webchat
 
-import "djalgorhythm/internal/netd"
+import (
+	"encoding/json"
+
+	"djalgorhythm/internal/netd"
+)
 
 // Message kinds carried on the wire.
 const (
@@ -65,6 +69,8 @@ const (
 	eventLook = "look"
 	// eventSettings carries the settings admins can change mid-party.
 	eventSettings = "settings"
+	// eventDrawing carries someone's new drawing, or that it is gone.
+	eventDrawing = "drawing"
 )
 
 // Client-to-server envelope types.
@@ -107,6 +113,12 @@ const (
 	// actionSetBlock refuses, or again accepts, private messages from one
 	// person (userId, block).
 	actionSetBlock = "setBlock"
+	// actionSetTags replaces the participant's emoji labels.
+	actionSetTags = "setTags"
+	// actionSetDrawing replaces the participant's drawing; empty removes it.
+	actionSetDrawing = "setDrawing"
+	// actionRemoveDrawing takes someone's drawing away. Administrators only.
+	actionRemoveDrawing = "removeDrawing"
 )
 
 // wireUser is a participant as seen by clients.
@@ -131,6 +143,14 @@ type wireUser struct {
 	// Blocks are the people this participant refuses private messages from.
 	// Only in their own hello: nobody else learns whom they blocked.
 	Blocks []string `json:"blocks,omitempty"`
+	// Tags are the emoji labels they wear now, for everyone to see.
+	Tags []string `json:"tags,omitempty"`
+}
+
+// wireDrawing is someone's drawing; a nil Drawing means they have none now.
+type wireDrawing struct {
+	UserID  string          `json:"userId"`
+	Drawing json.RawMessage `json:"drawing,omitempty"`
 }
 
 // wireReaction lists everyone who reacted to a message with one emoji. The
@@ -216,6 +236,9 @@ type wireNowPlaying struct {
 	DurationMs int64 `json:"durationMs,omitempty"`
 	// RequestedBy is empty when nobody in this run asked for the track.
 	RequestedBy string `json:"requestedBy,omitempty"`
+	// RequesterID is their user ID, for their profile on the big screen's
+	// cover; empty when unknown, even with a RequestedBy.
+	RequesterID string `json:"requesterId,omitempty"`
 	// ArtPath is a same-origin path this server proxies the album cover from,
 	// empty when the release has no artwork. It is deliberately not the Spotify
 	// CDN URL: guests at a LAN party often have no route to the internet.
@@ -369,6 +392,10 @@ type serverEvent struct {
 	// Playback is sent in hello and whenever the position is news: a new
 	// track, play or pause, a seek, and every few seconds.
 	Playback *wirePlayback `json:"playback,omitempty"`
+	// Drawings are everyone's drawings, by user ID, in hello.
+	Drawings map[string]json.RawMessage `json:"drawings,omitempty"`
+	// Drawing is one changed drawing.
+	Drawing *wireDrawing `json:"drawing,omitempty"`
 	// Welcome is set only on the hello that answers someone's first name
 	// ever: the client then shows how the room works.
 	Welcome bool `json:"welcome,omitempty"`
@@ -428,6 +455,11 @@ type clientAction struct {
 
 	// Look is the look setLook picks; empty goes back to the song's own.
 	Look string `json:"look,omitempty"`
+
+	// Tags are the labels for setTags.
+	Tags []string `json:"tags,omitempty"`
+	// Drawing is the drawing for setDrawing.
+	Drawing json.RawMessage `json:"drawing,omitempty"`
 
 	// Settings is the whole new set for setSettings.
 	Settings *wireSettings `json:"settings,omitempty"`

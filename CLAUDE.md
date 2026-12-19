@@ -320,6 +320,16 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
   wall and the people lists show them dimmed, links and all, instead of blinking them out; the
   "online" counts include only who is connected
+- **Profiles** (`internal/chat/webchat/tags.go`, `drawing.go`; `ui/src/lib/tags.js`, `drawing.js`) -
+  After the name, a guest can draw themselves with a finger and pick emoji labels; both are
+  public (chat, people list, big screen, and over the cover while their song plays). Labels come
+  from one fixed catalog kept equal in `tags.go` and `tags.js` (a Go test compares them; words
+  are `tag.<code>` in the catalogs): one per group, except the languages someone speaks (as
+  many as they like, shown as flags alone), and 🔕 also refuses private messages. A drawing is strokes on a
+  256×256 grid (pen 0 is the person's mark), never pixels; the server checks the bounds and keeps
+  a canonical copy, sends everyone's in hello and changes as `drawing` events (not in presence,
+  which goes out on every join). An admin can remove a drawing, which locks that person's until
+  restart. Labels and drawings are remembered with the name (queuedb schema 6)
 - **Big screen looks** (`ui/src/lib/visuals/looks.js`) - The one registry of the wall's looks. A song
   gets its own by hash (`songLook`); an admin can pick another for the playing song from the
   Visuals panel (`setLook`, `internal/chat/webchat/looks.go`), which ends when the song does.

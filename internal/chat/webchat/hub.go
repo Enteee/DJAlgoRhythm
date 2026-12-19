@@ -3,6 +3,7 @@ package webchat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -80,6 +81,12 @@ type hubUser struct {
 	leftAt time.Time
 	// blocks are the people this participant refuses private messages from.
 	blocks map[string]bool
+	// tags are their emoji labels.
+	tags []string
+	// drawing is their avatar's canonical JSON, empty without one;
+	// drawingLocked keeps them from drawing again after an admin removed it.
+	drawing       string
+	drawingLocked bool
 }
 
 // storedMessage is a message retained in the room history.
@@ -577,6 +584,7 @@ func toWireUser(user *hubUser) *wireUser {
 		Named:   user.named,
 		Lang:    user.lang,
 		ViaLink: user.viaLink,
+		Tags:    slices.Clone(user.tags),
 	}
 }
 

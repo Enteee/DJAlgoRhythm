@@ -134,6 +134,11 @@ export function vocalRatio(bins, sampleRate, fftSize) {
 export class AudioLevels {
   /** Whether real audio is driving the levels. */
   active = false;
+  /**
+   * Whether start() has finished trying, either way. Until then a missing
+   * source means "not yet", not "none here".
+   */
+  settled = false;
 
   #starting = false;
   #context = null;
@@ -163,6 +168,14 @@ export class AudioLevels {
     if (this.#starting) return;
     this.#starting = true;
 
+    try {
+      await this.#attach();
+    } finally {
+      this.settled = true;
+    }
+  }
+
+  async #attach() {
     if (typeof window === 'undefined' || !window.isSecureContext || !navigator.mediaDevices) {
       return;
     }

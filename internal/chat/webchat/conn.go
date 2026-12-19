@@ -88,6 +88,11 @@ func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess sessio
 
 	c.send(hello)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
+	// A drawing remembered from before a restart is news to the room the
+	// first time its owner comes back; for anyone else it is a no-op.
+	if drawing := hello.Drawings[sess.UserID]; drawing != nil && !screen {
+		h.announceDrawing(sess.UserID, string(drawing))
+	}
 
 	var writers sync.WaitGroup
 
@@ -216,6 +221,21 @@ func (h *Hub) handlePlaybackAction(ctx context.Context, c *connection, action *c
 		return h.setLang(c, action.Lang)
 	case actionSetBlock:
 		return h.setBlock(c.userID, action.UserID, action.Block)
+	default:
+		return h.handleProfileAction(ctx, c, action)
+	}
+}
+
+// handleProfileAction applies the actions behind someone's profile: labels
+// and drawing, and an admin taking a drawing away.
+func (h *Hub) handleProfileAction(ctx context.Context, c *connection, action *clientAction) error {
+	switch action.Type {
+	case actionSetTags:
+		return h.setTags(ctx, c.userID, action.Tags)
+	case actionSetDrawing:
+		return h.setDrawing(ctx, c.userID, action.Drawing)
+	case actionRemoveDrawing:
+		return h.removeDrawing(ctx, c.userID, action.UserID)
 	default:
 		return h.handleAdminPanelAction(ctx, c, action)
 	}

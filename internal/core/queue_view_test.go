@@ -44,7 +44,7 @@ func TestQueueSnapshotEstimatesWaitsAcrossBothZones(t *testing.T) {
 	// records.
 	dispatcher.addToShadowQueue(track("committed-1", 3), sourceWalk, "")
 	dispatcher.addToShadowQueue(track("committed-2", 4), sourceWalk, "")
-	dispatcher.rememberRequester("committed-1", "ana")
+	dispatcher.rememberRequester("committed-1", "ana", "u_ana")
 	dispatcher.pending.add(track("pending-1", 2), "ben", "ben")
 
 	view := dispatcher.QueueSnapshot(context.Background())

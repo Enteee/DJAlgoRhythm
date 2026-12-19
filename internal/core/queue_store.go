@@ -29,6 +29,9 @@ type SavedQueue struct {
 type Requester struct {
 	TrackID string
 	Name    string
+	// UserID is the requester's chat user ID; empty in a queue saved by an
+	// older build.
+	UserID string
 }
 
 // QueueStore keeps the waiting requests across restarts.
@@ -73,7 +76,7 @@ func (d *Dispatcher) restoreQueue(ctx context.Context) {
 	}
 
 	for _, requester := range saved.Requesters {
-		d.rememberRequester(requester.TrackID, requester.Name)
+		d.rememberRequester(requester.TrackID, requester.Name, requester.UserID)
 	}
 
 	d.restoreTaste(saved.Taste)
@@ -93,7 +96,7 @@ func (d *Dispatcher) restoreQueue(ctx context.Context) {
 
 	restored := d.pending.snapshot()
 	for i := range restored {
-		d.rememberRequester(restored[i].Track.ID, restored[i].RequestedBy)
+		d.rememberRequester(restored[i].Track.ID, restored[i].RequestedBy, restored[i].RequesterID)
 	}
 
 	d.logger.Info("Restored the saved queue",
@@ -178,8 +181,8 @@ func (d *Dispatcher) requesterList() []Requester {
 	out := make([]Requester, 0, len(keys))
 
 	for _, trackID := range keys {
-		if name, ok := d.requesters.Peek(trackID); ok {
-			out = append(out, Requester{TrackID: trackID, Name: name})
+		if requester, ok := d.requesters.Peek(trackID); ok {
+			out = append(out, requester)
 		}
 	}
 

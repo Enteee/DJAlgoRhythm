@@ -37,6 +37,9 @@ type NowPlaying struct {
 	// anything already in the playlist at startup, anything the bot queued
 	// itself, and everything after a restart has no requester.
 	RequestedBy string
+	// RequesterID is their chat user ID, for the big screen to show their
+	// profile; empty when unknown, even with a RequestedBy.
+	RequesterID string
 }
 
 // nowPlayingState is the dispatcher's view of current playback.
@@ -70,29 +73,33 @@ func (d *Dispatcher) nowPlayingObserver() func(*NowPlaying) {
 	return d.nowPlaying.observer
 }
 
-// rememberRequester records who asked for a track, so the now-playing display
-// can credit them when it starts.
-func (d *Dispatcher) rememberRequester(trackID, requesterName string) {
+// rememberRequester records who asked for a track, by name and chat user
+// ID, so the now-playing display can credit them when it starts, and the big
+// screen can show their profile. The ID may be empty (saved by an older
+// build); the name may not.
+func (d *Dispatcher) rememberRequester(trackID, requesterName, requesterID string) {
 	if trackID == "" || requesterName == "" || d.requesters == nil {
 		return
 	}
 
-	d.requesters.Add(trackID, requesterName)
+	d.requesters.Add(trackID, Requester{TrackID: trackID, Name: requesterName, UserID: requesterID})
 	d.pending.notifyChanged() // saved with the queue
 }
 
 // requesterFor returns who asked for a track, or "" when unknown.
 func (d *Dispatcher) requesterFor(trackID string) string {
+	return d.requesterOf(trackID).Name
+}
+
+// requesterOf returns who asked for a track, empty when unknown.
+func (d *Dispatcher) requesterOf(trackID string) Requester {
 	if d.requesters == nil {
-		return ""
+		return Requester{}
 	}
 
-	name, ok := d.requesters.Get(trackID)
-	if !ok {
-		return ""
-	}
+	requester, _ := d.requesters.Get(trackID)
 
-	return name
+	return requester
 }
 
 // runPlaybackMonitoring polls playback and publishes the playing track and the
@@ -183,6 +190,8 @@ func (d *Dispatcher) readNowPlaying(ctx context.Context) (*NowPlaying, bool) {
 		return nil, false
 	}
 
+	requester := d.requesterOf(track.ID)
+
 	return &NowPlaying{
 		TrackID:     track.ID,
 		Title:       track.Title,
@@ -190,7 +199,8 @@ func (d *Dispatcher) readNowPlaying(ctx context.Context) (*NowPlaying, bool) {
 		Album:       track.Album,
 		ArtworkURL:  track.ArtworkURL,
 		Duration:    track.Duration,
-		RequestedBy: d.requesterFor(track.ID),
+		RequestedBy: requester.Name,
+		RequesterID: requester.UserID,
 	}, true
 }
 
@@ -206,8 +216,8 @@ func sameNowPlaying(a, b *NowPlaying) bool {
 // newRequesterCache builds the bounded trackID -> requester map. The error is
 // impossible for a positive size, so it is discarded rather than propagated
 // through the constructor.
-func newRequesterCache() *lru.Cache[string, string] {
-	cache, err := lru.New[string, string](requesterHistorySize)
+func newRequesterCache() *lru.Cache[string, Requester] {
+	cache, err := lru.New[string, Requester](requesterHistorySize)
 	if err != nil {
 		return nil
 	}

@@ -283,17 +283,17 @@ func (f *Frontend) sessionFor(r *http.Request) (session, error) {
 func (f *Frontend) newSession(r *http.Request) (session, error) {
 	mac := f.deviceMAC(r)
 
-	var adopted string
+	var adopted chat.KnownUser
 
 	if mac != "" {
-		userID, name := f.hub.deviceIdentity(mac)
+		userID, adopt := f.hub.deviceIdentity(mac)
 		if userID != "" {
 			f.hub.claimDevice(r.Context(), mac, userID)
 
 			return session{UserID: userID, Role: chat.RoleMember}, nil
 		}
 
-		adopted = name
+		adopted = adopt
 	}
 
 	userID, err := newUserID()
@@ -302,7 +302,7 @@ func (f *Frontend) newSession(r *http.Request) (session, error) {
 	}
 
 	if mac != "" {
-		f.hub.adoptName(r.Context(), userID, adopted)
+		f.hub.adoptName(r.Context(), userID, &adopted)
 		f.hub.claimDevice(r.Context(), mac, userID)
 	}
 

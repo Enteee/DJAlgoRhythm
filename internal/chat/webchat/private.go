@@ -109,7 +109,7 @@ func (h *Hub) directRefusalLocked(senderID, recipientID string) error {
 		return errUnknownUser
 	}
 
-	if recipient.blocks[senderID] {
+	if recipient.blocks[senderID] || slices.Contains(recipient.tags, tagQuiet) {
 		return errPrivateRefused
 	}
 

@@ -8,6 +8,8 @@
   // taste constellation spans the whole screen.
   import Constellation from './lib/Constellation.svelte';
   import PeopleBadges from './lib/PeopleBadges.svelte';
+  import CoverProfile from './lib/CoverProfile.svelte';
+  import { requesterOf } from './lib/taste.js';
   import LyricsBar from './lib/LyricsBar.svelte';
   import Message from './lib/Message.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
@@ -70,6 +72,16 @@
     }),
   );
   const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
+  // Whose song is playing, if a guest asked for it: their profile goes over
+  // the cover, the only place the screen credits them. The ID comes with the
+  // track, or else from the taste map; the name from presence, or the track's
+  // own if they left. Without an ID the card is a skeleton: the name alone.
+  const requesterId = $derived(track?.requesterId || requesterOf(room.taste, track?.trackId ?? ''));
+  const requester = $derived.by(() => {
+    const person = requesterId ? room.personOf(requesterId) : undefined;
+    const name = person?.name ?? track?.requestedBy ?? '';
+    return name ? { id: requesterId, name, tags: person?.tags ?? [] } : null;
+  });
 
   // Its language rotates on its own and must not drag the admin chat along,
   // which on the appliance is the same person (see room.connect).
@@ -155,7 +167,7 @@
      every panel, so it never covers what someone has to read. -->
 {#if people.length > 0}
   <div class="taste" aria-hidden="true">
-    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} />
+    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} drawings={room.drawings} />
   </div>
 {/if}
 
@@ -166,17 +178,24 @@
     {#if track}
       {#key track.artPath || track.title}
         <div class="track" in:fade={{ duration: CROSSFADE_MS }}>
-          {#if track.artPath}
-            <img class="cover" src={track.artPath} alt="" />
-          {:else}
-            <div class="cover placeholder" aria-hidden="true">♪</div>
-          {/if}
+          <div class="cover-wrap">
+            {#if track.artPath}
+              <img class="cover" src={track.artPath} alt="" />
+            {:else}
+              <div class="cover placeholder" aria-hidden="true">♪</div>
+            {/if}
+            {#if requester}
+              <CoverProfile
+                userId={requester.id}
+                name={requester.name}
+                drawing={room.drawings[requester.id]}
+                tags={requester.tags}
+              />
+            {/if}
+          </div>
           <ProgressBar {track} />
           <h1 class="title">{track.title}</h1>
           <p class="artist">{track.artist}</p>
-          {#if track.requestedBy}
-            <p class="by">{t('screen.requestedBy', { name: track.requestedBy })}</p>
-          {/if}
         </div>
       {/key}
     {:else if room.spotify.connected}
@@ -303,8 +322,13 @@
     text-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 70%);
   }
 
-  .cover {
+  .cover-wrap {
+    position: relative;
     width: min(100%, 42vh);
+  }
+
+  .cover {
+    width: 100%;
     aspect-ratio: 1;
     object-fit: cover;
     border-radius: var(--radius);
@@ -329,12 +353,6 @@
     margin: 0;
     font-size: 1.4rem;
     color: var(--dim);
-  }
-
-  .by {
-    margin: 0;
-    color: var(--accent);
-    font-style: italic;
   }
 
   .idle {

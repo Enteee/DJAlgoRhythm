@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { audible, bandEdges, fakeWaveform, vocalRatio } from './audio.js';
+import { AudioLevels, audible, bandEdges, fakeWaveform, vocalRatio } from './audio.js';
 
 test('spectrum bands cover the range in order, each with at least one bin', () => {
   const edges = bandEdges(64, 48000, 2048);
@@ -57,4 +57,18 @@ test('the stand-in waveform stays within the scope and hums when nothing plays',
   assert.ok(playing.every((s) => s >= -1 && s <= 1));
   assert.ok(loudest(playing) > 0.3, 'playing should fill the scope');
   assert.ok(loudest(idle) > 0 && loudest(idle) < 0.1, 'idle should be a faint hum');
+});
+
+test('start settles even where there is no audio to attach to', async () => {
+  // Node has no window: the same path as a phone or a laptop without the
+  // visuals source. The lyrics check waits for settled before calling the
+  // lyrics unchecked, so it has to come true here too.
+  const audio = new AudioLevels();
+  assert.equal(audio.settled, false);
+
+  await audio.start();
+
+  assert.equal(audio.settled, true);
+  assert.equal(audio.active, false);
+  assert.equal(audio.vocal(), null);
 });

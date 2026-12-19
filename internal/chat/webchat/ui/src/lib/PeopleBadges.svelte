@@ -5,6 +5,7 @@
   // downvoter). The awards ticker underneath says the same in words, so it
   // doubles as the legend. Read-only, like all of the wall.
   import { fade } from 'svelte/transition';
+  import TagChips from './TagChips.svelte';
   import { t } from './i18n.svelte.js';
   import { crewColor, crewColors } from './constellation.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
@@ -67,6 +68,8 @@
           <span class="crew" style:background={colors.get(crewOf.get(person.id)) ?? crewColor(crewOf.get(person.id))} aria-hidden="true"></span>
         {/if}
         <span class="name">{person.name}</span>
+        <!-- Their own labels first, then what the room noticed about them. -->
+        <TagChips codes={person.tags ?? []} />
         {#each badges.get(person.id) ?? [] as badge (badge)}
           <span class="badge" title={t(`screen.badge.${badge}`)} aria-label={t(`screen.badge.${badge}`)}
             >{BADGES[badge]}</span

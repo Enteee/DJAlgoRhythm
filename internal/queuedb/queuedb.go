@@ -19,7 +19,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 5
+const queueSchemaVersion = 6
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS queue_counters (
 CREATE TABLE IF NOT EXISTS requesters (
 	position INTEGER PRIMARY KEY,
 	track_id TEXT NOT NULL,
-	name     TEXT NOT NULL
+	name     TEXT NOT NULL,
+	user_id  TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS taste_songs (
 	position     INTEGER PRIMARY KEY,
@@ -72,7 +73,9 @@ CREATE TABLE IF NOT EXISTS chat_users (
 	user_id    TEXT    PRIMARY KEY,
 	name       TEXT    NOT NULL,
 	was_admin  INTEGER NOT NULL,
-	updated_ms INTEGER NOT NULL
+	updated_ms INTEGER NOT NULL,
+	tags       TEXT    NOT NULL DEFAULT '[]',
+	drawing    TEXT    NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS chat_devices (
 	mac        TEXT    PRIMARY KEY,
@@ -103,7 +106,16 @@ var addedColumns = []addedColumn{
 	{tasteSongsTable, "downvoters", "ALTER TABLE taste_songs ADD COLUMN downvoters TEXT NOT NULL DEFAULT '[]'"},
 	// Version 5 keeps a taste song's cover, for the big screen's new links.
 	{tasteSongsTable, "artwork_url", "ALTER TABLE taste_songs ADD COLUMN artwork_url TEXT NOT NULL DEFAULT ''"},
+	// Version 6 keeps who drew themselves how and wears which labels.
+	{chatUsersTable, "tags", "ALTER TABLE chat_users ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'"},
+	{chatUsersTable, "drawing", "ALTER TABLE chat_users ADD COLUMN drawing TEXT NOT NULL DEFAULT ''"},
+	// Version 6 also keeps who asked for a track by user ID, for their profile
+	// on the big screen's cover.
+	{"requesters", "user_id", "ALTER TABLE requesters ADD COLUMN user_id TEXT NOT NULL DEFAULT ''"},
 }
+
+// chatUsersTable is named once: two columns were added to it.
+const chatUsersTable = "chat_users"
 
 const (
 	counterNextID   = "next_id"
@@ -293,8 +305,8 @@ func saveCounters(ctx context.Context, tx *sql.Tx, queue *core.SavedQueue) error
 func saveRequesters(ctx context.Context, tx *sql.Tx, requesters []core.Requester) error {
 	for position, requester := range requesters {
 		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO requesters (position, track_id, name) VALUES (?, ?, ?)",
-			position, requester.TrackID, requester.Name); err != nil {
+			"INSERT INTO requesters (position, track_id, name, user_id) VALUES (?, ?, ?, ?)",
+			position, requester.TrackID, requester.Name, requester.UserID); err != nil {
 			return fmt.Errorf("save requester of %s: %w", requester.TrackID, err)
 		}
 	}
@@ -433,7 +445,7 @@ func (s *DB) loadCounters(ctx context.Context, queue *core.SavedQueue) error {
 }
 
 func (s *DB) loadRequesters(ctx context.Context) ([]core.Requester, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT track_id, name FROM requesters ORDER BY position")
+	rows, err := s.db.QueryContext(ctx, "SELECT track_id, name, user_id FROM requesters ORDER BY position")
 	if err != nil {
 		return nil, fmt.Errorf("read requesters: %w", err)
 	}
@@ -443,7 +455,7 @@ func (s *DB) loadRequesters(ctx context.Context) ([]core.Requester, error) {
 
 	for rows.Next() {
 		var requester core.Requester
-		if err := rows.Scan(&requester.TrackID, &requester.Name); err != nil {
+		if err := rows.Scan(&requester.TrackID, &requester.Name, &requester.UserID); err != nil {
 			return nil, fmt.Errorf("read a requester: %w", err)
 		}
 

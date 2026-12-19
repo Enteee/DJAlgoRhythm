@@ -166,3 +166,15 @@ export function crewMembership(taste, present) {
 
   return out;
 }
+
+/**
+ * Who asked for a track, as a user ID, from the taste map; '' for a song the
+ * AI DJ queued or one the map does not know.
+ *
+ * @param {{songs?: Array<{trackId: string, requester?: string}>} | null} taste
+ * @param {string} trackId
+ */
+export function requesterOf(taste, trackId) {
+  if (!trackId) return '';
+  return taste?.songs?.find((song) => song.trackId === trackId)?.requester ?? '';
+}

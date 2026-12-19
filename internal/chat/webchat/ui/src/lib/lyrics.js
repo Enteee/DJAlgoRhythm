@@ -6,8 +6,10 @@
 // on between those, and checks the timing against the music it hears: while
 // a line is sung the voice range carries more of the music's power than in
 // the gaps between verses. Correlating the two over half a minute either
-// confirms the lyrics (and corrects a small offset), or shows they belong to
-// a different take, in which case they disappear.
+// confirms the lyrics (and corrects an offset of a few seconds), or shows they
+// belong to a different take, in which case they disappear. Only a poor match
+// hides them: a good one whose best fit lies beyond the search window is not
+// confirmed, but stays up at the closest offset found.
 
 /** Lines light up this much early: people sing a little ahead. */
 export const LEAD_MS = 150;
@@ -17,12 +19,22 @@ export const GAP_MS = 5000;
 export const MAX_LINE_MS = 6000;
 /** The check's sampling step. */
 export const STEP_MS = 100;
-/** How far the check looks for an offset either way. */
-export const MAX_SHIFT_MS = 1500;
+/**
+ * How far the check looks for an offset either way. LRCLIB's timing for a
+ * remix or a different edit is often a couple of seconds off while the words
+ * are right; those should be shifted into place, not hidden.
+ */
+export const MAX_SHIFT_MS = 4000;
 /** At or above this correlation the timing is confirmed... */
 export const CONFIRM_SCORE = 0.3;
-/** ...below this, with enough to compare, it is wrong. */
+/** ...below this, with enough to compare, it is wrong... */
 export const FAIL_SCORE = 0.15;
+/**
+ * ...and on the last check, anything short of this. A different take still
+ * lines up a little by chance (around 0.2); right words a few seconds off
+ * stay well above it even where the best fit is out of reach.
+ */
+export const KEEP_SCORE = 0.25;
 /** Comparing needs this many sung lines in the window... */
 export const MIN_LINES = 4;
 /** ...and a pause at least this long, or presence is flat and proves nothing. */
@@ -190,8 +202,10 @@ function decidable(lines, presence, fromMs, toMs, stepMs) {
  * Judges the lyrics' timing from the samples heard so far.
  *
  * - confirmed: the singing follows the lyrics, offsetMs corrects the rest
- * - failed: there was enough to compare, and it does not
- * - undecidable: singing (or silence) throughout; the lyrics stay unjudged
+ * - failed: there was enough to compare, and it does not (or, on the last
+ *   check, not clearly enough)
+ * - undecidable: singing (or silence) throughout, or a match whose best fit
+ *   is at the window's edge; the lyrics stay up, unjudged
  * - pending: not sure yet, keep listening
  *
  * @param {Array<{atMs: number, text: string}>} lines
@@ -210,7 +224,7 @@ export function verdict(lines, vocal, fromMs, final = false, stepMs = STEP_MS) {
   const { offsetMs, score, atEdge } = align(presence, vocal, stepMs);
 
   if (score >= CONFIRM_SCORE && !atEdge) return { state: 'confirmed', offsetMs, score };
-  if (score < FAIL_SCORE || (atEdge && final)) return { state: 'failed', offsetMs, score };
+  if (score < (final ? KEEP_SCORE : FAIL_SCORE)) return { state: 'failed', offsetMs, score };
 
   return { state: final ? 'undecidable' : 'pending', offsetMs, score };
 }

@@ -35,8 +35,8 @@ func (r *testRoom) connectScreen(t *testing.T, cookie string) *client {
 // presentIDs is who a presence list names.
 func presentIDs(users []wireUser) map[string]bool {
 	out := make(map[string]bool, len(users))
-	for _, user := range users {
-		out[user.ID] = true
+	for i := range users {
+		out[users[i].ID] = true
 	}
 
 	return out

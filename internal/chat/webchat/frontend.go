@@ -268,9 +268,9 @@ func (f *Frontend) GetMember(_ context.Context, _, userID string) (*chat.Member,
 
 	name := userID
 	if presence := f.hub.presence(); len(presence) > 0 {
-		for _, user := range presence {
-			if user.ID == userID {
-				name = user.Name
+		for i := range presence {
+			if presence[i].ID == userID {
+				name = presence[i].Name
 
 				break
 			}
@@ -343,6 +343,7 @@ func (f *Frontend) UpdateNowPlaying(track *core.NowPlaying) {
 		Artist:      track.Artist,
 		Album:       track.Album,
 		RequestedBy: track.RequestedBy,
+		RequesterID: track.RequesterID,
 		// Announcing the URL is what later authorizes the proxy to fetch it.
 		ArtPath: f.art.announce(track.TrackID, track.ArtworkURL),
 	}

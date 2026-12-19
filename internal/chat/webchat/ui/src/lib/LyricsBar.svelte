@@ -4,7 +4,7 @@
   //
   // Lyrics are shown as soon as the server has them (it already matched the
   // version by duration), and checked against the singing while they play
-  // (lib/lyrics.js): a confirmed check corrects a small offset, a failed one
+  // (lib/lyrics.js): a confirmed check corrects an offset of up to a few seconds, a failed one
   // takes them off the screen for the rest of the song. ?lyricsdebug shows the
   // check's state, for tuning on the box.
   import { fade } from 'svelte/transition';
@@ -99,6 +99,8 @@
 
     if (at === null || !room.playback?.playing) return;
     if (heard === null) {
+      // Still attaching to the source (a screen loaded mid-song): wait.
+      if (!audio.settled) return;
       // No real audio here (not the box): the lyrics go unchecked.
       check = { state: 'unchecked', offsetMs: 0, score: 0 };
       return;

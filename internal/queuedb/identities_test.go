@@ -26,7 +26,7 @@ func TestIdentitiesSurviveAReopen(t *testing.T) {
 	db := openDB(t, path)
 	ctx := context.Background()
 
-	if err := db.SaveUser(ctx, chat.KnownUser{ID: "u1", Name: "Ana"}); err != nil {
+	if err := db.SaveUser(ctx, &chat.KnownUser{ID: "u1", Name: "Ana"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -60,7 +60,7 @@ func TestAdminIsStickyAndNamesUpdate(t *testing.T) {
 		// Demoted and renamed: the name changes, the flag stays.
 		{ID: "u1", Name: "Ana B", WasAdmin: false},
 	} {
-		if err := db.SaveUser(ctx, user); err != nil {
+		if err := db.SaveUser(ctx, &user); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,7 +91,7 @@ func TestOldIdentitiesAreForgotten(t *testing.T) {
 	old := time.Now().Add(-identityRetention - time.Hour).UnixMilli()
 
 	for _, statement := range []string{
-		"INSERT INTO chat_users VALUES ('u-old', 'Old', 0, ?)",
+		"INSERT INTO chat_users (user_id, name, was_admin, updated_ms) VALUES ('u-old', 'Old', 0, ?)",
 		"INSERT INTO chat_devices VALUES ('aa:aa:aa:aa:aa:aa', 'u-old', ?)",
 	} {
 		if _, err := db.db.ExecContext(ctx, statement, old); err != nil {
@@ -99,7 +99,7 @@ func TestOldIdentitiesAreForgotten(t *testing.T) {
 		}
 	}
 
-	if err := db.SaveUser(ctx, chat.KnownUser{ID: "u-new", Name: "New"}); err != nil {
+	if err := db.SaveUser(ctx, &chat.KnownUser{ID: "u-new", Name: "New"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -162,5 +162,55 @@ func assertVersion(t *testing.T, path string) {
 
 	if version != queueSchemaVersion {
 		t.Errorf("user_version = %d, want %d", version, queueSchemaVersion)
+	}
+}
+
+func TestLabelsAndDrawingSurviveAReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	db := openDB(t, path)
+	drawing := `{"v":1,"s":[{"c":0,"w":1,"p":[1,2,3,4]}]}`
+
+	if err := db.SaveUser(context.Background(), &chat.KnownUser{
+		ID: "u1", Name: "Mia", Tags: []string{"birthday", "single"}, Drawing: drawing,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := loadIdentities(t, openDB(t, path)).Users["u1"]
+	if got.Drawing != drawing || len(got.Tags) != 2 || got.Tags[0] != "birthday" || got.Tags[1] != "single" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestAVersionFiveFileGainsProfiles: names saved before profiles existed
+// keep their name and simply have no labels or drawing.
+func TestAVersionFiveFileGainsProfiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	db := openDB(t, path)
+	ctx := context.Background()
+
+	for _, statement := range []string{
+		"DROP TABLE chat_users",
+		`CREATE TABLE chat_users (user_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+			was_admin INTEGER NOT NULL, updated_ms INTEGER NOT NULL)`,
+		"INSERT INTO chat_users VALUES ('u1', 'Mia', 0, 9999999999999)",
+		"PRAGMA user_version = 5",
+	} {
+		if _, err := db.db.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := loadIdentities(t, openDB(t, path)).Users["u1"]
+	if got.Name != "Mia" || got.Tags != nil || got.Drawing != "" {
+		t.Fatalf("got %+v", got)
 	}
 }

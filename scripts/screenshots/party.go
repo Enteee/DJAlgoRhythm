@@ -158,6 +158,7 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 		}
 		guests[name] = g
 	}
+	stageProfiles(ctx, guests)
 
 	script := []struct{ who, text string }{
 		{"Lena", "who's ready?? 🎉"},

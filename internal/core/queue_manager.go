@@ -78,7 +78,7 @@ func (d *Dispatcher) executePriorityQueue(ctx context.Context, msgCtx *MessageCo
 		return
 	}
 
-	d.rememberRequester(trackID, originalMsg.SenderName)
+	d.rememberRequester(trackID, originalMsg.SenderName, originalMsg.SenderID)
 
 	// Whether this really is next depends on whether we have already handed
 	// Spotify something. Its queue is append-only, so a priority request made
@@ -130,7 +130,7 @@ func (d *Dispatcher) executePlaylistAddWithReaction(
 
 	// Credit the requester so the now-playing display can name them when this
 	// track eventually starts.
-	d.rememberRequester(trackID, originalMsg.SenderName)
+	d.rememberRequester(trackID, originalMsg.SenderName, originalMsg.SenderID)
 
 	// Show it in the room's queue, where it can be voted on or removed right up
 	// until the filler hands it to Spotify.

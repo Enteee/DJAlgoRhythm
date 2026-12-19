@@ -2,6 +2,7 @@ package webchat
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.uber.org/zap"
@@ -93,6 +94,8 @@ func (h *Hub) restoreNameLocked(user *hubUser) {
 	if known, ok := h.known.users[user.id]; ok && known.Name != "" {
 		user.name = known.Name
 		user.named = true
+		user.tags = knownLabels(known.Tags)
+		user.drawing = known.Drawing
 	}
 }
 
@@ -102,12 +105,15 @@ func (h *Hub) restoreNameLocked(user *hubUser) {
 func (h *Hub) rememberLocked(user *hubUser) {
 	known := h.known.users[user.id]
 
-	next := chat.KnownUser{ID: user.id, Name: known.Name, WasAdmin: known.WasAdmin || user.role.IsAdmin()}
+	next := chat.KnownUser{
+		ID: user.id, Name: known.Name, WasAdmin: known.WasAdmin || user.role.IsAdmin(),
+		Tags: slices.Clone(user.tags), Drawing: user.drawing,
+	}
 	if user.named {
 		next.Name = user.name
 	}
 
-	if next != known {
+	if !next.Same(&known) {
 		h.known.users[user.id] = next
 		h.known.dirty[user.id] = true
 	}
@@ -136,7 +142,7 @@ func (h *Hub) persistIdentities(ctx context.Context) {
 
 	for _, user := range users {
 		saveCtx, cancel := saveContext(ctx)
-		if err := store.SaveUser(saveCtx, user); err != nil {
+		if err := store.SaveUser(saveCtx, &user); err != nil {
 			h.logger.Warn("Could not save a name", zap.String("user", user.ID), zap.Error(err))
 		}
 		cancel()
@@ -145,25 +151,26 @@ func (h *Hub) persistIdentities(ctx context.Context) {
 
 // deviceIdentity says who joins from a device without a cookie. A user who
 // first joined from it comes back as userID, unless they have ever been an
-// administrator: then userID is empty and name is theirs, to give a fresh
-// guest. Both empty means the device is new.
-func (h *Hub) deviceIdentity(mac string) (userID, name string) {
+// administrator: then userID is empty and adopt is what to copy to a fresh
+// guest (name, labels and drawing, never the role). Both empty means the
+// device is new.
+func (h *Hub) deviceIdentity(mac string) (userID string, adopt chat.KnownUser) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	owner, ok := h.known.devices[mac]
 	if !ok {
-		return "", ""
+		return "", chat.KnownUser{}
 	}
 
 	known := h.known.users[owner]
 	live, online := h.users[owner]
 
 	if known.WasAdmin || (online && live.role.IsAdmin()) {
-		return "", known.Name
+		return "", chat.KnownUser{Name: known.Name, Tags: slices.Clone(known.Tags), Drawing: known.Drawing}
 	}
 
-	return owner, ""
+	return owner, chat.KnownUser{}
 }
 
 // claimDevice records that userID joined from mac, unless someone already
@@ -192,15 +199,16 @@ func (h *Hub) claimDevice(ctx context.Context, mac, userID string) {
 	}
 }
 
-// adoptName gives a fresh user a name copied from another identity, for a
-// former administrator's phone that is not handed its old ID back.
-func (h *Hub) adoptName(ctx context.Context, userID, name string) {
-	if name == "" {
+// adoptName gives a fresh user the name, labels and drawing of another
+// identity, for a former administrator's phone that is not handed its old ID
+// back.
+func (h *Hub) adoptName(ctx context.Context, userID string, from *chat.KnownUser) {
+	if from.Name == "" {
 		return
 	}
 
 	h.mu.Lock()
-	h.known.users[userID] = chat.KnownUser{ID: userID, Name: name}
+	h.known.users[userID] = chat.KnownUser{ID: userID, Name: from.Name, Tags: from.Tags, Drawing: from.Drawing}
 	h.known.dirty[userID] = true
 	h.mu.Unlock()
 

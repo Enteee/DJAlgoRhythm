@@ -153,6 +153,20 @@ class Room {
    * hello that brought them said; 0 hides the banner.
    */
   privateBanner = $state(0);
+  /**
+   * Everyone's drawings by user ID, as the server keeps them (drawing.js
+   * format). Kept for people who left too, so their messages keep a face.
+   *
+   * @type {Record<string, object>}
+   */
+  drawings = $state({});
+  /**
+   * Whether the profile card (drawing and labels) is open: once after
+   * someone's first name, and again from the ✏️ in the bar.
+   */
+  profileOpen = $state(false);
+  /** The person whose profile is open from the people list, or ''. */
+  viewing = $state('');
   /** The message briefly highlighted after a jump, or ''. */
   highlighted = $state('');
   #highlightTimer = null;
@@ -209,6 +223,32 @@ class Room {
   /** The people this person can write privately to now, for @ suggestions. */
   get messageablePeople() {
     return this.presence.filter((user) => this.canMessage(user.id));
+  }
+
+  /** Someone in presence by ID, or undefined. */
+  personOf(userId) {
+    return this.presence.find((user) => user.id === userId);
+  }
+
+  /** The labels someone wears now, as codes. */
+  tagsOf(userId) {
+    if (userId && userId === this.self?.id) return this.self.tags ?? [];
+    return this.personOf(userId)?.tags ?? [];
+  }
+
+  /** Replaces this person's labels. */
+  setTags(tags) {
+    this.#send({ type: 'setTags', tags });
+  }
+
+  /** Replaces this person's drawing; null removes it. */
+  setDrawing(drawing) {
+    this.#send({ type: 'setDrawing', drawing });
+  }
+
+  /** Takes someone's drawing away. Admins only; the server checks. */
+  removeDrawing(userId) {
+    this.#send({ type: 'removeDrawing', userId });
   }
 
   /** Whether userId has a page open right now (not away, not gone). */
@@ -328,6 +368,9 @@ class Room {
       case 'taste':
         this.taste = event.taste ?? null;
         break;
+      case 'drawing':
+        this.#applyDrawing(event.drawing);
+        break;
       case 'settings':
         this.settings = event.settings ?? null;
         if (!this.privateOn) this.privateTo = null;
@@ -406,7 +449,12 @@ class Room {
       this.look = event.look ?? null;
     }
     if (event.welcome) {
+      // Name, then the profile, then how it works.
       this.welcome = true;
+      this.profileOpen = true;
+    }
+    if (event.drawings) {
+      this.drawings = { ...this.drawings, ...event.drawings };
     }
     if (event.settings) {
       this.settings = event.settings;
@@ -423,6 +471,14 @@ class Room {
     if (event.wifi) {
       this.wifi = event.wifi;
     }
+  }
+
+  #applyDrawing(change) {
+    if (!change?.userId) return;
+    const next = { ...this.drawings };
+    if (change.drawing) next[change.userId] = change.drawing;
+    else delete next[change.userId];
+    this.drawings = next;
   }
 
   #upsert(message) {

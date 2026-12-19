@@ -3,6 +3,9 @@
   import { i18n, t } from './i18n.svelte.js';
   import { linkify, unlink } from './markup.js';
   import { isDirect, otherParty, sequenceOf } from './private.js';
+  import Avatar from './Avatar.svelte';
+  import TagChips from './TagChips.svelte';
+  import botPicture from './bot.png';
 
   // The emoji picker is owned by App, not rendered here: inside the chat log
   // its own overflow clips it and the log's stacking context traps it behind the
@@ -99,6 +102,17 @@
     <span class="seen-probe" {@attach seenWhenVisible}></span>
   {/if}
   <header>
+    {#if message.kind === 'bot'}
+      <!-- DJAlgoRhythm's own face: the robot from the project's logo. -->
+      <Avatar userId="" name={message.senderName} picture={botPicture} size="1.5rem" />
+    {:else if message.kind === 'user'}
+      <Avatar
+        userId={message.senderId}
+        name={message.senderName}
+        drawing={room.drawings[message.senderId]}
+        size="1.5rem"
+      />
+    {/if}
     {#if hasMenu}
       <span class="who-wrap">
         <button
@@ -110,6 +124,15 @@
         >
         {#if menuOpen}
           <span class="menu" role="menu">
+            <span class="profile">
+              <Avatar
+                userId={message.senderId}
+                name={message.senderName}
+                drawing={room.drawings[message.senderId]}
+                size="4rem"
+              />
+              <TagChips codes={room.tagsOf(message.senderId)} words />
+            </span>
             {#if canWritePrivately}
               <button
                 type="button"
@@ -144,6 +167,16 @@
                 {senderIsAdmin ? t('people.removeAdmin') : t('people.makeAdmin')}
               </button>
             {/if}
+            {#if room.isAdmin && room.drawings[message.senderId]}
+              <button
+                type="button"
+                role="menuitem"
+                onclick={() => {
+                  room.removeDrawing(message.senderId);
+                  menuOpen = false;
+                }}>{t('drawing.remove')}</button
+              >
+            {/if}
             <button type="button" role="menuitem" class="dim" onclick={() => (menuOpen = false)}>
               {t('common.cancel')}
             </button>
@@ -152,6 +185,9 @@
       </span>
     {:else}
       <span class="who">{message.senderName}</span>
+    {/if}
+    {#if message.kind === 'user'}
+      <TagChips codes={room.tagsOf(message.senderId)} />
     {/if}
     <span class="time">{time}</span>
     {#if direct}
@@ -444,6 +480,16 @@
     background: var(--line);
   }
 
+  .menu .profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.3rem 0.6rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 0.25rem;
+  }
+
   .menu .dim {
     color: var(--dim);
   }
@@ -456,7 +502,7 @@
   header {
     display: flex;
     gap: 0.4rem;
-    align-items: baseline;
+    align-items: center;
     font-size: 0.78em;
     color: var(--dim);
     margin-bottom: 0.15rem;

@@ -6,6 +6,8 @@
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
   import WelcomeCard from './lib/WelcomeCard.svelte';
+  import ProfileCard from './lib/ProfileCard.svelte';
+  import Avatar from './lib/Avatar.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
   import PeoplePanel from './lib/PeoplePanel.svelte';
   import DevicesPanel from './lib/DevicesPanel.svelte';
@@ -31,8 +33,6 @@
   let devicesOpen = $state(false);
   let visualsOpen = $state(false);
   let settingsOpen = $state(false);
-  let renaming = $state(false);
-  let draftName = $state('');
   /** @type {HTMLElement | undefined} */
   let log = $state();
 
@@ -311,17 +311,6 @@
     }
   }
 
-  function startRename() {
-    draftName = room.self?.name ?? '';
-    renaming = true;
-  }
-
-  function commitRename(event) {
-    event.preventDefault();
-    room.setName(draftName);
-    renaming = false;
-  }
-
   // Escape closes the panels from anywhere, which matters most for the
   // narrow-screen drawers where the scrim is the only other way out.
   $effect(() => {
@@ -414,28 +403,24 @@
 
   <LanguagePicker />
 
-  {#if renaming}
-    <form class="rename" onsubmit={commitRename}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        bind:value={draftName}
-        aria-label={t('bar.nameLabel')}
-        maxlength="32"
-        autofocus
-        onblur={() => (renaming = false)}
-      />
-    </form>
-  {:else}
-    <button type="button" class="chip" onclick={startRename}>
-      <!-- Your name in your own mark, the gradient it is written in on the big
-           screen, so you can find yourself there. It follows your ID, not
-           your name. -->
-      <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
-        >{room.self?.name ?? t('bar.namePending')}</span
-      >
-      {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
-    </button>
-  {/if}
+  <!-- You: your face, your name in your own mark (the gradient it is written
+       in on the big screen, so you can find yourself there; it follows your
+       ID, not your name). Opens your profile: name, drawing and labels. -->
+  <button
+    type="button"
+    class="chip me"
+    title={t('profile.edit')}
+    disabled={!room.self?.named}
+    onclick={() => (room.profileOpen = true)}
+  >
+    {#if room.self?.named}
+      <Avatar userId={room.self.id} name={room.self.name} drawing={room.drawings[room.self.id]} size="1.3rem" />
+    {/if}
+    <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
+      >{room.self?.name ?? t('bar.namePending')}</span
+    >
+    {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
+  </button>
 
   <button
     type="button"
@@ -655,6 +640,9 @@
 <!-- Asked once per session, as soon as the room reports an unchosen name. -->
 {#if room.self && !room.self.named}
   <NamePrompt />
+{:else if room.profileOpen && room.self?.named}
+  <!-- Name, then the profile, then how it works. -->
+  <ProfileCard />
 {:else if room.welcome && room.self?.named}
   <!-- After the name, never before it: name, then how it works, then the chat. -->
   <WelcomeCard />
@@ -780,6 +768,10 @@
     align-items: center;
   }
 
+  .chip.me {
+    padding-inline: 0.3rem 0.55rem;
+  }
+
   .help {
     font-weight: 700;
     padding-inline: 0.55rem;
@@ -803,15 +795,6 @@
     padding: 0 0.35rem;
     font-size: 0.85em;
     font-weight: 600;
-  }
-
-  .rename input {
-    background: var(--panel-raised);
-    border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.2rem 0.65rem;
-    font-size: 0.85em;
-    width: 9rem;
   }
 
   .chip.private-unread {

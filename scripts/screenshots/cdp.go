@@ -261,8 +261,9 @@ func (p *page) open(ctx context.Context, link string) error {
 	return nil
 }
 
-// enter opens an invite link, answers the name prompt and closes the "how
-// it works" card that follows a first name, so the pictures show the chat.
+// enter opens an invite link, answers the name prompt and closes the two
+// cards that follow a first name (the profile, then "how it works"), so the
+// pictures show the chat.
 func (p *page) enter(ctx context.Context, link, name string) error {
 	if err := p.open(ctx, link); err != nil {
 		return err
@@ -273,11 +274,14 @@ func (p *page) enter(ctx context.Context, link, name string) error {
 	if err := p.fill(ctx, `input[aria-label="Display name"]`, name); err != nil {
 		return err
 	}
-	if err := p.waitFor(ctx, `document.querySelector('[role="dialog"] .primary')`); err != nil {
-		return err
-	}
-	if err := p.click(ctx, `document.querySelector('[role="dialog"] .primary')`); err != nil {
-		return err
+	for range 2 {
+		if err := p.waitFor(ctx, `document.querySelector('[role="dialog"] .primary')`); err != nil {
+			return err
+		}
+		if err := p.click(ctx, `document.querySelector('[role="dialog"] .primary')`); err != nil {
+			return err
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	if err := p.waitFor(ctx, `document.querySelector('input[aria-label="Message"]')`); err != nil {
 		return err

@@ -90,9 +90,29 @@ test('singing without pauses proves nothing either way', () => {
   assert.equal(verdict(lines, vocal, 0, true).state, 'undecidable');
 });
 
+test('lyrics a few seconds off are shifted into place, not hidden', () => {
+  const lines = verses(5000, 4);
+  const vocal = heard(lines, 0, 60000, -3000, 3);
+  const result = verdict(lines, vocal, 0, true);
+
+  assert.equal(result.state, 'confirmed', `score ${result.score}`);
+  assert.ok(Math.abs(result.offsetMs + 3000) <= STEP_MS, `offset ${result.offsetMs}`);
+});
+
 test('align reports a shift beyond the window as at the edge', () => {
   const lines = verses(5000, 4);
-  const vocal = heard(lines, 0, 60000, 4000);
+  const vocal = heard(lines, 0, 60000, 6000);
 
   assert.equal(align(presenceCurve(lines, 0, 60000), vocal).atEdge, true);
+});
+
+test('a good match beyond the window stays up at the closest offset', () => {
+  // Verses with breaks long enough that a shift past the window still
+  // correlates well: the words are right, the timing is far off.
+  const lines = verses(5000, 3, { breakMs: 15000 });
+  const vocal = heard(lines, 0, 60000, -5000, 5);
+  const result = verdict(lines, vocal, 0, true);
+
+  assert.equal(result.state, 'undecidable', `score ${result.score}, offset ${result.offsetMs}`);
+  assert.equal(result.offsetMs, -4000);
 });

@@ -46,7 +46,7 @@ type Dispatcher struct {
 
 	// Now-playing publication, and who asked for each track.
 	nowPlaying nowPlayingState
-	requesters *lru.Cache[string, string]
+	requesters *lru.Cache[string, Requester]
 
 	// trackMessages maps a message to the track it is about, so that reacting
 	// to a request, or to the bot's reply, votes that song in the queue.

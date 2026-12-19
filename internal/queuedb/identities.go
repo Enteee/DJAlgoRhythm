@@ -2,6 +2,7 @@ package queuedb
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -43,7 +44,7 @@ func (s *DB) LoadIdentities(ctx context.Context) (*chat.Identities, error) {
 }
 
 func (s *DB) loadUsers(ctx context.Context) (map[string]chat.KnownUser, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT user_id, name, was_admin FROM chat_users")
+	rows, err := s.db.QueryContext(ctx, "SELECT user_id, name, was_admin, tags, drawing FROM chat_users")
 	if err != nil {
 		return nil, fmt.Errorf("read users: %w", err)
 	}
@@ -53,9 +54,17 @@ func (s *DB) loadUsers(ctx context.Context) (map[string]chat.KnownUser, error) {
 	users := map[string]chat.KnownUser{}
 
 	for rows.Next() {
-		var user chat.KnownUser
-		if err := rows.Scan(&user.ID, &user.Name, &user.WasAdmin); err != nil {
+		var (
+			user chat.KnownUser
+			tags string
+		)
+		if err := rows.Scan(&user.ID, &user.Name, &user.WasAdmin, &tags, &user.Drawing); err != nil {
 			return nil, fmt.Errorf("read a user: %w", err)
+		}
+
+		// Labels that cannot be read are dropped, never the person.
+		if err := json.Unmarshal([]byte(tags), &user.Tags); err != nil || len(user.Tags) == 0 {
+			user.Tags = nil
 		}
 
 		users[user.ID] = user
@@ -97,21 +106,37 @@ func (s *DB) loadDevices(ctx context.Context) (map[string]string, error) {
 // errNoUserID reports a user without an ID, which would be nobody's.
 var errNoUserID = errors.New("queuedb: a user needs an ID")
 
-// SaveUser remembers a user's name and whether they have been an admin. The
+// nonNilTags saves no labels as [] rather than null.
+func nonNilTags(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+
+	return tags
+}
+
+// SaveUser remembers a user's name, labels, drawing and whether they have been an admin. The
 // admin flag only ever goes from false to true: a demotion does not make a
 // device address safe to hand the identity back by.
-func (s *DB) SaveUser(ctx context.Context, user chat.KnownUser) error {
+func (s *DB) SaveUser(ctx context.Context, user *chat.KnownUser) error {
 	if user.ID == "" {
 		return errNoUserID
 	}
 
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO chat_users (user_id, name, was_admin, updated_ms)
-		VALUES (?, ?, ?, ?)
+	tags, err := json.Marshal(nonNilTags(user.Tags))
+	if err != nil {
+		return fmt.Errorf("save user %s: %w", user.ID, err)
+	}
+
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO chat_users (user_id, name, was_admin, updated_ms, tags, drawing)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET
 			name = excluded.name,
 			was_admin = MAX(was_admin, excluded.was_admin),
-			updated_ms = excluded.updated_ms`,
-		user.ID, user.Name, user.WasAdmin, time.Now().UnixMilli()); err != nil {
+			updated_ms = excluded.updated_ms,
+			tags = excluded.tags,
+			drawing = excluded.drawing`,
+		user.ID, user.Name, user.WasAdmin, time.Now().UnixMilli(), string(tags), user.Drawing); err != nil {
 		return fmt.Errorf("save user %s: %w", user.ID, err)
 	}
 

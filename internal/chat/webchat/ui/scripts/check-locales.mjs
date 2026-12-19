@@ -29,8 +29,9 @@ const DIALECTS = new Set(['de-ch', 'wae']);
 // Keys built at runtime rather than written literally.
 // error.* are the server's refusal codes, notice.* what room.flash() is handed
 // for things that happen to a person without them asking, screen.badge.* the
-// big screen's badges, named by the award they stand for.
-const DYNAMIC_PREFIXES = ['error.', 'notice.', 'screen.badge.'];
+// big screen's badges, named by the award they stand for, tag.* and
+// tagGroup.* the profile labels and their groups, named by tags.js.
+const DYNAMIC_PREFIXES = ['error.', 'notice.', 'screen.badge.', 'tag.', 'tagGroup.'];
 
 const problems = [];
 

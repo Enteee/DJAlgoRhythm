@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardText, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
+import { activityOf, awardText, badgesOf, crewMembership, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -95,4 +95,13 @@ test('a crew splits into the groups still tied together, and keeps those big eno
 
 test('nobody wears a crew without a taste map', () => {
   assert.equal(crewMembership(null, new Set(['ana'])).size, 0);
+});
+
+test('the playing song’s requester comes from the taste map', () => {
+  const taste = { songs: [{ trackId: 't1', requester: 'u_mia' }, { trackId: 't2' }] };
+  assert.equal(requesterOf(taste, 't1'), 'u_mia');
+  assert.equal(requesterOf(taste, 't2'), '');
+  assert.equal(requesterOf(taste, 'nope'), '');
+  assert.equal(requesterOf(null, 't1'), '');
+  assert.equal(requesterOf(taste, ''), '');
 });
