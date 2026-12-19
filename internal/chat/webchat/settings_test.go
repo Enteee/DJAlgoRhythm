@@ -1,6 +1,7 @@
 package webchat
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -11,7 +12,10 @@ import (
 // wireParty is the settings a test sends: admin approval on, three 👍,
 // four messages a minute, lyrics off.
 func wireParty() *wireSettings {
-	return &wireSettings{AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false}
+	return &wireSettings{
+		AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false,
+		ScreenLanguages: []string{"de-ch", "fr"},
+	}
 }
 
 func TestOnlyAdminsChangeTheSettings(t *testing.T) {
@@ -44,22 +48,25 @@ func TestAnAdminsChangeReachesEveryone(t *testing.T) {
 	admin.send(t, &clientAction{Type: actionSetSettings, Settings: wireParty()})
 
 	told := guest.await(t, func(e *serverEvent) bool { return e.Type == eventSettings })
-	if *told.Settings != *wireParty() {
+	if !reflect.DeepEqual(told.Settings, wireParty()) {
 		t.Fatalf("guest was told %+v, want %+v", *told.Settings, *wireParty())
 	}
 
-	want := core.RoomSettings{AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false}
+	want := core.RoomSettings{
+		AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false,
+		ScreenLanguages: []string{"de-ch", "fr"},
+	}
 	control.mu.Lock()
 	reached := control.settings
 	control.mu.Unlock()
 
-	if len(reached) != 1 || reached[0] != want {
+	if len(reached) != 1 || !reached[0].Equal(want) {
 		t.Fatalf("the dispatcher got %+v, want %+v", reached, want)
 	}
 
 	// Someone joining later sees them at once.
 	late := room.connect(t, room.join(t, room.frontend.invites.guestToken))
-	if late.hello.Settings == nil || *late.hello.Settings != *wireParty() {
+	if late.hello.Settings == nil || !reflect.DeepEqual(late.hello.Settings, wireParty()) {
 		t.Fatalf("hello settings = %+v, want %+v", late.hello.Settings, *wireParty())
 	}
 }

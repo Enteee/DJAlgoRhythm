@@ -14,20 +14,16 @@ import (
 )
 
 // register attaches a connection to the room and returns the hello event that
-// brings the client up to date, and whether this is someone the room has never
-// seen, who gets the welcome. Presence must be broadcast by the caller.
-func (h *Hub) register(c *connection, sess session) (hello *serverEvent, first bool) {
+// brings the client up to date. Presence must be broadcast by the caller.
+func (h *Hub) register(c *connection, sess session) *serverEvent {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	user := h.userLocked(c.userID, sess.Role)
 
-	// The big screen is a wall, not someone joining: it neither counts as
-	// having seen the room nor is welcomed, so the kiosk admin's own chat
-	// still gets the welcome when it opens.
+	// The big screen is a wall, not someone joining, so it is not
+	// remembered as one.
 	if !c.screen {
-		_, seen := h.known.users[user.id]
-		first = !seen
 		// Saved by serveConn once the lock is released: an admin link is
 		// remembered as such, so the device alone never hands this ID back.
 		h.rememberLocked(user)
@@ -74,7 +70,7 @@ func (h *Hub) register(c *connection, sess session) (hello *serverEvent, first b
 		Playback:        h.playback,
 		DeviceControl:   h.devices != nil && user.role.IsAdmin(),
 		Languages:       i18n.GetSupportedLanguages(),
-	}, first
+	}
 }
 
 // unregister detaches a connection from the room.
@@ -544,6 +540,10 @@ func (h *Hub) setName(ctx context.Context, userID, name string) error {
 
 	h.mu.Lock()
 	user := h.userLocked(userID, chat.RoleMember)
+	// Someone naming themselves for the first time ever gets the "how it
+	// works" card. A rename, or a name remembered from before a restart or
+	// handed back with a device, is not a first.
+	first := !user.named && h.known.users[userID].Name == ""
 	user.name = name
 	user.named = true
 	h.rememberLocked(user)
@@ -552,7 +552,7 @@ func (h *Hub) setName(ctx context.Context, userID, name string) error {
 
 	h.persistIdentities(ctx)
 
-	h.deliver(&serverEvent{Type: eventHello, Self: self}, userID)
+	h.deliver(&serverEvent{Type: eventHello, Self: self, Welcome: first}, userID)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
 
 	return nil

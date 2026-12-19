@@ -96,6 +96,9 @@ func init() {
 		"Write the guest and admin invite links to this file as JSON at startup")
 	rootCmd.PersistentFlags().String("webchat-devices-socket", "",
 		"Unix socket of the appliance's network helper; enables the admins' Devices panel")
+	rootCmd.PersistentFlags().StringSlice("screen-languages", nil,
+		"Languages the /chat/screen big screen rotates through, comma-separated (default: all); "+
+			"admins can change them in the chat")
 	rootCmd.PersistentFlags().Bool("lyrics", true,
 		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat")
 	rootCmd.PersistentFlags().String("playback-state-file", "",
@@ -302,6 +305,14 @@ func configureApp(cfg *core.Config) {
 	}
 
 	cfg.App.Language = resolved
+
+	languages, unknown := screenLanguages(viper.GetStringSlice("screen-languages"))
+	if len(unknown) > 0 {
+		fmt.Fprintf(os.Stderr, "Warning: Ignoring unsupported screen languages %q. Supported languages: %s\n",
+			unknown, strings.Join(i18n.GetSupportedLanguages(), ", "))
+	}
+
+	cfg.Webchat.ScreenLanguages = languages
 
 	// Flood prevention configuration
 	cfg.App.FloodLimitPerMinute = viper.GetInt("flood-limit-per-minute")
@@ -836,6 +847,10 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## can read the password. The appliance's access point uses the same two.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-ssid"))
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-psk"))
+	content.WriteString("## Languages the /chat/screen big screen rotates through, comma-separated, e.g.\n")
+	content.WriteString("## de-ch,fr,en. Empty: all of them. The starting set: admins can change it in\n")
+	content.WriteString("## the chat's Settings panel.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("screen-languages"))
 	content.WriteString("## Time-synced lyrics on /chat/screen, looked up on lrclib.net (each playing\n")
 	content.WriteString("## track's artist, title, album and duration are sent there). The starting\n")
 	content.WriteString("## value: admins can switch lyrics in the chat's Settings panel. Default: true\n")
@@ -1189,4 +1204,22 @@ func generateTroubleshootingSection(content *strings.Builder) {
 	content.WriteString("## - Check playlist permissions (must be public or owned by auth user)\n")
 	content.WriteString("## - Verify Spotify Premium account (required for queue manipulation)\n")
 	content.WriteString("## - Check logs with DJALGORHYTHM_LOG_LEVEL=debug\n")
+}
+
+// screenLanguages reads --screen-languages: canonical codes in menu order,
+// plus the entries it did not recognize. Each value is split on commas as
+// well, because viper hands an environment variable over as one string;
+// nothing at all means every language, which the dispatcher fills in.
+func screenLanguages(values []string) (languages, unknown []string) {
+	var codes []string
+
+	for _, value := range values {
+		for _, code := range strings.Split(value, ",") {
+			if code = strings.TrimSpace(code); code != "" {
+				codes = append(codes, code)
+			}
+		}
+	}
+
+	return core.ScreenLanguagesFrom(codes)
 }

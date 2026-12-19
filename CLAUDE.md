@@ -288,8 +288,11 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Queue Manager** (`internal/core/queue_manager.go`) - Maintains continuous playback by managing queue ahead duration
 - **Approval Handler** (`internal/core/approval_handler.go`) - Manages user confirmations via reactions/buttons
 - **Flood Protection** (`internal/flood/`) - Anti-spam protection with sliding window rate limiting
-- **Internationalization** (`internal/i18n/`) - Per-viewer localization in English, German, Swiss
-  German, French and Italian. Language is a property of a person, not the process:
+- **Internationalization** (`internal/i18n/`) - Per-viewer localization in English, German,
+  Bärndütsch (`de-ch`), Wallissertiitsch (`wae`), French and Italian. The two dialects fall
+  back to German but are kept complete, each in its own consistent spelling (rules in each
+  catalog's header); write new keys in the dialect, never Züritüütsch or High German.
+  Language is a property of a person, not the process:
   `internal/core` hands out unrendered `i18n.Text` and the frontend renders it once per
   recipient. A test fails if anything in `internal/core` constructs a Localizer. The web chat UI
   has its own catalogs under `internal/chat/webchat/ui/src/lib/locales/`, checked by
@@ -465,7 +468,8 @@ Two things exist because of that, and should not be removed:
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,
-  community approval, the flood limit and lyrics start from their flags and an admin can
+  community approval, the flood limit, lyrics and the big screen's language rotation
+  (`--screen-languages`) start from their flags and an admin can
   change them in the chat's Settings panel until the next restart (memory only, on purpose).
   Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
   through `SetSettingsObserver`. Adding one means the struct, `Validate`, the wire type in

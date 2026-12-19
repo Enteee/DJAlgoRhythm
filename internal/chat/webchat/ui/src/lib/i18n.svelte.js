@@ -8,13 +8,15 @@
 // Named .svelte.js because runes only compile in modules with that suffix, the
 // same reason room.svelte.js is named that way.
 
+import { nextIn, rotationFrom } from './rotation.js';
 import en from './locales/en.js';
 import de from './locales/de.js';
 import deCH from './locales/de-ch.js';
 import fr from './locales/fr.js';
 import it from './locales/it.js';
+import wae from './locales/wae.js';
 
-const CATALOGS = { en, de, 'de-ch': deCH, fr, it };
+const CATALOGS = { en, de, 'de-ch': deCH, wae, fr, it };
 
 export const DEFAULT_LANG = 'en';
 
@@ -28,7 +30,8 @@ export const DEFAULT_LANG = 'en';
 export const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'de', label: 'Deutsch' },
-  { code: 'de-ch', label: 'Schwiizerdütsch' },
+  { code: 'de-ch', label: 'Bärndütsch' },
+  { code: 'wae', label: 'Wallissertiitsch' },
   { code: 'fr', label: 'Français' },
   { code: 'it', label: 'Italiano' },
 ];
@@ -58,7 +61,8 @@ const PLACEHOLDER = /\{(\w+)\}/g;
 
 /** Our wire code as a tag Intl and the DOM understand. */
 function intlTag(lang) {
-  return lang === 'de-ch' ? 'de-CH' : lang;
+  // Wallissertiitsch formats numbers and dates the Swiss way.
+  return lang === 'de-ch' || lang === 'wae' ? 'de-CH' : lang;
 }
 
 class I18n {
@@ -79,6 +83,8 @@ class I18n {
 
   #timer = null;
   #notify = null;
+  /** The languages a rotation goes through: all of them unless told otherwise. */
+  #rotation = LANGUAGES.map((language) => language.code);
 
   // Rebuilt only when the language actually changes: constructing an Intl
   // formatter is not free, and t() runs on every render of every string.
@@ -194,13 +200,36 @@ class I18n {
     this.cycling = false;
   }
 
-  /** Moves to the next language in menu order, wrapping at the end. */
-  #advance() {
-    const at = LANGUAGES.findIndex((language) => language.code === this.lang);
-    const next = LANGUAGES[(at + 1) % LANGUAGES.length];
+  /**
+   * Narrows the rotation to `codes` (the big screen's set, chosen by the
+   * admins); an empty or unknown list means every language. While rotating,
+   * a language just taken out of the set gives way to the first one at once
+   * rather than holding for the rest of its minute.
+   *
+   * @param {string[] | null | undefined} codes
+   */
+  setRotation(codes) {
+    this.#rotation = rotationFrom(
+      codes,
+      LANGUAGES.map((language) => language.code),
+    );
 
-    this.lang = next.code;
-    this.#notify?.(next.code);
+    if (this.cycling && !this.#rotation.includes(this.lang)) {
+      this.#switchTo(this.#rotation[0]);
+    }
+  }
+
+  /** Moves to the next language in the rotation, wrapping at the end. */
+  #advance() {
+    this.#switchTo(nextIn(this.#rotation, this.lang));
+  }
+
+  /** An automatic switch, which the server has to hear about. */
+  #switchTo(code) {
+    if (code === this.lang) return;
+
+    this.lang = code;
+    this.#notify?.(code);
   }
 
   /** Persists a choice, or does nothing when there is nothing to persist. */

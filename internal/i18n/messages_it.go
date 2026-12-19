@@ -77,15 +77,6 @@ var italianMessages = map[string]string{
 		"Alcuni brani richiedono l'approvazione di un admin o i voti della sala.\n\n" +
 		"Manda la tua richiesta, al resto penso io! 🎶",
 
-	// Sent once, privately, to someone joining the web chat for the first time.
-	"bot.welcome": "👋 Ti diamo il benvenuto alla festa! Sono il DJ, e in questa chat mi dici cosa suonare.\n\n" +
-		"🎵 **Chiedi una canzone:** scrivila e basta – «Bohemian Rhapsody dei Queen», «qualcosa dei Daft Punk» " +
-		"o «qualcosa da ballare».\n" +
-		"🔗 **Oppure incolla un link** da Spotify, YouTube, Apple Music, SoundCloud e altro.\n" +
-		"🗳️ **Vota:** apri la **Coda** per spostare le canzoni su o giù, " +
-		"o reagisci a una richiesta con 👍 🔥 💃 – oppure 👎 😴.\n" +
-		"❓ Chiedimi **aiuto** quando vuoi.",
-
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify non ha voluto riprodurre [%[2]s di %[1]s](%[3]s)" +
 		", quindi è uscito dalla coda. Magari chiedi un'altra versione?",

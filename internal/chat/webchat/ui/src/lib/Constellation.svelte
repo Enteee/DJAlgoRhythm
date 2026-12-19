@@ -17,7 +17,8 @@
     settle,
     SETTLED,
     step,
-    turned,
+    projected,
+    reachOf,
   } from './constellation.js';
   import { activityOf, BADGES, badgesOf, playingSupporters, presentAwards } from './taste.js';
   import { markOf } from './mark.js';
@@ -68,6 +69,16 @@
    * for the people behind the playing song.
    */
   const KICK_PUSH = 3;
+  /** How much nearer the camera comes on a kick: a small bump towards the map. */
+  const CAMERA_KICK = 0.04;
+  /** How visible the middle of the map's depth is; the near side is whole, the back fades... */
+  const FADE_MIDDLE = 0.85;
+  /** ...this fast per unit of perspective scale... */
+  const FADE_PER_DEPTH = 1.5;
+  /** ...down to this, so nobody at the back vanishes. */
+  const FADE_FLOOR = 0.4;
+  /** How dim someone who just left is drawn, on top of their depth. */
+  const AWAY_DIM = 0.4;
   /** How fast the links follow the mids: a little smoothing, so they shimmer rather than flicker. */
   const MID_FOLLOW = 0.15;
   /**
@@ -89,7 +100,7 @@
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
   /** One slow turn of the whole map, so the wall never looks frozen. */
-  const TURN_MS = 240_000;
+  const TURN_MS = 120_000;
   /** How much faster than that busy music turns it: up to this many times, with the mids and the bass. */
   const TURN_ENERGY = 3;
   /** How much a kick adds to the turn, in turns per minute, fading with the kick. */
@@ -180,9 +191,10 @@
 
     const centres = new Map();
     for (const node of nodes) {
-      const centre = centres.get(node.crew ?? '') ?? { x: 0, y: 0, count: 0 };
+      const centre = centres.get(node.crew ?? '') ?? { x: 0, y: 0, z: 0, count: 0 };
       centre.x += node.x;
       centre.y += node.y;
+      centre.z += node.z ?? 0;
       centre.count++;
       centres.set(node.crew ?? '', centre);
     }
@@ -191,18 +203,21 @@
       const centre = centres.get(node.crew ?? '');
       let dx = node.x - centre.x / centre.count;
       let dy = node.y - centre.y / centre.count;
-      let length = Math.hypot(dx, dy);
+      let dz = (node.z ?? 0) - centre.z / centre.count;
+      let length = Math.hypot(dx, dy, dz);
       if (length < 1) {
         // Alone in its crew, or dead centre: any way out will do.
         const way = Math.random() * 2 * Math.PI;
         dx = Math.cos(way);
         dy = Math.sin(way);
+        dz = 0;
         length = 1;
       }
 
       const strength = KICK_PUSH * (node.glow ? 2 : 1);
       node.vx += (dx / length) * strength;
       node.vy += (dy / length) * strength;
+      node.vz = (node.vz ?? 0) + (dz / length) * strength;
     }
 
     wake();
@@ -243,7 +258,7 @@
     for (const person of people) {
       let node = sim.get(person.id);
       if (!node) {
-        node = { id: person.id, ...seedPosition(person.id, width, height), vx: 0, vy: 0 };
+        node = { id: person.id, ...seedPosition(person.id, width, height), vx: 0, vy: 0, vz: 0 };
         sim.set(person.id, node);
       }
       node.crew = crewOf.get(person.id);
@@ -339,13 +354,26 @@
     return () => cancelAnimationFrame(request);
   });
 
-  // What the drawing reads, turned; `frame` is what makes it re-read after
+  // What the drawing reads, turned in 3D; `frame` is what makes it re-read after
   // a step of the layout.
   const drawn = $derived.by(() => {
     void frame;
-    return [...sim.values()].map((node) => turned(node, angle, width, height));
+    const zoom = 1 + CAMERA_KICK * kick;
+    const nodes = [...sim.values()];
+    const reach = reachOf(nodes, width, height);
+    return nodes.map((node) => projected(node, angle, width, height, zoom, reach));
   });
   const at = $derived(new Map(drawn.map((node) => [node.id, node])));
+  // Back to front, so the near side is drawn over the far one.
+  const byDepth = $derived([...people].sort((a, b) => (at.get(a.id)?.depth ?? 0) - (at.get(b.id)?.depth ?? 0)));
+
+  /**
+   * How visible something at this depth is: whole on the near side, fading
+   * towards the back, never below FADE_FLOOR so nobody vanishes.
+   */
+  function fadeOf(depth) {
+    return Math.min(1, Math.max(FADE_FLOOR, FADE_MIDDLE + (depth - 1) * FADE_PER_DEPTH));
+  }
   const crewLabels = $derived(
     (taste?.crews ?? [])
       .filter((crew) => crew.name)
@@ -389,7 +417,7 @@
             y2={b.y}
             stroke-width={Math.min(1 + edge.weight, 5) +
               (glowing.has(edge.a) && glowing.has(edge.b) ? 2 * kick : 0)}
-            stroke-opacity={linkOpacity}
+            stroke-opacity={linkOpacity * fadeOf((a.depth + b.depth) / 2)}
           />
           {#if flash && songs.get(flash.trackId)}
             <text class="because" x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 6} transition:fade>
@@ -399,15 +427,18 @@
         {/if}
       {/each}
 
-      {#each people as person (person.id)}
+      {#each byDepth as person (person.id)}
         {@const node = at.get(person.id)}
         {#if node}
+          <!-- Scaled and faded by its depth: dot, glow and name shrink and dim
+               together towards the back. -->
           <g
             class="person"
             class:glow={glowing.has(person.id)}
             class:admin={ADMIN_ROLES.has(person.role)}
             class:away={person.away}
-            transform="translate({node.x} {node.y})"
+            transform="translate({node.x} {node.y}) scale({node.depth})"
+            style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
           >
             <circle r={radiusOf(glowing.has(person.id))} fill={colorOf(crewOf.get(person.id))} />
             {#if labelled.has(person.id)}

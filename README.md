@@ -21,7 +21,7 @@
 | 🤖 | AI finds the song. Spotify, YouTube, Apple Music and Tidal links work too. |
 | 🗳️ | The room votes on what plays next. 🔥 up, 😴 down. |
 | 🎛️ | No requests? An AI DJ keeps it going. |
-| 🌍 | English, German, Bärndütsch, French, Italian, per person. |
+| 🌍 | English, German, Bärndütsch, Wallissertiitsch, French, Italian, per person. |
 | 🖥️ | Big screen with visuals, karaoke lyrics, and crews of guests who like the same songs. |
 | 📦 | Or flash a USB stick and get a whole party box. |
 
@@ -85,7 +85,7 @@ Flags:
       --flood-limit-per-minute int                   Maximum messages per user per minute; admins can change it in the chat (default 6)
       --generate-env-example                         Generate .env.example file from current configuration and exit
   -h, --help                                         help for djalgorhythm
-      --language string                              Fallback language for a browser that asks for none of en, de, de-ch, fr, it (default "en")
+      --language string                              Fallback language for a browser that asks for none of en, de, de-ch, wae, fr, it (default "en")
       --llm-anthropic-api-key string                 Anthropic API key (overrides --llm-api-key)
       --llm-api-key string                           LLM API key for whichever provider has no key of its own
       --llm-model string                             LLM model name
@@ -103,6 +103,7 @@ Flags:
       --queue-db string                              SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only
       --queue-push-lead-secs int                     How long before the current song ends the next one is handed to Spotify, in seconds (default 15)
       --queue-track-approval-timeout-secs int        Queue track approval timeout in seconds (default 30)
+      --screen-languages strings                     Languages the /chat/screen big screen rotates through, comma-separated (default: all); admins can change them in the chat
       --server-host string                           HTTP server host (default "127.0.0.1")
       --server-port int                              HTTP server port (default 8080)
       --shadow-queue-maintenance-interval-mins int   Shadow queue maintenance interval in minutes (default 5)

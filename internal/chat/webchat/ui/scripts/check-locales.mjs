@@ -24,7 +24,7 @@ const REFERENCE = 'en';
 // Dialects fall back to their base language, so they are allowed to be sparse:
 // a key belongs in one only where the dialect differs. Everything else must be
 // complete, because its own fallback is English.
-const DIALECTS = new Set(['de-ch']);
+const DIALECTS = new Set(['de-ch', 'wae']);
 
 // Keys built at runtime rather than written literally.
 // error.* are the server's refusal codes, notice.* what room.flash() is handed

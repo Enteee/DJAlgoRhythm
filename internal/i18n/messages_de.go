@@ -81,15 +81,6 @@ var germanMessages = map[string]string{
 		"Manche Songs brauchen eine Admin-Freigabe oder Stimmen aus der Runde.\n\n" +
 		"Schick einfach deinen Wunsch, um den Rest kümmere ich mich! 🎶",
 
-	// Sent once, privately, to someone joining the web chat for the first time.
-	"bot.welcome": "👋 Willkommen auf der Party! Ich bin der DJ, und in diesem Chat sagst du mir, was laufen soll.\n\n" +
-		"🎵 **Wünsch dir einen Song:** schreib ihn einfach – „Bohemian Rhapsody von Queen“, „etwas von Daft Punk“ " +
-		"oder „was zum Tanzen“.\n" +
-		"🔗 **Oder schick einen Link** von Spotify, YouTube, Apple Music, SoundCloud und mehr.\n" +
-		"🗳️ **Stimm ab:** öffne die **Queue**, um Songs nach oben oder unten zu schieben, " +
-		"oder reagier auf einen Wunsch mit 👍 🔥 💃 – oder 👎 😴.\n" +
-		"❓ Frag mich jederzeit nach **Hilfe**.",
-
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify wollte [%[2]s von %[1]s](%[3]s)" +
 		" nicht spielen, darum ist es aus der Queue geflogen. Vielleicht eine andere Version wünschen?",

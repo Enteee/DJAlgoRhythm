@@ -55,6 +55,7 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		CommunityApproval: s.CommunityApproval,
 		FloodLimit:        s.FloodLimitPerMinute,
 		Lyrics:            s.Lyrics,
+		ScreenLanguages:   nonNil(s.ScreenLanguages),
 	}
 }
 
@@ -65,5 +66,6 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		CommunityApproval:   s.CommunityApproval,
 		FloodLimitPerMinute: s.FloodLimit,
 		Lyrics:              s.Lyrics,
+		ScreenLanguages:     s.ScreenLanguages,
 	}
 }

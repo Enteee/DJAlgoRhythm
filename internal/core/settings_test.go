@@ -3,10 +3,12 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"djalgorhythm/internal/flood"
+	"djalgorhythm/internal/i18n"
 )
 
 // newSettingsTestDispatcher is a dispatcher whose starting values come from
@@ -29,8 +31,11 @@ func newSettingsTestDispatcher(t *testing.T) *Dispatcher {
 func TestSettingsStartFromTheFlags(t *testing.T) {
 	dispatcher := newSettingsTestDispatcher(t)
 
-	want := RoomSettings{AdminApproval: false, CommunityApproval: 2, FloodLimitPerMinute: 6, Lyrics: true}
-	if got := dispatcher.Settings(); got != want {
+	want := RoomSettings{
+		AdminApproval: false, CommunityApproval: 2, FloodLimitPerMinute: 6, Lyrics: true,
+		ScreenLanguages: i18n.GetSupportedLanguages(),
+	}
+	if got := dispatcher.Settings(); !got.Equal(want) {
 		t.Fatalf("settings = %+v, want %+v", got, want)
 	}
 }
@@ -50,7 +55,7 @@ func TestSettingsOutsideTheirBoundsAreRefused(t *testing.T) {
 		}
 	}
 
-	if dispatcher.Settings() != before {
+	if !dispatcher.Settings().Equal(before) {
 		t.Fatal("a refused change still changed the settings")
 	}
 }
@@ -61,7 +66,10 @@ func TestAChangeIsLiveAndTold(t *testing.T) {
 	var told []RoomSettings
 	dispatcher.SetSettingsObserver(func(s RoomSettings) { told = append(told, s) })
 
-	next := RoomSettings{AdminApproval: true, CommunityApproval: 0, FloodLimitPerMinute: 1, Lyrics: false}
+	next := RoomSettings{
+		AdminApproval: true, CommunityApproval: 0, FloodLimitPerMinute: 1, Lyrics: false,
+		ScreenLanguages: []string{"fr"},
+	}
 	if err := dispatcher.UpdateSettings(context.Background(), next); err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +79,7 @@ func TestAChangeIsLiveAndTold(t *testing.T) {
 	}
 
 	// The observer hears the starting values on registration, then the change.
-	if len(told) != 2 || told[1] != next {
+	if len(told) != 2 || !told[1].Equal(next) {
 		t.Fatalf("observer told %+v, want the start and then %+v", told, next)
 	}
 
@@ -106,5 +114,40 @@ func TestNoRepeatsLastsAnHourAndAHalf(t *testing.T) {
 
 	if dispatcher.committed.has("earlier") {
 		t.Error("a track played 100 minutes ago is still kept out")
+	}
+}
+
+func TestTheScreensLanguagesMustBeSome(t *testing.T) {
+	dispatcher := newSettingsTestDispatcher(t)
+
+	for _, languages := range [][]string{nil, {}, {"klingon"}, {"fr", "klingon"}} {
+		bad := RoomSettings{FloodLimitPerMinute: 6, ScreenLanguages: languages}
+		if err := dispatcher.UpdateSettings(context.Background(), bad); !errors.Is(err, ErrInvalidSettings) {
+			t.Errorf("screen languages %v were accepted, want ErrInvalidSettings", languages)
+		}
+	}
+}
+
+// TestTheScreensLanguagesKeepMenuOrder: however an admin clicks them, the
+// rotation runs in the order of the language menu, each once.
+func TestTheScreensLanguagesKeepMenuOrder(t *testing.T) {
+	dispatcher := newSettingsTestDispatcher(t)
+
+	next := RoomSettings{FloodLimitPerMinute: 6, ScreenLanguages: []string{"fr", "de_CH", "en", "fr"}}
+	if err := dispatcher.UpdateSettings(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := dispatcher.Settings().ScreenLanguages, []string{"en", "de-ch", "fr"}; !slices.Equal(got, want) {
+		t.Fatalf("screen languages = %v, want %v", got, want)
+	}
+}
+
+func TestTheScreensLanguagesStartFromTheFlag(t *testing.T) {
+	dispatcher := newSettingsTestDispatcher(t)
+	dispatcher.config.Webchat.ScreenLanguages = []string{"it", "de-CH"}
+
+	if got, want := dispatcher.Settings().ScreenLanguages, []string{"de-ch", "it"}; !slices.Equal(got, want) {
+		t.Fatalf("starting screen languages = %v, want %v", got, want)
 	}
 }

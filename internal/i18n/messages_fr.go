@@ -82,15 +82,6 @@ var frenchMessages = map[string]string{
 		"Certains morceaux demandent la validation d'un admin ou des voix de la salle.\n\n" +
 		"Envoie ta demande, je m'occupe du reste ! 🎶",
 
-	// Sent once, privately, to someone joining the web chat for the first time.
-	"bot.welcome": "👋 Bienvenue à la fête ! Je suis le DJ, et c'est dans ce chat que tu me dis quoi passer.\n\n" +
-		"🎵 **Demande un morceau :** écris-le simplement – « Bohemian Rhapsody de Queen », « du Daft Punk » " +
-		"ou « un truc pour danser ».\n" +
-		"🔗 **Ou colle un lien** Spotify, YouTube, Apple Music, SoundCloud et plus encore.\n" +
-		"🗳️ **Vote :** ouvre la **File** pour faire monter ou descendre les morceaux, " +
-		"ou réagis à une demande avec 👍 🔥 💃 – ou 👎 😴.\n" +
-		"❓ Demande-moi de l'**aide** quand tu veux.",
-
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify n'a pas voulu jouer [%[2]s de %[1]s](%[3]s)" +
 		", il a donc quitté la file. Peut-être demander une autre version ?",

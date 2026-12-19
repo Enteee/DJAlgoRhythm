@@ -51,6 +51,9 @@ type ChatConfig struct {
 
 // WebchatConfig holds configuration specific to the built-in web chat.
 type WebchatConfig struct {
+	// ScreenLanguages are the languages the big screen starts rotating
+	// through; empty means all of them. Admins can change the set live.
+	ScreenLanguages []string
 	// PublicURL is the externally reachable base URL embedded in invite links
 	// and QR codes. Leave empty to derive it from the server's bind address.
 	PublicURL string

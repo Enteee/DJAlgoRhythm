@@ -48,7 +48,7 @@
     color: inherit;
     border: 0;
     font: inherit;
-    /* The longest endonym is Schwiizerdütsch. Truncating it beats pushing the
+    /* For a long endonym (Bärndütsch, Italiano), truncating beats pushing the
        Queue and Invite chips onto a third row on a 320px phone. */
     max-width: 7rem;
   }

@@ -9,8 +9,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.uber.org/zap"
-
-	"djalgorhythm/internal/i18n"
 )
 
 const (
@@ -82,7 +80,7 @@ func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess sessio
 
 	c := newConnection(sess.UserID, cancel)
 	c.screen = screen
-	hello, first := h.register(c, sess)
+	hello := h.register(c, sess)
 
 	defer h.unregister(c)
 
@@ -90,12 +88,6 @@ func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess sessio
 
 	c.send(hello)
 	h.broadcast(&serverEvent{Type: eventPresence, Presence: h.presence()})
-
-	// Someone new hears how the bot works, privately and once: after hello,
-	// so it lands below the history rather than replacing it.
-	if first {
-		h.postPrivate(c.userID, i18n.T("bot.welcome"))
-	}
 
 	var writers sync.WaitGroup
 

@@ -23,6 +23,11 @@ const (
 	// SwissGerman is Bärndütsch, which falls back to German rather than
 	// English: the dialect only has to differ where it differs.
 	SwissGerman = "de-ch"
+	// Walliser is Wallissertiitsch (Walliserdeutsch, Upper Valais German).
+	// "wae" is the ISO 639-3 and CLDR code for Walser German, the highest
+	// Alemannic family it belongs to; like Bärndütsch it falls back to
+	// German.
+	Walliser = "wae"
 	// French is standard French.
 	French = "fr"
 	// Italian is standard Italian.
@@ -56,6 +61,7 @@ var registry = []entry{
 	{code: English, tag: language.English, messages: englishMessages},
 	{code: German, tag: language.German, messages: germanMessages},
 	{code: SwissGerman, tag: language.Make("de-CH"), messages: swissGermanMessages, fallback: German},
+	{code: Walliser, tag: language.Make("wae"), messages: walliserMessages, fallback: German},
 	{code: French, tag: language.French, messages: frenchMessages},
 	{code: Italian, tag: language.Italian, messages: italianMessages},
 }

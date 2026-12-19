@@ -5,6 +5,7 @@
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
   import NamePrompt from './lib/NamePrompt.svelte';
+  import WelcomeCard from './lib/WelcomeCard.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
   import PeoplePanel from './lib/PeoplePanel.svelte';
   import DevicesPanel from './lib/DevicesPanel.svelte';
@@ -391,6 +392,14 @@
 
   <div class="spacer"></div>
 
+  <button
+    type="button"
+    class="chip help"
+    aria-label={t('bar.help')}
+    title={t('bar.help')}
+    onclick={() => room.showWelcome()}>?</button
+  >
+
   <LanguagePicker />
 
   {#if renaming}
@@ -619,6 +628,9 @@
 <!-- Asked once per session, as soon as the room reports an unchosen name. -->
 {#if room.self && !room.self.named}
   <NamePrompt />
+{:else if room.welcome && room.self?.named}
+  <!-- After the name, never before it: name, then how it works, then the chat. -->
+  <WelcomeCard />
 {/if}
 
 <!-- Shown until the first hello arrives, not whenever the socket is down: a
@@ -739,6 +751,11 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
+  }
+
+  .help {
+    font-weight: 700;
+    padding-inline: 0.55rem;
   }
 
   .mark {

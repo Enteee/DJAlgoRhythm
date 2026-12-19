@@ -76,6 +76,12 @@
   // A wall, not a guest: it stays out of the "online" list.
   room.connect({ passiveLanguage: true, screen: true });
 
+  // The languages it rotates through are the admins' choice (Settings panel,
+  // or --screen-languages to start with); every language until they say.
+  $effect(() => {
+    i18n.setRotation(room.settings?.screenLanguages);
+  });
+
   // The music itself, where the appliance offers it; a calm stand-in elsewhere.
   // The playing song's cover colours, for the crews in the graph and the
   // people list: the background loads the same cover for its own palette.

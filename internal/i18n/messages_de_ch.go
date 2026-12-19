@@ -2,106 +2,125 @@ package i18n
 
 // swissGermanMessages holds the Bärndütsch catalog.
 //
-// It falls back to German rather than English, so a key only belongs here when
-// the dialect genuinely says it differently. There is no standard orthography
-// for Bärndütsch; this is one consistent voice, not a correct one.
+// It falls back to German, but it is complete on purpose: a High German line
+// in the middle of Bärndütsch reads like a mistake. It is Bärndütsch, not
+// Swiss German in general and not Züritüütsch, and keeps to the same spelling
+// as the web chat's catalog (ui/src/lib/locales/de-ch.js): i (ich), mir (wir);
+// dr, d, ds, em; l at the end of a syllable becomes u (viu, aues, Mau, Hiuf,
+// wöu); nd becomes ng (finge); an old long i is y (Zyt, schrybe, wyter); -ung
+// becomes -ig; and Bernese words throughout (gäng, öppis, nüt, nomau, grad,
+// speter, o, nume, luege, lose, chunnt, geit, wott).
 var swissGermanMessages = map[string]string{
 	// Error messages
-	"error.spotify.extract_track_id": "Ha d Spotify-Track-ID nid chönne us em Link useläse.",
-	"error.llm.no_provider":          "Ha's nid chönne errate. Chasch mir äch e Spotify-Link vom Lied schicke?",
-	"error.spotify.search_failed":    "Ha das nid chönne uf Spotify sueche. Bitte probiers nomau.",
-	"error.spotify.no_matches":       "Ha kei passendi Lieder uf Spotify gfunde. Chasch es bitzeli genauer si?",
-	"error.generic":                  "Öppis isch schief gloffe. Probier's haut nomau, bitte.",
-	"error.spotify.not_found":        "Ha's uf Spotify nid gfunde – chasch das no chli erlüterä?",
+	"error.spotify.extract_track_id": "I ha us däm Link ke Spotify-Track-ID chönne läse.",
+	"error.llm.no_provider":          "I ha's nid chönne errate. Schicksch mir e Spotify-Link zum Lied?",
+	"error.spotify.search_failed":    "I ha Spotify nid chönne dürsueche. Probier's bitte nomau.",
+	"error.spotify.no_matches":       "I ha uf Spotify kes passends Lied gfunge. Chli gnauer?",
+	"error.generic":                  "Öppis isch schief gloffe. Probier's bitte nomau.",
+	"error.spotify.not_found":        "Uf Spotify nid gfunge – chasch mir das gnauer säge?",
 	"error.admin.process_failed":     "D Admin-Freigab het nid funktioniert.",
-	"error.playlist.add_failed":      "Ha's Lied nid chönne zur Playliste hinzuefüege.",
+	"error.playlist.add_failed":      "I ha ds Lied nid chönne id Playlist tue.",
 
 	// Questions and prompts
-	"prompt.alternatives":  "Nöd de Richtig? Villicht eine vo dene:\n\n%[1]s\n\nWelle meinsch?",
+	"prompt.alternatives":  "Nid ds Richtige? Viilech eis vo dene:\n\n%[1]s\n\nWelles meinsch?",
 	"prompt.alternative":   "%[1]d. [**%[3]s**](%[4]s) · %[2]s%[5]s%[6]s",
-	"prompt.none_of_those": "Keine devo",
-	"prompt.refine_request": "Schad, nöd gfunde. " +
-		"Probier's nomal mit Künstler und Titel, oder schick mer de Spotify-Link vom Lied. " +
-		"Do chasch danach sueche: [uf Spotify sueche](%[1]s)",
-	"prompt.which_song":        "Weles Lied meinsch de gnau?",
-	"prompt.enhanced_approval": "🎵 Gfunde: [**%[2]s**](%[5]s) · %[1]s%[3]s%[4]s\n\n🎯 Track-Stimmig: %[6]s\n\nIsch das z'richtige?",
+	"prompt.none_of_those": "Kes vo dene",
+	"prompt.refine_request": "Schad, nid gfunge. " +
+		"Probier's nomau mit Künschtler und Titu, oder schick mir dr Spotify-Link zum Lied. " +
+		"Da chasch drna sueche: [uf Spotify sueche](%[1]s)",
+	"prompt.which_song": "Weles Lied meinsch de?",
+	"prompt.enhanced_approval": "🎵 Gfunge: [**%[2]s**](%[5]s) · %[1]s%[3]s%[4]s\n\n🎯 Stimmig: %[6]s\n\n" +
+		"Isch das ds Richtige?",
 
-	// Format helpers for prompts
-	"format.album": " (Album: %[1]s)",
-	"format.year":  " (%[1]d)",
+	// Format helpers composed into the prompts above
+	"format.mention":          "%[1]s %[2]s",
+	"format.unknown_artist":   "Unbekannte Künschtler",
+	"format.unknown_title":    "Unbekannte Titu",
+	"format.unknown_mood":     "unbekannte Stiu",
+	"format.track_line":       "• [%[2]s vo %[1]s](%[3]s)\n",
+	"format.unknown_track":    "• Unbekannte Titu (ID: %[1]s)\n",
+	"format.more_tracks":      "... und %[1]d wyteri",
+	"format.no_tracks_queued": "Grad isch nüt id dr Warteschlange",
+	"format.album":            " (Album: %[1]s)",
+	"format.year":             " (%[1]d)",
 
 	// Admin approval messages
-	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 [%[1]s - %[2]s](%[5]s)%[3]s%[4]s\n\n🎯 Track-Stimmig: %[6]s\n\n" +
-		"Wart uf Admin-Freigab oder reagier mit 👍 we das o guet fingsch (%[7]d+ Reaktione für Community-Freigab nötig).",
-	"admin.denied": "❌ Admin het z'Lied abglehnt.",
-	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\nUser: %[1]s\nLied: [%[2]s](%[3]s)\n\n🎯 Track-Stimmig: %[4]s\n\n" +
-		"Wottsch das Lied zur Playlist hinzuefüege?",
+	"admin.approval_required_community": "⏳ Admin-Freigab nötig\n\n🎵 [%[2]s vo %[1]s](%[5]s)%[3]s%[4]s\n\n" +
+		"🎯 Stimmig: %[6]s\n\n" +
+		"Wart uf d Admin-Freigab – oder reagier unge mit 👍, we du ds Lied o wosch " +
+		"(%[7]d+ Reaktione gä's für aui frei).",
+	"admin.denied": "❌ Dr Admin het dä Liedwunsch abgläht.",
+	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\n" +
+		"Vo: %[1]s\nLied: [%[2]s](%[3]s)\n\n🎯 Stimmig: %[4]s\n\n" +
+		"Söu ds Lied id Playlist?",
 
 	// Success messages
-	"success.track_added":                  "Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
-	"success.admin_approved_and_added":     "✅ Admin hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
-	"success.community_approved_and_added": "✅ Community hets guetgeheisse und hinzuegfüegt: [%[1]s - %[2]s](%[3]s)",
-	"success.track_priority_playing":       "🚀 As Nächschts: [%[2]s vom %[1]s](%[3]s)",
-	"success.track_priority_queued":        "🚀 I de Warteschlange, grad nach dem wo scho dra isch: [%[2]s vom %[1]s](%[3]s)",
-	"success.duplicate":                    "Isch scho i dr Playliste.",
+	"success.track_added":                  "Drzuegtah: [%[2]s vo %[1]s](%[3]s)",
+	"success.admin_approved_and_added":     "✅ Vom Admin freiggä und drzuegtah: [%[2]s vo %[1]s](%[3]s)",
+	"success.community_approved_and_added": "✅ Vo dr Rundi freiggä und drzuegtah: [%[2]s vo %[1]s](%[3]s)",
+	"success.track_priority_playing":       "🚀 Aus Nächschts: [%[2]s vo %[1]s](%[3]s)",
+	"success.track_priority_queued":        "🚀 Id dr Warteschlange, grad nach däm, wo scho dra isch: [%[2]s vo %[1]s](%[3]s)",
+	"success.duplicate":                    "Isch scho id dr Playlist.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",
-	"bot.startup":  "🎵 Ig bi jetzt online und bereit för öii Musigwünsch!\n\n📀 [Playlist](%[1]s)",
-	"bot.shutdown": "🎵 Ig ga offline. Bis spöter!\n\n📀 [Aui Lieder vo dere Session](%[1]s)",
-	"bot.help_message": "🎵 DJAlgoRhythm Musig Bot Hiuf\n\n" +
-		"Ig cha dir häufe Lieder zur Playlist hinzuzfüege! So geit's:\n\n" +
-		"📍 Spotify Links schicke:\n" +
-		"Eifach e Spotify Track Link schicke und ig füeges sofort hinzu.\n\n" +
-		"🔗 Anderi Musig Links schicke:\n" +
-		"YouTube, Apple Music, etc. - Ig finde z'passende Lied uf Spotify.\n\n" +
-		"✍️ Freitextwünsch:\n" +
-		"Schriib eifach was de wosch ghöre:\n" +
-		"• \"Spiel Arctic Monkeys\"\n" +
-		"• \"Füeg Bohemian Rhapsody vo Queen hinzu\"\n" +
-		"• \"En bitzeli chili Lofi Beats\"\n\n" +
-		"⚡ Prioritätswünsch (Admins):\n" +
-		"Mit \"prio:\" wird's als nächsts gspielt:\n" +
-		"• \"prio: Song Name\"\n\n" +
-		"👥 Approval System:\n" +
-		"Gwüssi Lieder bruche Admin-Freigab oder Community Votes.\n\n" +
-		"Schick eifach din Wunsch und ig kümmer mi drum! 🎶",
-
-	// Sent once, privately, to someone joining the web chat for the first time.
-	"bot.welcome": "👋 Willkomme a de Party! Ig bi de DJ, und i däm Chat seisch mer, was söu laufe.\n\n" +
-		"🎵 **Wünsch der es Lied:** schriibs eifach – „Bohemian Rhapsody vo Queen“, „öppis vo Daft Punk“ " +
-		"oder „öppis zum Tanze“.\n" +
-		"🔗 **Oder schick e Link** vo Spotify, YouTube, Apple Music, SoundCloud und meh.\n" +
-		"🗳️ **Stimm ab:** mach d **Queue** uf und schiib Lieder ufe oder abe, " +
-		"oder reagier uf e Wunsch mit 👍 🔥 💃 – oder 👎 😴.\n" +
-		"❓ Frog mi jederziit nach **Hiuf**.",
+	"bot.startup":  "🎵 I bi online und parat für dini Musigwünsch!\n\n📀 [Playlist](%[1]s)",
+	"bot.shutdown": "🎵 I gange offline. Bis speter!\n\n📀 [Aui Lieder vo dere Session](%[1]s)",
+	"bot.help_message": "🎵 DJAlgoRhythm – Hiuf\n\n" +
+		"I hiufe dir, Lieder id Playlist z bringe. So geit's:\n\n" +
+		"📍 Spotify-Links schicke:\n" +
+		"Eifach e Spotify-Track-Link schicke, de landet er grad drin.\n\n" +
+		"🔗 Angeri Musig-Links schicke:\n" +
+		"YouTube, Apple Music und so wyter – i finge ds passende Lied uf Spotify.\n\n" +
+		"✍️ Eifach schrybe:\n" +
+		"Säg, was du wosch lose:\n" +
+		"• \"Spiu Arctic Monkeys\"\n" +
+		"• \"Bohemian Rhapsody vo Queen\"\n" +
+		"• \"Öppis Gmüetlechs, Lofi\"\n\n" +
+		"⚡ Vorrang (Admins):\n" +
+		"Mit \"prio:\" vorne dra louft ds Lied aus Nächschts:\n" +
+		"• \"prio: Liedname\"\n\n" +
+		"👥 Freigabe:\n" +
+		"Es paar Lieder bruuche e Admin-Freigab oder Stimme us dr Rundi.\n\n" +
+		"Schick eifach di Wunsch, um ds Angere chümmeren i mi! 🎶",
 
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
-		" nid welle spiele, drum isch s us dr Queue use. Vilicht e anderi Version wünsche?",
-	"bot.queue_management": "🤖 D Playlist wird chlii läär! Hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
-		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nBitte füegt meh Lieder hinzu dass d Musig witer geit!",
-	"bot.queue_management_auto": "🤖 D Playlist wird chlii läär! Automatisch hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
-		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
-	"bot.queue_replacement": "🔄 Ersatz-Track vorgschlage: [%[1]s - %[2]s](%[3]s)\n\n" +
-		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\nFindsch das guet?",
-	"bot.queue_replacement_auto": "🔄 Automatisch Ersatz hinzuegfüegt: [%[1]s - %[2]s](%[3]s)\n\n" +
-		"💭 Aktuelli Stimmig: %[4]s\n🎯 Nöii Track Stimmig: %[5]s\n\n✅ Automatisch hinzuegfüegt nach mehrere Ablehnige.",
+		" nid wöue spile, drum isch es us dr Queue gfloge. Viilech e angeri Version wünsche?",
+	"bot.queue_management": "🤖 D Playlist geit uf ds Ändi zue! Drzuegtah: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom nöie Lied: %[5]s\n\n" +
+		"Wünschet no öppis, dass d Musig wyter louft!",
+	"bot.queue_management_auto": "🤖 D Playlist geit uf ds Ändi zue! Automatisch drzuegtah: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom nöie Lied: %[5]s\n\n" +
+		"✅ Nach es paar Absage automatisch übernoh.",
+	"bot.queue_replacement": "🔄 Vorschlag aus Ersatz: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom nöie Lied: %[5]s\n\nPasst das?",
+	"bot.queue_replacement_auto": "🔄 Ersatz automatisch übernoh: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom nöie Lied: %[5]s\n\n" +
+		"✅ Nach es paar Absage automatisch übernoh.",
 
 	// Playlist monitoring messages
-	"bot.shuffle_warning": "⚠️ Warnig: Shuffle isch igschalte!\n\n" +
-		"🔀 Bitte schalt Shuffle us für optimals Auto-DJing. " +
-		"Shuffle stört d Track-Reihefolg und s Queueing.",
-	"bot.repeat_warning": "⚠️ Warnig: Repeat isch uf Track gstellt!\n\n" +
-		"🔁 Bitte ändere d Repeat-Modus uf 'us' oder 'Playlist' fürs Auto-DJing. " +
-		"Track-Repeat verhinderet Playlist-Fortschritt.",
+	"bot.shuffle_warning": "⚠️ Ufpasse: Shuffle isch aa!\n\n" +
+		"🔀 Bitte tue Shuffle us, süsch chan i nid suber uflege. " +
+		"Shuffle bringt d Reihefoug und d Warteschlange dürenang.",
+	"bot.repeat_warning": "⚠️ Ufpasse: Repeat steit uf eim Lied!\n\n" +
+		"🔁 Bitte steu Repeat uf 'us' oder uf d Playlist, süsch chan i nid uflege. " +
+		"Süsch blybt d Playlist stah.",
 
 	// Device notifications
-	"admin.no_active_device": "🔇 Kei aktivi Spotify-Grät gfunde!\n\n" +
-		"💡 Mach Spotify uf und fang a spile vo irgendere Playlist zum es Grät z'aktiviere.",
+	"admin.no_active_device": "🔇 Kes aktivs Spotify-Grät gfunge!\n\n" +
+		"💡 Mach Spotify uf und start irgend e Playlist, de wird es Grät aktiv.",
+
+	// Shown when both shuffle and repeat need fixing at once.
+	"bot.playback_settings_warning": "⚠️ Ufpasse: Shuffle isch aa und Repeat steit uf eim Lied!\n\n" +
+		"🔀🔁 Bitte tue Shuffle us und steu Repeat uf 'us' oder uf d Playlist, " +
+		"süsch chan i d Musig nid am Loufe bhaute.",
+
+	// Spotify lookup failures
+	"error.spotify.track_info": "I ha d Details zu däm Lied nid chönne läse.",
 
 	// Queue sync notifications
-	"admin.queue_sync_warning": "🚨 Queue-Sync Problem detected!\n\n" +
-		"D Queue isch villicht nid synchron. Tracks i dr Queue:\n%[1]s\n" +
-		"💡 Zum fixe: Spiel eine vo dene Tracks i Spotify zum d Queue z'synchronisiere.",
+	"admin.queue_sync_warning": "🚨 D Warteschlange schynt nümm synchron z sy!\n\n" +
+		"Die Lieder stö bi mir id dr Warteschlange:\n%[1]s\n" +
+		"💡 Zum Flicke: Spiu eis dervo im Spotify aa, de passt's wider.",
 }

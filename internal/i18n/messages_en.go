@@ -82,14 +82,6 @@ var englishMessages = map[string]string{
 		"Some songs may require admin approval or community votes.\n\n" +
 		"Just send your request and I'll take care of the rest! 🎶",
 
-	// Sent once, privately, to someone joining the web chat for the first time.
-	"bot.welcome": "👋 Welcome to the party! I'm the DJ, and this chat is how you tell me what to play.\n\n" +
-		"🎵 **Ask for a song:** just write it – \"Bohemian Rhapsody by Queen\", \"some Daft Punk\" " +
-		"or \"something to dance to\".\n" +
-		"🔗 **Or paste a link** from Spotify, YouTube, Apple Music, SoundCloud and more.\n" +
-		"🗳️ **Vote:** open **Queue** to move songs up or down, or react to a request with 👍 🔥 💃 – or 👎 😴.\n" +
-		"❓ Ask me for **help** any time.",
-
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify would not play [%[2]s - %[1]s](%[3]s)" +
 		", so it left the queue. Maybe ask for another version?",

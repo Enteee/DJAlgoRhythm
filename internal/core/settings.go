@@ -3,9 +3,12 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/i18n"
 )
 
 // Bounds on what an administrator may set mid-party.
@@ -35,6 +38,52 @@ type RoomSettings struct {
 	FloodLimitPerMinute int
 	// Lyrics shows time-synced lyrics on the big screen.
 	Lyrics bool
+	// ScreenLanguages are the languages the big screen rotates through, in
+	// menu order; one means it stays in that language.
+	ScreenLanguages []string
+}
+
+// Equal reports whether two sets of settings are the same.
+func (s RoomSettings) Equal(o RoomSettings) bool {
+	return s.AdminApproval == o.AdminApproval &&
+		s.CommunityApproval == o.CommunityApproval &&
+		s.FloodLimitPerMinute == o.FloodLimitPerMinute &&
+		s.Lyrics == o.Lyrics &&
+		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
+}
+
+// clone returns a copy that shares no slice with s.
+func (s RoomSettings) clone() RoomSettings {
+	s.ScreenLanguages = slices.Clone(s.ScreenLanguages)
+
+	return s
+}
+
+// ScreenLanguagesFrom turns any list of language spellings into the big
+// screen's rotation: canonical codes, each once, in menu order. Unknown codes
+// are dropped and returned separately, so the caller can say so; an empty
+// result is left to the caller to fill.
+func ScreenLanguagesFrom(codes []string) (languages, unknown []string) {
+	wanted := make(map[string]bool, len(codes))
+
+	for _, code := range codes {
+		canonical, ok := i18n.NormalizeOK(code)
+		if !ok {
+			unknown = append(unknown, code)
+
+			continue
+		}
+
+		wanted[canonical] = true
+	}
+
+	for _, code := range i18n.GetSupportedLanguages() {
+		if wanted[code] {
+			languages = append(languages, code)
+		}
+	}
+
+	return languages, unknown
 }
 
 // Validate reports whether every setting is within its bounds.
@@ -44,6 +93,11 @@ func (s RoomSettings) Validate() error {
 	}
 
 	if s.FloodLimitPerMinute < MinFloodLimit || s.FloodLimitPerMinute > MaxFloodLimit {
+		return ErrInvalidSettings
+	}
+
+	// The wall has to speak something, and only languages it carries.
+	if languages, unknown := ScreenLanguagesFrom(s.ScreenLanguages); len(languages) == 0 || len(unknown) > 0 {
 		return ErrInvalidSettings
 	}
 
@@ -70,9 +124,18 @@ func (d *Dispatcher) seedSettingsLocked() {
 	d.settings.seeded = true
 
 	if d.config == nil {
-		d.settings.current = RoomSettings{FloodLimitPerMinute: DefaultFloodLimitPerMinute}
+		d.settings.current = RoomSettings{
+			FloodLimitPerMinute: DefaultFloodLimitPerMinute,
+			ScreenLanguages:     i18n.GetSupportedLanguages(),
+		}
 
 		return
+	}
+
+	// Every language unless the flag named some it carries.
+	languages, _ := ScreenLanguagesFrom(d.config.Webchat.ScreenLanguages)
+	if len(languages) == 0 {
+		languages = i18n.GetSupportedLanguages()
 	}
 
 	d.settings.current = RoomSettings{
@@ -80,6 +143,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		CommunityApproval:   d.config.Chat.CommunityApproval,
 		FloodLimitPerMinute: d.config.App.FloodLimitPerMinute,
 		Lyrics:              d.config.Webchat.Lyrics,
+		ScreenLanguages:     languages,
 	}
 }
 
@@ -90,7 +154,7 @@ func (d *Dispatcher) Settings() RoomSettings {
 
 	d.seedSettingsLocked()
 
-	return d.settings.current
+	return d.settings.current.clone()
 }
 
 // SetSettingsObserver registers a callback told about every change, and
@@ -101,7 +165,7 @@ func (d *Dispatcher) SetSettingsObserver(observer func(RoomSettings)) {
 	d.settings.mu.Lock()
 	d.seedSettingsLocked()
 	d.settings.observer = observer
-	current := d.settings.current
+	current := d.settings.current.clone()
 	d.settings.mu.Unlock()
 
 	if observer != nil {
@@ -119,6 +183,9 @@ func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error 
 		return err
 	}
 
+	// Stored in menu order, each once, and in a slice of our own.
+	next.ScreenLanguages, _ = ScreenLanguagesFrom(next.ScreenLanguages)
+
 	d.settings.mu.Lock()
 	d.seedSettingsLocked()
 	d.settings.current = next
@@ -133,10 +200,11 @@ func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error 
 		zap.Bool("adminApproval", next.AdminApproval),
 		zap.Int("communityApproval", next.CommunityApproval),
 		zap.Int("floodLimitPerMinute", next.FloodLimitPerMinute),
-		zap.Bool("lyrics", next.Lyrics))
+		zap.Bool("lyrics", next.Lyrics),
+		zap.Strings("screenLanguages", next.ScreenLanguages))
 
 	if observer != nil {
-		observer(next)
+		observer(next.clone())
 	}
 
 	return nil

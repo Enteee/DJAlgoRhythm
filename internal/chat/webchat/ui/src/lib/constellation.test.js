@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -12,7 +12,8 @@ function nodes(...ids) {
 }
 
 function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  // In all three dimensions: the map has depth, and a pair can stand apart along it.
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
 }
 
 function byId(list) {
@@ -58,10 +59,12 @@ test('whoever is behind the playing song drifts to the middle', () => {
 
   settle(layout, edges, WIDTH, HEIGHT);
 
-  const middle = { x: WIDTH / 2, y: HEIGHT / 2 };
+  // The middle of the drawing: in depth eva is pulled to the front instead
+  // (see the next tests), so this compares across the screen only.
+  const flat = (node) => Math.hypot(node.x - WIDTH / 2, node.y - HEIGHT / 2);
   const eva = layout.find((node) => node.id === 'eva');
   for (const node of layout) {
-    if (node !== eva) assert.ok(distance(eva, middle) <= distance(node, middle), `eva should be nearer the middle than ${node.id}`);
+    if (node !== eva) assert.ok(flat(eva) <= flat(node), `eva should be nearer the middle than ${node.id}`);
   }
 });
 
@@ -163,4 +166,43 @@ test('the graph and the people list get the same colours whatever order they lis
   const one = crewColors(['a', 'b', 'c'], palette);
   const other = crewColors(['c', 'a', 'b'], palette);
   for (const id of ['a', 'b', 'c']) assert.equal(one.get(id), other.get(id));
+});
+
+test('whoever is behind the playing song comes to the front', () => {
+  const layout = nodes('ana', 'ben', 'cleo');
+  layout[0].glow = true;
+  settle(layout, [{ a: 'ana', b: 'ben', weight: 1 }], WIDTH, HEIGHT, 2000);
+  assert.ok(layout[0].z > layout[1].z && layout[0].z > layout[2].z, `the glowing one is at z ${layout[0].z}, not in front`);
+});
+
+test('nodes from before the map had depth simply start on its middle plane', () => {
+  const flat = [
+    { id: 'ana', x: 150, y: 150, vx: 0, vy: 0 },
+    { id: 'ben', x: 250, y: 150, vx: 0, vy: 0 },
+  ];
+  step(flat, [], WIDTH, HEIGHT);
+  for (const node of flat) assert.ok(Number.isFinite(node.z), `${node.id} has no usable z`);
+});
+
+test('the projection keeps the middle in the middle and draws the near side bigger', () => {
+  const middle = projected({ id: 'm', x: WIDTH / 2, y: HEIGHT / 2, z: 0 }, 1.2, WIDTH, HEIGHT);
+  assert.ok(Math.abs(middle.x - WIDTH / 2) < 1e-9 && Math.abs(middle.y - HEIGHT / 2) < 1e-9);
+
+  const near = projected({ id: 'n', x: WIDTH / 2, y: HEIGHT / 2, z: 60 }, 0, WIDTH, HEIGHT);
+  const far = projected({ id: 'f', x: WIDTH / 2, y: HEIGHT / 2, z: -60 }, 0, WIDTH, HEIGHT);
+  assert.ok(near.depth > 1 && far.depth < 1, `near ${near.depth}, far ${far.depth}`);
+
+  // Half a turn brings the back to the front.
+  const turnedRound = projected({ id: 'f', x: WIDTH / 2, y: HEIGHT / 2, z: -60 }, Math.PI, WIDTH, HEIGHT);
+  assert.ok(turnedRound.depth > 1, `after half a turn the far one is still at depth ${turnedRound.depth}`);
+});
+
+test('the projection keeps everyone on screen and the kick brings the camera closer', () => {
+  for (let angle = 0; angle < 2 * Math.PI; angle += 0.3) {
+    const corner = projected({ id: 'c', x: WIDTH - 1, y: 1, z: 80 }, angle, WIDTH, HEIGHT);
+    assert.ok(corner.x >= MARGIN_X && corner.x <= WIDTH - MARGIN_X, `off screen at angle ${angle}`);
+  }
+  const still = projected({ id: 'a', x: 100, y: 100, z: 0 }, 0.5, WIDTH, HEIGHT);
+  const kicked = projected({ id: 'a', x: 100, y: 100, z: 0 }, 0.5, WIDTH, HEIGHT, 1.05);
+  assert.ok(kicked.depth > still.depth);
 });

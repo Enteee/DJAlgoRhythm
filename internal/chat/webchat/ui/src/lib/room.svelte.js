@@ -74,6 +74,11 @@ class Room {
    */
   look = $state(null);
   /**
+   * Whether the "how it works" card is open: the server asks for it once,
+   * right after someone's first name, and the ? in the bar opens it again.
+   */
+  welcome = $state(false);
+  /**
    * The settings admins can change mid-party, as the server last said. A
    * snapshot in hello and whole on every change.
    *
@@ -322,6 +327,9 @@ class Room {
     if (event.lookKnown) {
       this.look = event.look ?? null;
     }
+    if (event.welcome) {
+      this.welcome = true;
+    }
     if (event.settings) {
       this.settings = event.settings;
     }
@@ -550,6 +558,14 @@ class Room {
    */
   setLook(name) {
     this.#send({ type: 'setLook', look: name });
+  }
+  /** Opens the "how it works" card again. */
+  showWelcome() {
+    this.welcome = true;
+  }
+  /** Closes the "how it works" card. */
+  closeWelcome() {
+    this.welcome = false;
   }
   /**
    * Replaces the settings admins can change mid-party, all at once. Admins

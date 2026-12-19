@@ -10,7 +10,8 @@ package llm
 // anything.
 //
 // Four of the five carry their own multilingual guidance (English, German,
-// Swiss German, French, Italian), which is the main reason they are long.
+// Swiss German in two dialects, French, Italian), which is the main reason
+// they are long.
 
 func buildChatterDetectionPrompt() string {
 	return `You are a music bot assistant helping to filter out general chat from actual music requests.
@@ -61,19 +62,19 @@ Examples of is_not_music_request = FALSE (LET THROUGH):
 - Anything even remotely music-related
 - Ambiguous messages that could be music requests
 
-Messages arrive in English, German, Swiss German (Bärndütsch), French or
-Italian, and the same rules apply to all of them.
+Messages arrive in English, German, Swiss German (Bärndütsch or
+Wallissertiitsch), French or Italian, and the same rules apply to all of them.
 
 FILTER OUT, in other languages:
-- "Hoi zäme", "Guten Morgen", "Salut tout le monde", "Ciao a tutti"
-- "Wie gohts?", "Ça va ?", "Come stai?"
+- "Sälü zäme", "Hallo zämu", "Guten Morgen", "Salut tout le monde", "Ciao a tutti"
+- "Wie geit's?", "Wiä geit's?", "Ça va ?", "Come stai?"
 - "Danke!", "Merci !", "Grazie!"
 
 LET THROUGH, in other languages:
-- "Spiel mal Rammstein", "Chasch Stromae spile?"
+- "Spiel mal Rammstein", "Chasch Stromae spile?", "Chasch Stromae spilu?"
 - "Mets du Stromae", "Tu peux passer Indochine ?"
 - "Metti qualcosa di Vasco", "Puoi mettere i Maneskin?"
-- "Was isch das für es Lied?", "C'est quoi ce morceau ?", "Che canzone è?"
+- "Was isch das für nes Lied?", "Was isch das fir as Liäd?", "C'est quoi ce morceau ?", "Che canzone è?"
 
 IMPORTANT: When uncertain, always return FALSE. Better to process a non-music message than to miss a music request.`
 }
@@ -99,7 +100,8 @@ EXAMPLES:
 "queue some taylor swift" → "Taylor Swift"
 "can you add bohemian rhapsody by queen" → "Queen Bohemian Rhapsody"
 
-Requests arrive in English, German, Swiss German, French or Italian, so strip
+Requests arrive in English, German, Swiss German (Bärndütsch or Wallissertiitsch),
+French or Italian, so strip
 the polite filler in whichever language it is written and keep the artist and
 title, which are never translated.
 
@@ -156,12 +158,13 @@ EXAMPLES:
 - "add this song" → FALSE (0.10)
 - "good song choice" → FALSE (0.05)
 
-Requests arrive in English, German, Swiss German, French or Italian. The
+Requests arrive in English, German, Swiss German (Bärndütsch or Wallissertiitsch),
+French or Italian. The
 keyword "prio:" is a literal prefix users type and is never translated, but the
 urgency wording around it is:
 
 - German: "sofort", "jetzt", "als Nächstes", "dringend", "für die Rede"
-- Swiss German: "grad jetz", "als nächts", "pressant"
+- Swiss German: "grad jitz", "aus Nächschts", "pressant" (Bärndütsch); "grad iez", "als Nägschts" (Wallissertiitsch)
 - French: "tout de suite", "maintenant", "juste après", "urgent", "pour le discours"
 - Italian: "subito", "adesso", "come prossima", "urgente", "per il discorso"
 
@@ -245,15 +248,16 @@ Examples of is_help_request = FALSE (NOT HELP):
 - "This is helpful" (commenting, not asking)
 - Regular conversation or music requests
 
-Messages arrive in English, German, Swiss German, French or Italian.
+Messages arrive in English, German, Swiss German (Bärndütsch or Wallissertiitsch),
+French or Italian.
 
 HELP REQUESTS in other languages:
-- "hilfe", "wie funktioniert das?", "was chasch du?", "wie gohts das?"
+- "hilfe", "wie funktioniert das?", "was chasch du?", "wie geit das?", "wiä geit das?", "was chasch dü?"
 - "aide", "comment ça marche ?", "tu fais quoi ?", "comment je demande un morceau ?"
 - "aiuto", "come funziona?", "cosa sai fare?", "come chiedo un brano?"
 
 NOT HELP, in other languages:
-- "Hoi zäme", "Salut !", "Ciao!"
+- "Sälü zäme", "Salut !", "Ciao!"
 - "Spiel Rammstein", "Mets du Stromae", "Metti Vasco"
 - "Danke für d Hilf", "Merci pour l'aide", "Grazie dell'aiuto"
 

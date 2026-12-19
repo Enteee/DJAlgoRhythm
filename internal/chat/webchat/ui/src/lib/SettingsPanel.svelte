@@ -1,11 +1,12 @@
 <script>
   // The settings an admin can change mid-party: admin approval, community
-  // approval, the flood limit and the big screen's lyrics. They start from
+  // approval, the flood limit, the big screen's lyrics and the languages it
+  // rotates through. They start from
   // the box's startup settings and last until it restarts. The panel always
   // shows what the server last said, so two admins never see different
   // values; every change sends all four at once.
   import { room } from './room.svelte.js';
-  import { t } from './i18n.svelte.js';
+  import { LANGUAGES, t } from './i18n.svelte.js';
 
   let { onclose } = $props();
 
@@ -20,6 +21,18 @@
   function change(field, value) {
     if (!settings) return;
     room.setSettings({ ...settings, [field]: value });
+  }
+
+  /** Puts a language into the big screen's rotation, or takes it out. */
+  function toggleLanguage(code, on) {
+    const current = new Set(settings.screenLanguages ?? []);
+    if (on) current.add(code);
+    else current.delete(code);
+    // In menu order; the server keeps that order too.
+    change(
+      'screenLanguages',
+      LANGUAGES.map((language) => language.code).filter((c) => current.has(c)),
+    );
   }
 
   /** Steps a number by delta within its bounds. */
@@ -120,6 +133,27 @@
           />
         </label>
       </li>
+
+      <li class="row languages">
+        <span class="text">
+          <strong id="languages-label">{t('settings.screenLanguages')}</strong>
+          <span class="hint">{t('settings.screenLanguagesHint')}</span>
+        </span>
+        <span class="choices" role="group" aria-labelledby="languages-label">
+          {#each LANGUAGES as language (language.code)}
+            {@const on = (settings.screenLanguages ?? []).includes(language.code)}
+            <label class="choice">
+              <input
+                type="checkbox"
+                checked={on}
+                disabled={on && settings.screenLanguages.length === 1}
+                onchange={(event) => toggleLanguage(language.code, event.currentTarget.checked)}
+              />
+              {language.label}
+            </label>
+          {/each}
+        </span>
+      </li>
     </ul>
     <p class="hint footer">{t('settings.untilRestart')}</p>
   {/if}
@@ -211,6 +245,30 @@
     width: 1.25rem;
     height: 1.25rem;
     accent-color: var(--accent);
+  }
+
+  /* The languages need the row's full width under their label. */
+  .languages {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.9rem;
+  }
+
+  .choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+  }
+
+  .choice input {
+    width: 1.1rem;
+    height: 1.1rem;
   }
 
   .stepper {

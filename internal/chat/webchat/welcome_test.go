@@ -1,71 +1,114 @@
 package webchat
 
 import (
-	"slices"
-	"strings"
+	"context"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket/wsjson"
 )
 
-// welcomesFor counts the welcome messages in the room's history addressed to
-// userID, and reports whether any went to the whole room.
-func welcomesFor(h *Hub, userID string) (mine int, leaked bool) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+// next reads one event, or reports false when none arrives within wait.
+func (c *client) next(t *testing.T, wait time.Duration) (*serverEvent, bool) {
+	t.Helper()
 
-	for _, msg := range h.history {
-		if !slices.Contains(msg.text.Keys(), "bot.welcome") {
-			continue
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+
+	var event serverEvent
+	if err := wsjson.Read(ctx, c.socket, &event); err != nil {
+		return nil, false
+	}
+
+	return &event, true
+}
+
+// nameAndWelcome sets c's name and reports whether the hello that confirms it
+// carries the welcome.
+func (c *client) nameAndWelcome(t *testing.T, name string) bool {
+	t.Helper()
+
+	c.send(t, &clientAction{Type: actionSetName, Name: name})
+	hello := c.await(t, func(e *serverEvent) bool {
+		return e.Type == eventHello && e.Self != nil && e.Self.Named && e.Self.Name == name
+	})
+	c.self = hello.Self
+
+	return hello.Welcome
+}
+
+// sawWelcome reports whether any event reaching c within a moment carries the
+// welcome.
+func (c *client) sawWelcome(t *testing.T) bool {
+	t.Helper()
+
+	seen := false
+	deadline := time.Now().Add(200 * time.Millisecond)
+
+	for time.Now().Before(deadline) {
+		event, ok := c.next(t, time.Until(deadline))
+		if !ok {
+			break
 		}
 
-		switch msg.visibleTo {
-		case userID:
-			mine++
-		case "":
-			leaked = true
+		if event.Welcome {
+			seen = true
 		}
 	}
 
-	return mine, leaked
+	return seen
 }
 
-func TestSomeoneNewIsWelcomedPrivatelyOnce(t *testing.T) {
+func TestTheFirstNameBringsTheWelcomeAndNothingElseDoes(t *testing.T) {
 	room := newTestRoom(t, nil)
-	hub := room.frontend.hub
 	bystander := room.connect(t, room.join(t, room.frontend.invites.guestToken))
-	bystanderWelcomes, _ := welcomesFor(hub, bystander.self.ID)
 
 	cookie := room.join(t, room.frontend.invites.guestToken)
 	newcomer := room.connectUnnamed(t, cookie)
-
-	welcome := newcomer.awaitMessage(t, func(m *wireMessage) bool { return m.Private && m.SenderID == botUserID })
-	if !strings.Contains(welcome.Text, "Welcome to the party") {
-		t.Errorf("the first private message is %q, want the welcome", welcome.Text)
+	if newcomer.hello.Welcome {
+		t.Fatal("the hello on connect carries the welcome; it belongs after the name")
 	}
 
-	// Coming back is not joining: a reconnect gets no second welcome. Naming
-	// is a round trip through the read loop, which starts after the point
-	// where a welcome would have been posted.
-	room.connectUnnamed(t, cookie).chooseName(t, "Gil")
-
-	if mine, leaked := welcomesFor(hub, newcomer.self.ID); mine != 1 || leaked {
-		t.Errorf("welcomes for the newcomer: %d (leaked %v), want exactly 1 for them alone", mine, leaked)
+	if !newcomer.nameAndWelcome(t, "Gil") {
+		t.Error("the first name did not bring the welcome")
 	}
 
-	if after, _ := welcomesFor(hub, bystander.self.ID); after != bystanderWelcomes {
-		t.Errorf("the bystander was welcomed again (%d -> %d)", bystanderWelcomes, after)
+	if bystander.sawWelcome(t) {
+		t.Error("someone else's welcome reached a bystander")
+	}
+
+	if newcomer.nameAndWelcome(t, "Gilbert") {
+		t.Error("a rename brought the welcome again")
+	}
+
+	if again := room.connectUnnamed(t, cookie); again.hello.Welcome {
+		t.Error("a reconnect brought the welcome again")
 	}
 }
 
-func TestTheBigScreenIsNotWelcomedButItsAdminIs(t *testing.T) {
+func TestAReloadBeforeNamingStillGetsTheWelcome(t *testing.T) {
+	room := newTestRoom(t, nil)
+	cookie := room.join(t, room.frontend.invites.guestToken)
+
+	// Opened, closed before typing a name, opened again.
+	room.connectUnnamed(t, cookie)
+
+	if !room.connectUnnamed(t, cookie).nameAndWelcome(t, "Ivy") {
+		t.Error("connecting first used the welcome up")
+	}
+}
+
+func TestTheBigScreenNeverGetsTheWelcomeButItsAdminDoes(t *testing.T) {
 	room := newTestRoom(t, nil)
 	kiosk := room.join(t, room.frontend.invites.adminToken)
 
 	screen := room.connectScreen(t, kiosk)
-	chat := room.connectUnnamed(t, kiosk)
-	chat.chooseName(t, "Host")
+	if screen.hello.Welcome {
+		t.Error("the screen's hello carries the welcome")
+	}
 
-	if mine, _ := welcomesFor(room.frontend.hub, screen.self.ID); mine != 1 {
-		t.Errorf("welcomes for the kiosk admin: %d, want 1, for their chat and not the wall", mine)
+	if !room.connectUnnamed(t, kiosk).nameAndWelcome(t, "Host") {
+		t.Error("the kiosk admin's chat did not get the welcome when it named itself")
 	}
 }
 
@@ -74,13 +117,16 @@ func TestSomeoneKnownBeforeARestartIsNotWelcomedAgain(t *testing.T) {
 
 	before := newPhoneRoom(t, store)
 	cookie := before.join(t, before.frontend.invites.guestToken)
-	guest := before.connectUnnamed(t, cookie)
-	guest.chooseName(t, "Hal")
+	before.connectUnnamed(t, cookie).nameAndWelcome(t, "Hal")
 
 	after := newPhoneRoom(t, store)
-	after.connectUnnamed(t, cookie).chooseName(t, "Hal")
+	back := after.connectUnnamed(t, cookie)
 
-	if mine, _ := welcomesFor(after.frontend.hub, guest.self.ID); mine != 0 {
-		t.Errorf("a known guest was welcomed again after a restart (%d)", mine)
+	if !back.self.Named || back.hello.Welcome {
+		t.Fatalf("after a restart: named %v, welcome %v; want the name back and no welcome", back.self.Named, back.hello.Welcome)
+	}
+
+	if back.nameAndWelcome(t, "Hal B") {
+		t.Error("renaming after a restart brought the welcome")
 	}
 }

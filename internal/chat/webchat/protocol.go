@@ -351,6 +351,9 @@ type serverEvent struct {
 	// Playback is sent in hello and whenever the position is news: a new
 	// track, play or pause, a seek, and every few seconds.
 	Playback *wirePlayback `json:"playback,omitempty"`
+	// Welcome is set only on the hello that answers someone's first name
+	// ever: the client then shows how the room works.
+	Welcome bool `json:"welcome,omitempty"`
 	// DeviceControl tells an admin's hello that the Devices panel works here.
 	DeviceControl bool `json:"deviceControl,omitempty"`
 	// Devices answers listDevices; a pointer so an empty list still arrives.
@@ -414,6 +417,8 @@ type wireSettings struct {
 	CommunityApproval int  `json:"communityApproval"`
 	FloodLimit        int  `json:"floodLimit"`
 	Lyrics            bool `json:"lyrics"`
+	// ScreenLanguages are the languages the big screen rotates through.
+	ScreenLanguages []string `json:"screenLanguages"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

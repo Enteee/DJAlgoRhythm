@@ -6,6 +6,10 @@
 // whoever is behind the playing song drifts to the middle. People with no
 // links yet float on a loose outer ring rather than crowding the centre,
 // which is also a gentle hint that voting is what draws you in.
+//
+// The map has depth: every node has a z as well, the same forces act in all
+// three dimensions, and whoever is behind the playing song is pulled towards
+// the viewer. projected() turns it in 3D and draws it in perspective.
 
 /** Pairwise push at the reference size; larger spreads the map out. */
 const REPULSION = 2600;
@@ -28,6 +32,13 @@ const RING_PULL = 0.02;
 const RING_RADIUS = 0.42;
 /** Where new people appear, as a share of the smaller side. */
 const SEED_RADIUS = 0.3;
+/**
+ * How deep the map may get either way, as a share of the smaller side: as
+ * deep as the outer ring is wide, so the map is a ball, not a disc.
+ */
+const DEPTH_SHARE = 0.42;
+/** How far towards the viewer whoever is behind the playing song is pulled, as a share of that depth. */
+const GLOW_FRONT = 0.7;
 /** Velocity kept per step. */
 const DAMPING = 0.82;
 /** Fastest a node may move in one step, so a new link does not fling it. */
@@ -166,7 +177,16 @@ export function seedPosition(id, width, height) {
   const angle = ((hash(id) % 360) * Math.PI) / 180;
   const radius = Math.min(width, height) * SEED_RADIUS;
 
-  return { x: width / 2 + Math.cos(angle) * radius, y: height / 2 + Math.sin(angle) * radius };
+  // On a sphere, not a ring: a second angle from the ID tilts each seed out of
+  // the drawing's plane, so the map starts with as much depth as width.
+  const lift = (((hash(`${id}/z`) % 180) - 90) * Math.PI) / 180;
+  const depth = Math.min(width, height) * DEPTH_SHARE;
+
+  return {
+    x: width / 2 + Math.cos(angle) * Math.cos(lift) * radius,
+    y: height / 2 + Math.sin(angle) * Math.cos(lift) * radius,
+    z: Math.sin(lift) * depth * SEED_RADIUS * 2,
+  };
 }
 
 /**
@@ -187,12 +207,14 @@ function centroid(nodes) {
 
   let x = 0;
   let y = 0;
+  let z = 0;
   for (const node of nodes) {
     x += node.x;
     y += node.y;
+    z += node.z;
   }
 
-  return { x: x / nodes.length, y: y / nodes.length };
+  return { x: x / nodes.length, y: y / nodes.length, z: z / nodes.length };
 }
 
 /** Pushes every pair apart. */
@@ -203,17 +225,21 @@ function repel(nodes, scale) {
       const b = nodes[j];
       let dx = b.x - a.x;
       let dy = b.y - a.y;
+      let dz = b.z - a.z;
       // Two nodes on the same spot still need a direction to part in.
-      if (dx === 0 && dy === 0) dx = (hash(a.id + b.id) % 2) - 0.5;
+      if (dx === 0 && dy === 0 && dz === 0) dx = (hash(a.id + b.id) % 2) - 0.5;
 
-      const distance = Math.max(Math.hypot(dx, dy), MIN_DISTANCE);
+      const distance = Math.max(Math.hypot(dx, dy, dz), MIN_DISTANCE);
       const force = (REPULSION * scale * scale) / (distance * distance);
       dx /= distance;
       dy /= distance;
+      dz /= distance;
       a.fx -= dx * force;
       a.fy -= dy * force;
+      a.fz -= dz * force;
       b.fx += dx * force;
       b.fy += dy * force;
+      b.fz += dz * force;
     }
   }
 }
@@ -229,12 +255,15 @@ function springs(byId, edges, scale) {
     const rest = (REST_LENGTH * scale) / (1 + REST_SHRINK * (weight - 1));
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const distance = Math.max(Math.hypot(dx, dy), MIN_DISTANCE);
+    const dz = b.z - a.z;
+    const distance = Math.max(Math.hypot(dx, dy, dz), MIN_DISTANCE);
     const force = SPRING * weight * (distance - rest);
     a.fx += (dx / distance) * force;
     a.fy += (dy / distance) * force;
+    a.fz += (dz / distance) * force;
     b.fx -= (dx / distance) * force;
     b.fy -= (dy / distance) * force;
+    b.fz -= (dz / distance) * force;
   }
 }
 
@@ -252,6 +281,7 @@ function crewPull(nodes) {
     for (const node of members) {
       node.fx += (centre.x - node.x) * CREW_PULL;
       node.fy += (centre.y - node.y) * CREW_PULL;
+      node.fz += (centre.z - node.z) * CREW_PULL;
     }
   }
 }
@@ -261,21 +291,29 @@ function anchor(nodes, linked, width, height) {
   const cx = width / 2;
   const cy = height / 2;
   const ring = Math.min(width, height) * RING_RADIUS;
+  const front = Math.min(width, height) * DEPTH_SHARE * GLOW_FRONT;
 
   for (const node of nodes) {
     if (node.glow) {
+      // The middle, and towards the viewer: the current song in the foreground.
       node.fx += (cx - node.x) * GLOW_PULL;
       node.fy += (cy - node.y) * GLOW_PULL;
+      node.fz += (front - node.z) * GLOW_PULL;
     } else if (linked.has(node.id)) {
       node.fx += (cx - node.x) * CENTRE_PULL;
       node.fy += (cy - node.y) * CENTRE_PULL;
+      node.fz -= node.z * CENTRE_PULL;
     } else {
+      // The outer ring is a shell: the unlinked float round the map in all
+      // three dimensions, which is most of what gives it depth.
       const dx = node.x - cx;
       const dy = node.y - cy;
-      const radius = Math.max(Math.hypot(dx, dy), 1);
+      const dz = node.z;
+      const radius = Math.max(Math.hypot(dx, dy, dz), 1);
       const pull = (ring - radius) * RING_PULL;
       node.fx += (dx / radius) * pull;
       node.fy += (dy / radius) * pull;
+      node.fz += (dz / radius) * pull;
     }
   }
 }
@@ -300,8 +338,12 @@ export function step(nodes, edges, width, height) {
   }
 
   for (const node of nodes) {
+    // Nodes from before the map had depth start on its middle plane.
+    node.z ??= 0;
+    node.vz ??= 0;
     node.fx = 0;
     node.fy = 0;
+    node.fz = 0;
   }
 
   const scale = scaleOf(width, height);
@@ -310,20 +352,24 @@ export function step(nodes, edges, width, height) {
   crewPull(nodes);
   anchor(nodes, linked, width, height);
 
+  const depth = Math.min(width, height) * DEPTH_SHARE;
   let moved = 0;
   for (const node of nodes) {
     node.vx = (node.vx + node.fx) * DAMPING;
     node.vy = (node.vy + node.fy) * DAMPING;
+    node.vz = (node.vz + node.fz) * DAMPING;
 
-    const speed = Math.hypot(node.vx, node.vy);
+    const speed = Math.hypot(node.vx, node.vy, node.vz);
     if (speed > MAX_SPEED * scale) {
       node.vx *= (MAX_SPEED * scale) / speed;
       node.vy *= (MAX_SPEED * scale) / speed;
+      node.vz *= (MAX_SPEED * scale) / speed;
     }
 
     node.x = Math.min(Math.max(node.x + node.vx, MARGIN_X), Math.max(width - MARGIN_X, MARGIN_X));
     node.y = Math.min(Math.max(node.y + node.vy, MARGIN_TOP), Math.max(height - MARGIN_BOTTOM, MARGIN_TOP));
-    moved += Math.hypot(node.vx, node.vy);
+    node.z = Math.min(Math.max(node.z + node.vz, -depth), depth);
+    moved += Math.hypot(node.vx, node.vy, node.vz);
   }
 
   return moved;
@@ -377,5 +423,80 @@ export function turned(node, angle, width, height) {
     ...node,
     x: Math.min(Math.max(x, MARGIN_X), Math.max(width - MARGIN_X, MARGIN_X)),
     y: Math.min(Math.max(y, MARGIN_TOP), Math.max(height - MARGIN_BOTTOM, MARGIN_TOP)),
+  };
+}
+
+/** How far the camera is from the middle, in reaches of the map: nearer exaggerates the depth. */
+const CAMERA = 2.8;
+/** The nearest the camera may get to anything, in reaches, so nothing flies past it. */
+const NEAREST = 0.6;
+/** How far, in radians, the map leans towards the viewer, so its depth reads as depth. */
+const TILT = 0.45;
+/** How far the lean sways back and forth as the map turns. */
+const TILT_SWAY = 0.15;
+
+/**
+ * How far the map reaches from the middle of the drawing, in all three
+ * dimensions: the furthest node, or a floor so a tiny map is not blown up.
+ * projected() sets its camera by this, so the perspective fits the map
+ * however compact it is.
+ *
+ * @param {Array<{x: number, y: number, z?: number}>} nodes
+ * @param {number} width
+ * @param {number} height
+ */
+export function reachOf(nodes, width, height) {
+  let reach = Math.min(width, height) * 0.15;
+  for (const node of nodes) {
+    reach = Math.max(reach, Math.hypot(node.x - width / 2, node.y - height / 2, node.z ?? 0));
+  }
+
+  return reach;
+}
+
+/**
+ * Where a node is drawn when the map is turned by angle (radians) about its
+ * vertical axis, leaning towards the viewer and seen in perspective from a
+ * camera CAMERA reaches away. Distances keep their true proportions in all
+ * three dimensions; whoever would still leave the drawing is held at its
+ * edge. `depth` is the perspective scale (about 0.7 at the back of the map to
+ * 1.6 at its front) to size and dim the node by; `zoom` brings the camera
+ * closer, for the kick. Names stay upright, since only positions turn.
+ *
+ * @param {{x: number, y: number, z?: number}} node
+ * @param {number} angle
+ * @param {number} width
+ * @param {number} height
+ * @param {number} [zoom]
+ * @param {number} [reach] from reachOf; defaults to the deepest the map may get
+ */
+export function projected(node, angle, width, height, zoom = 1, reach = Math.min(width, height) * DEPTH_SHARE) {
+  const cx = width / 2;
+  const cy = height / 2;
+  const dx = node.x - cx;
+  const dy = node.y - cy;
+  const dz = node.z ?? 0;
+
+  // The turn, about the vertical axis.
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const x1 = dx * cos + dz * sin;
+  const z1 = dz * cos - dx * sin;
+
+  // The lean, swaying with the turn (a function of the angle, so it never jumps).
+  const tilt = TILT + TILT_SWAY * Math.sin(angle);
+  const y2 = dy * Math.cos(tilt) - z1 * Math.sin(tilt);
+  const z2 = dy * Math.sin(tilt) + z1 * Math.cos(tilt);
+
+  const camera = CAMERA * reach;
+  const depth = (zoom * camera) / Math.max(camera - z2, NEAREST * reach);
+  const x = cx + x1 * depth;
+  const y = cy + y2 * depth;
+
+  return {
+    ...node,
+    x: Math.min(Math.max(x, MARGIN_X), Math.max(width - MARGIN_X, MARGIN_X)),
+    y: Math.min(Math.max(y, MARGIN_TOP), Math.max(height - MARGIN_BOTTOM, MARGIN_TOP)),
+    depth,
   };
 }
