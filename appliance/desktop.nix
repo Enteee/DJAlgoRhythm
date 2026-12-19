@@ -143,7 +143,8 @@ let
   # (ProtectHome, and the bus only takes its own user). Four times a second it
   # writes track, position and play state to a file the service reads; a file
   # that stops changing means the helper or the app is gone, and the service
-  # falls back to the Web API.
+  # falls back to the Web API. The loop itself is playback-bridge.sh, which the
+  # dev room (scripts/dev-room.sh) runs too.
   playback = pkgs.writeShellApplication {
     name = "djalgorhythm-playback";
     runtimeInputs = [
@@ -152,24 +153,7 @@ let
       pkgs.coreutils
     ];
     text = ''
-      out=${cfg.playbackStateFile}
-      tmp="$out.tmp"
-
-      while true; do
-        if properties=$(busctl --user --json=short get-property org.mpris.MediaPlayer2.spotify \
-          /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player Position PlaybackStatus Metadata 2>/dev/null); then
-          # mpris:trackid is /com/spotify/track/<id> or spotify:track:<id>.
-          if jq -cs --argjson at "$(date +%s%3N)" '{
-              positionMs: ((.[0].data / 1000) | floor),
-              playing: (.[1].data == "Playing"),
-              trackId: (.[2].data["mpris:trackid"].data // "" | split("/") | last | split(":") | last),
-              sampledAtMs: $at
-            }' <<<"$properties" >"$tmp"; then
-            mv -f "$tmp" "$out"
-          fi
-        fi
-        sleep 0.25
-      done
+      exec ${lib.getExe pkgs.bash} ${./playback-bridge.sh} ${cfg.playbackStateFile}
     '';
   };
 

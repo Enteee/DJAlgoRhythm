@@ -123,6 +123,9 @@ in
       util-linux
       qemu
 
+      # The dev room (devenv up) waits on the UI dev server with curl
+      curl
+
       # IDE
       (vscode-with-extensions.override {
         vscodeExtensions =
@@ -143,7 +146,18 @@ in
             }
           ];
       })
-    ]);
+    ])
+    # The dev room's big screen, and make screenshots. The playback bridge's
+    # busctl is the host's: it has to talk to the host's own session bus.
+    ++ lib.optionals pkgs.stdenv.isLinux [ pkgs.chromium ];
+
+  # https://devenv.sh/processes/
+  # The party box on this machine: `devenv up` (real backend, .env) or
+  # `DJALGO_DEV=fake devenv up` (the staged party, no credentials). See
+  # scripts/dev-room.sh.
+  processes = lib.genAttrs [ "backend" "ui" "screen" "playback" ] (name: {
+    exec = "exec ${config.devenv.root}/scripts/dev-room.sh ${name}";
+  });
 
   # https://devenv.sh/languages/
   languages.nix.enable = true;

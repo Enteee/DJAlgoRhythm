@@ -25,10 +25,14 @@ export default defineConfig({
   },
   server: {
     // `pnpm dev` proxies to a locally running DJAlgoRhythm so the UI can be
-    // iterated on without rebuilding the Go binary.
+    // iterated on without rebuilding the Go binary (`devenv up` runs both).
+    // /join answers with a relative redirect, so the session lands back here;
+    // the cookie is host-only and cookies ignore the port.
     proxy: {
       '/chat/ws': { target: 'ws://127.0.0.1:8080', ws: true },
+      '/chat/art': 'http://127.0.0.1:8080',
       '/join': 'http://127.0.0.1:8080',
+      '/callback': 'http://127.0.0.1:8080',
     },
   },
 });

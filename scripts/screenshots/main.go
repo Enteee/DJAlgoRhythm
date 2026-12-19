@@ -6,6 +6,10 @@
 //	go run -tags screenshots ./scripts/screenshots            # writes docs/screenshots/*.png
 //	go run -tags screenshots ./scripts/screenshots -serve     # and keeps the room open
 //
+// With -photos=false -serve -addr 127.0.0.1:8080 -invite-file FILE it is the
+// fake backend of the dev room (scripts/dev-room.sh, DJALGO_DEV=fake devenv up):
+// the staged party stays open on a fixed address, no Chromium needed.
+//
 // The room is the real webchat.Frontend with the real UI (build it first:
 // make build-frontend). Guests are WebSocket clients, the bot's replies are
 // the real catalog messages, and headless Chromium, driven over the DevTools
@@ -36,24 +40,37 @@ import (
 func main() {
 	out := flag.String("out", "docs/screenshots", "directory the screenshots are written to")
 	serve := flag.Bool("serve", false, "keep the room open after the screenshots, to look around")
+	photos := flag.Bool("photos", true, "take the screenshots (false: only stage the room, needs no Chromium)")
+	addr := flag.String("addr", "127.0.0.1:0", "address the room listens on")
+	inviteFile := flag.String("invite-file", "", "write the guest and admin links to this file as JSON")
 	flag.Parse()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	if err := run(ctx, *out, *serve); err != nil {
+	opts := options{out: *out, serve: *serve, photos: *photos, addr: *addr, inviteFile: *inviteFile}
+	if err := run(ctx, opts); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(ctx context.Context, out string, serve bool) error {
+// options are the command line's choices.
+type options struct {
+	out        string
+	serve      bool
+	photos     bool
+	addr       string
+	inviteFile string
+}
+
+func run(ctx context.Context, opts options) error {
 	covers, err := startCoverServer()
 	if err != nil {
 		return err
 	}
 	defer covers.Close()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("tcp", opts.addr)
 	if err != nil {
 		return err
 	}
@@ -95,18 +112,27 @@ func run(ctx context.Context, out string, serve bool) error {
 		return fmt.Errorf("staging the party: %w", err)
 	}
 
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return err
+	if opts.photos {
+		if err := os.MkdirAll(opts.out, 0o755); err != nil {
+			return err
+		}
+
+		if err := photograph(ctx, base, guestLink, adminLink, opts.out); err != nil {
+			return fmt.Errorf("taking the screenshots: %w", err)
+		}
+
+		abs, _ := filepath.Abs(opts.out)
+		log.Printf("screenshots written to %s", abs)
 	}
 
-	if err := photograph(ctx, base, guestLink, adminLink, out); err != nil {
-		return fmt.Errorf("taking the screenshots: %w", err)
+	// Written once the party is staged, so whoever waits for it finds a full room.
+	if opts.inviteFile != "" {
+		if err := frontend.WriteInviteFile(opts.inviteFile); err != nil {
+			return fmt.Errorf("writing the invite file: %w", err)
+		}
 	}
 
-	abs, _ := filepath.Abs(out)
-	log.Printf("screenshots written to %s", abs)
-
-	if serve {
+	if opts.serve {
 		log.Printf("the room stays open: guest %s  admin %s  (Ctrl+C ends it)", guestLink, adminLink)
 		<-ctx.Done()
 	}

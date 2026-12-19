@@ -103,6 +103,16 @@ go run ./cmd/djalgorhythm --log-level=debug
 go run ./cmd/djalgorhythm --config=myconfig.env
 ```
 
+**The whole room locally (`devenv up`):** `scripts/dev-room.sh` starts the party box's parts as
+devenv processes: `backend` (DJAlgoRhythm on `127.0.0.1:8080`, wired like
+`appliance/djalgorhythm.nix`, with `.env`), `ui` (Vite on `127.0.0.1:5173`, hot reload),
+`screen` (the big screen in a Chromium app window, joined as admin through Vite) and `playback`
+(the shared MPRIS bridge `appliance/playback-bridge.sh`, for lyrics when the Spotify desktop app
+runs). `DJALGO_DEV=fake devenv up` swaps the backend for the staged party of
+`scripts/screenshots`, which needs no Spotify, AI or internet. Without a Spotify token yet, open
+`http://127.0.0.1:8080` once to log in. State (invites, queue db, session secret, the screen's
+Chromium profile) lives in `.devenv/state/dev-room`.
+
 **Testing specific components:**
 
 ```bash
