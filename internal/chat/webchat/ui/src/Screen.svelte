@@ -41,7 +41,8 @@
 
   // Its language rotates on its own and must not drag the admin chat along,
   // which on the appliance is the same person (see room.connect).
-  room.connect({ passiveLanguage: true });
+  // A wall, not a guest: it stays out of the "online" list.
+  room.connect({ passiveLanguage: true, screen: true });
 
   // The music itself, where the appliance offers it; a calm stand-in elsewhere.
   const audio = new AudioLevels();

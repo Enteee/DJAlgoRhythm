@@ -200,7 +200,11 @@ func (f *Frontend) handleSocket(w http.ResponseWriter, r *http.Request) {
 		_ = socket.CloseNow()
 	}()
 
-	f.hub.serveConn(r.Context(), socket, sess)
+	// The big screen says so, and is then left out of who is here: it is a
+	// wall, not a guest, and listing it showed an unnamed "guest-…".
+	screen := r.URL.Query().Get("screen") == "1"
+
+	f.hub.serveConn(r.Context(), socket, sess, screen)
 }
 
 // handleApp serves the single-page application shell.

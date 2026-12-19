@@ -40,6 +40,9 @@ type connection struct {
 	// own switched all the others, each answered with its own, and the pages
 	// re-rendered the room back and forth without end.
 	lang string
+	// screen marks the big screen's connection, which watches the room
+	// without being in it: it does not count towards presence.
+	screen bool
 
 	closeOnce sync.Once
 	cancel    context.CancelFunc
@@ -69,13 +72,14 @@ func (c *connection) close() {
 }
 
 // serveConn runs one client until its context ends or the socket fails.
-func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess session) {
+func (h *Hub) serveConn(ctx context.Context, socket *websocket.Conn, sess session, screen bool) {
 	socket.SetReadLimit(readLimit)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	c := newConnection(sess.UserID, cancel)
+	c.screen = screen
 	hello := h.register(c, sess)
 
 	defer h.unregister(c)

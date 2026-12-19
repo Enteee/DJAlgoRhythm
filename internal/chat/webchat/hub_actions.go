@@ -26,7 +26,11 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 	if user.lang == "" {
 		user.lang = i18n.Normalize(sess.Lang)
 	}
-	user.conns++
+	// A screen sees the room but is not someone in it. The same person's
+	// chat, open alongside, still counts, under their own name.
+	if !c.screen {
+		user.conns++
+	}
 
 	c.id = h.nextConnID
 	h.nextConnID++
@@ -62,7 +66,7 @@ func (h *Hub) unregister(c *connection) {
 	h.mu.Lock()
 	delete(h.conns, c.id)
 
-	if user, ok := h.users[c.userID]; ok && user.conns > 0 {
+	if user, ok := h.users[c.userID]; ok && !c.screen && user.conns > 0 {
 		user.conns--
 	}
 	h.mu.Unlock()

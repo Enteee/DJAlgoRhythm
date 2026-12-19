@@ -126,6 +126,8 @@ class Room {
   #langSettled = false;
   // A passive page never tells the server its language; see connect().
   #passiveLanguage = false;
+  // The big screen, which the server leaves out of presence; see connect().
+  #screen = false;
 
   get isAdmin() {
     return this.self ? ADMIN_ROLES.has(this.self.role) : false;
@@ -145,16 +147,31 @@ class Room {
    * language back, and the two would argue without end. A passive page shows
    * its own language and leaves the server's alone.
    *
-   * @param {{passiveLanguage?: boolean}} [options]
+   * `screen` is for the big screen too: it watches the room without being
+   * someone in it, so the server leaves it out of who is online.
+   *
+   * @param {{passiveLanguage?: boolean, screen?: boolean}} [options]
    */
-  connect({ passiveLanguage = false } = {}) {
+  connect({ passiveLanguage = false, screen = false } = {}) {
     this.#passiveLanguage = passiveLanguage;
+    this.#screen = screen;
     if (!passiveLanguage) {
       i18n.onAutoChange((lang) => this.setLang(lang));
     }
 
+    this.#open();
+  }
+
+  /**
+   * Opens the socket, and again after every drop. Separate from connect() so
+   * a reconnect keeps what the page said it is: it used to call connect()
+   * bare, and a big screen came back from a blip as an active guest.
+   */
+  #open() {
+    const screen = this.#screen;
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(`${scheme}://${location.host}/chat/ws`);
+    const query = screen ? '?screen=1' : '';
+    const socket = new WebSocket(`${scheme}://${location.host}/chat/ws${query}`);
     this.#socket = socket;
 
     socket.onopen = () => {
@@ -174,7 +191,7 @@ class Room {
     socket.onclose = () => {
       this.connected = false;
       this.attempts++;
-      setTimeout(() => this.connect(), this.#reconnectDelay);
+      setTimeout(() => this.#open(), this.#reconnectDelay);
       // Back off so a server that stays down is not hammered.
       this.#reconnectDelay = Math.min(this.#reconnectDelay * 2, RECONNECT_MAX_MS);
     };
