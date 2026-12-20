@@ -333,6 +333,15 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   a canonical copy, sends everyone's in hello and changes as `drawing` events (not in presence,
   which goes out on every join). An admin can remove a drawing, which locks that person's until
   restart. Labels and drawings are remembered with the name (queuedb schema 6)
+- **Big screen performance** - Everything on `/chat/screen` that moves runs from one frame loop
+  (`ui/src/lib/frame.js`) and writes to the page itself (a canvas, a style) or to Svelte state only
+  when what it shows changes; never `$state` per frame. The constellation is one canvas
+  (`lib/constellation/render.js`, pure helpers in `paint.js`): names, drawings, crew names and song
+  titles are sprites (ImageBitmaps) made once, and the frame loop reads a plain snapshot of the room
+  (`world` in `Constellation.svelte`), not reactive values. `make bench-screen` stages 120 made-up
+  guests (`scripts/screenshots -guests`) and measures main-thread time per frame in headless
+  Chromium on the GPU; headless costs ~8 ms of GPU per changing full-screen layer, so its frame rate
+  is lower than the kiosk's and main-thread time per frame is the number to compare
 - **Big screen looks** (`ui/src/lib/visuals/looks.js`) - The one registry of the wall's looks. A song
   gets its own by hash (`songLook`); an admin can pick another for the playing song from the
   Visuals panel (`setLook`, `internal/chat/webchat/looks.go`), which ends when the song does.

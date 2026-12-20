@@ -87,6 +87,8 @@ export function songLook(track) {
  */
 export function chooseLook({ cycling = false, cycleIndex = 0, pinned = null, override = null, track = null }) {
   if (cycling) return LOOK_NAMES[cycleIndex % LOOK_NAMES.length];
+  // 'off' draws no background, for measuring the rest of the screen.
+  if (pinned === 'off') return 'off';
   if (pinned && LOOK_NAMES.includes(pinned)) return pinned;
 
   const picked = override && track?.trackId && override.trackId === track.trackId;

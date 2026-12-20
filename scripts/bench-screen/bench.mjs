@@ -132,11 +132,12 @@ async function measure({ name, width, height, dpr, query = '', css = '' }) {
   };
 }
 
-const hideBackground = 'canvas[data-background] { display: none !important; }';
+// The song's own look varies, so the variants pin one: smoke, a shader most
+// songs get; 'off' measures the screen without any background.
 const variants = [
-  { name: '1080p', width: 1920, height: 1080, dpr: 1 },
-  { name: '1080p-no-background', width: 1920, height: 1080, dpr: 1, css: hideBackground },
-  { name: '4k', width: 1920, height: 1080, dpr: 2 },
+  { name: '1080p', width: 1920, height: 1080, dpr: 1, query: '?look=smoke' },
+  { name: '1080p-no-background', width: 1920, height: 1080, dpr: 1, query: '?look=off' },
+  { name: '4k', width: 1920, height: 1080, dpr: 2, query: '?look=smoke' },
 ];
 if (args.looks) {
   for (const look of args.looks.split(',')) {

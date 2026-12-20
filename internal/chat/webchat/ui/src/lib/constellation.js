@@ -262,18 +262,23 @@ function centroid(nodes) {
 
 /** Pushes every pair apart. */
 function repel(nodes, scale) {
+  // Pairs out of range are skipped on the squared distance, before any root:
+  // with a hundred guests most pairs are, and this runs every frame.
+  const range = REPEL_RANGE * REST_LENGTH * scale;
+  const rangeSquared = range * range;
   for (let i = 0; i < nodes.length; i++) {
+    const a = nodes[i];
     for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i];
       const b = nodes[j];
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       let dz = b.z - a.z;
+      const squared = dx * dx + dy * dy + dz * dz;
+      if (squared > rangeSquared) continue;
       // Two nodes on the same spot still need a direction to part in.
-      if (dx === 0 && dy === 0 && dz === 0) dx = (hash(a.id + b.id) % 2) - 0.5;
+      if (squared === 0) dx = (hash(a.id + b.id) % 2) - 0.5;
 
-      const distance = Math.max(Math.hypot(dx, dy, dz), MIN_DISTANCE);
-      if (distance > REPEL_RANGE * REST_LENGTH * scale) continue;
+      const distance = Math.max(Math.sqrt(dx * dx + dy * dy + dz * dz), MIN_DISTANCE);
 
       const force = (REPULSION * scale * scale) / (distance * distance);
       dx /= distance;

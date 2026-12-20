@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardText, badgesOf, crewMembership, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
+import { activityOf, awardParts, awardText, badgesOf, centredCrew, crewMembership, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -33,10 +33,11 @@ test('badges come in a fixed order and only for people here', () => {
     { id: 'ana', role: 'admin' },
     { id: 'ben', role: 'member' },
   ];
-  const badges = badgesOf(people, presentAwards(taste, new Set(['ana', 'ben'])), new Set(['ben']));
+  const badges = badgesOf(people, new Set(['ben']));
 
-  assert.deepEqual(badges.get('ana'), ['admin', 'twins']);
-  assert.deepEqual(badges.get('ben'), ['playing', 'twins']);
+  // No award emoji: the award line shows who holds them.
+  assert.deepEqual(badges.get('ana'), ['admin']);
+  assert.deepEqual(badges.get('ben'), ['playing']);
 });
 
 test('every award reads as a sentence', () => {
@@ -116,4 +117,28 @@ test("the playing song's requester is its latest entry's", () => {
   assert.equal(playingRequester({ songs }, 't2'), '');
   assert.equal(playingRequester({ songs }, ''), '');
   assert.equal(playingRequester(null, 't1'), '');
+});
+
+test('an award comes in parts, each person where the language puts them', () => {
+  const t = (key, vars) => (key === 'screen.awardTwins' ? `Twins: ${vars.a} & ${vars.b}, ${vars.count}` : `${vars.name} downvoted ${vars.count}`);
+  assert.deepEqual(awardParts({ kind: 'twins', userIds: ['ana', 'ben'], count: 2 }, new Map(), t), [
+    { text: 'Twins: ' },
+    { person: 'ana' },
+    { text: ' & ' },
+    { person: 'ben' },
+    { text: ', 2' },
+  ]);
+  assert.deepEqual(awardParts({ kind: 'downvoter', userIds: ['zoe'], count: 3 }, new Map(), t), [{ person: 'zoe' }, { text: ' downvoted 3' }]);
+});
+
+test('the centred crew is the requester, then their crew', () => {
+  const crewOf = new Map([
+    ['ana', 'c1'],
+    ['ben', 'c2'],
+    ['cleo', 'c1'],
+    ['dan', 'c1'],
+  ]);
+  assert.deepEqual(centredCrew('cleo', crewOf), ['cleo', 'ana', 'dan']);
+  assert.deepEqual(centredCrew('zoe', crewOf), [], 'a requester in no crew centres nobody');
+  assert.deepEqual(centredCrew('', crewOf), []);
 });

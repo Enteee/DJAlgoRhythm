@@ -1,9 +1,10 @@
 <script>
   // Who is here, on the big screen: a chip per person with their crew's
-  // color and badges for what the room has noticed about them (admin, behind
-  // the playing song, trendsetter, taste twins, the bridge, top upvoter, top
-  // downvoter). The awards ticker underneath says the same in words, so it
-  // doubles as the legend. Read-only, like all of the wall.
+  // color, their name, and after it their labels and badges (admin, behind
+  // the playing song) in turn. The awards (trendsetter, taste twins, the
+  // bridge, top upvoter, top downvoter) are the line under the heading, each
+  // with its emoji and its holders drawn as their chips. Read-only, like all
+  // of the wall.
   import { tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import { hash } from './constellation.js';
@@ -12,7 +13,7 @@
   import { t } from './i18n.svelte.js';
   import { crewColor, crewColors } from './constellation.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
-  import { awardText, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
+  import { awardParts, awardText, BADGES, badgesOf, centredCrew, crewMembership, playingRequester, playingSupporters, presentAwards } from './taste.js';
 
   /**
    * @type {{
@@ -42,16 +43,31 @@
   const names = $derived(new Map(people.map((person) => [person.id, person.name])));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
   const awards = $derived(presentAwards(taste, online));
-  const badges = $derived(badgesOf(people, awards, playingSupporters(taste, playingTrackId)));
+  const badges = $derived(badgesOf(people, playingSupporters(taste, playingTrackId)));
   // The same as the constellation: a crew's colour only for who is tied to it here.
   const crewOf = $derived(crewMembership(taste, online));
-  // Whoever has a badge is worth showing before whoever has none, so the
-  // "+N more" never hides the trendsetter at first.
-  const ranked = $derived(
-    [...people].sort(
-      (a, b) => Number((badges.get(b.id) ?? []).length > 0) - Number((badges.get(a.id) ?? []).length > 0),
-    ),
-  );
+  // While a crew's song plays the list is that crew alone, the requester at
+  // its head, under the crew's name; the wall shows only them too. Otherwise
+  // everyone, whoever has a badge first. Then the list takes turns when not
+  // all fit. The award holders need no place of their own: the award line
+  // draws them as their chips.
+  const centred = $derived(centredCrew(playingRequester(taste, playingTrackId), crewOf));
+  const listed = $derived(centred.length ? people.filter((person) => centred.includes(person.id)) : people);
+  // Its name, over the list it heads, in its colour: the wall leaves it off
+  // the constellation, where it sat on top of the requester.
+  const centredName = $derived.by(() => {
+    if (!centred.length) return null;
+    const id = crewOf.get(centred[0]);
+    const name = (taste?.crews ?? []).find((crew) => crew.id === id)?.name;
+    return name ? { id, name } : null;
+  });
+  const rankOf = (person) => {
+    const place = centred.indexOf(person.id);
+    if (place >= 0) return place - centred.length;
+    return (badges.get(person.id) ?? []).length > 0 ? 0 : 1;
+  };
+  const ranked = $derived([...listed].sort((a, b) => rankOf(a) - rankOf(b)));
+  const byId = $derived(new Map(people.map((person) => [person.id, person])));
   // When not everyone fits, everyone still gets their turn: every TURN_MS a
   // few on screen, picked at random, make way for a few who were not. The
   // list keeps its order; only the swapped names change.
@@ -65,7 +81,7 @@
   );
   const shown = $derived(ranked.filter((person) => shownIds.includes(person.id)));
   $effect(() => {
-    if (people.length <= capacity) return;
+    if (listed.length <= capacity) return;
     const timer = setInterval(() => {
       visible = swapSome(
         shownIds,
@@ -105,11 +121,14 @@
     });
   });
 
-  // The awards take turns.
+  // The awards take turns. The timer hangs on how many there are, not on the
+  // list: every vote republishes the taste map, and in a busy room that came
+  // more often than AWARD_MS, restarting the timer before it ever fired.
   let awardIndex = $state(0);
+  const awardCount = $derived(awards.length);
   $effect(() => {
-    if (awards.length < 2) return;
-    const timer = setInterval(() => (awardIndex = (awardIndex + 1) % awards.length), AWARD_MS);
+    if (awardCount < 2) return;
+    const timer = setInterval(() => (awardIndex = (awardIndex + 1) % awardCount), AWARD_MS);
     return () => clearInterval(timer);
   });
   const award = $derived(awards.length ? awards[awardIndex % awards.length] : null);
@@ -117,54 +136,80 @@
   // Someone's emoji one at a time, like the constellation: the label they
   // picked before their name, a badge the room gave them after it.
   let cycleStep = $state(0);
+
+  /**
+   * The emoji after someone's name, taking turns: the labels they picked,
+   * then the badges the room gave them (admin, behind the playing song),
+   * unless left out for the award line.
+   */
+  function emojisOf(person, withBadges = true) {
+    const labels = known(person.tags).map((label) => ({ emoji: label.emoji, title: t(`tag.${label.code}`) }));
+    if (!withBadges) return labels;
+    const room = (badges.get(person.id) ?? []).map((badge) => ({ emoji: BADGES[badge], title: t(`screen.badge.${badge}`) }));
+    return [...labels, ...room];
+  }
   $effect(() => {
     const timer = setInterval(() => (cycleStep += 1), CYCLE_MS);
     return () => clearInterval(timer);
   });
 </script>
 
-{#snippet chip(person, label, badge)}
+{#snippet chip(person, emoji)}
   {#if crewOf.has(person.id)}
     <span class="crew" style:background={colors.get(crewOf.get(person.id)) ?? crewColor(crewOf.get(person.id))} aria-hidden="true"
     ></span>
   {/if}
-  {#if label}
-    <span class="badge" title={t(`tag.${label.code}`)} aria-label={t(`tag.${label.code}`)}>{label.emoji}</span>
-  {/if}
   <span class="name">{person.name}</span>
-  {#if badge}
-    <span class="badge" title={t(`screen.badge.${badge}`)} aria-label={t(`screen.badge.${badge}`)}>{BADGES[badge]}</span>
+  {#if emoji}
+    <span class="badge" title={emoji.title} aria-label={emoji.title}>{emoji.emoji}</span>
   {/if}
 {/snippet}
 
 <section class="people" aria-label={t('screen.online', { count: here })}>
-  <strong>{t('screen.online', { count: here })}</strong>
   {#if award}
     <div class="awards">
       {#key `${award.kind}:${award.userIds.join(',')}:${award.count}`}
-        <!-- Under the heading, above the names it explains. The award's own
+        <!-- Above the names it explains. The award's own
              badge in front, so the line is the legend for the emoji next to
-             the names here and in the constellation. -->
-        <p in:fade={{ duration: CROSSFADE_MS }}>
+             the names here and in the constellation; whoever holds it is
+             drawn as their chip (the badge leads the line already), so they need no
+             place in the list. -->
+        <p in:fade={{ duration: CROSSFADE_MS }} aria-label={awardText(award, names, songs, t)}>
           {#if BADGES[award.kind]}<span class="badge" aria-hidden="true">{BADGES[award.kind]}</span>{/if}
-          {awardText(award, names, songs, t)}
+          {#each awardParts(award, songs, t) as part, index (index)}
+            {#if 'person' in part && byId.has(part.person)}
+              {@const person = byId.get(part.person)}
+              <span class="holder" class:admin={ADMIN_ROLES.has(person.role)} aria-hidden="true"
+                >{@render chip(person, oneAt(emojisOf(person, false), cycleStep, hash(person.id)))}</span
+              >
+            {:else}
+              <span aria-hidden="true">{'person' in part ? (names.get(part.person) ?? '') : part.text}</span>
+            {/if}
+          {/each}
         </p>
       {/key}
     </div>
+  {/if}
+  <!-- One heading over the list: the centred crew's name while there is
+       one, else how many are here. -->
+  {#if centredName}
+    {#key `${centredName.id}:${centredName.name}`}
+      <div class="crew-name" style:color={colors.get(centredName.id) ?? crewColor(centredName.id)} in:fade={{ duration: CROSSFADE_MS }}>
+        {centredName.name}
+      </div>
+    {/key}
+  {:else}
+    <strong class="online" in:fade={{ duration: CROSSFADE_MS }}>{t('screen.online', { count: here })}</strong>
   {/if}
   <div class="list" bind:this={list}>
     <ul>
       {#each shown as person (person.id)}
         <li class:admin={ADMIN_ROLES.has(person.role)} class:away={person.away} in:fade={{ duration: CROSSFADE_MS }}>
-          {@render chip(
-            person,
-            oneAt(known(person.tags), cycleStep, hash(person.id)),
-            oneAt(badges.get(person.id) ?? [], cycleStep, hash(person.id)),
-          )}
+          {@render chip(person, oneAt(emojisOf(person), cycleStep, hash(person.id)))}
         </li>
       {/each}
-      {#if people.length > shown.length}
-        <li class="more">{t('screen.onlineMore', { count: people.length - shown.length })}</li>
+      {#if listed.length > shown.length}
+        <li class="more">{t('screen.onlineMore', { count: listed.length - shown.length })}</li>
       {/if}
     </ul>
     <!-- The measuring copy: everyone, in order, never seen. Each chip holds
@@ -172,7 +217,7 @@
          change every time the emoji turn. -->
     <ul class="measure" aria-hidden="true" bind:this={measure}>
       {#each ranked as person (person.id)}
-        <li>{@render chip(person, known(person.tags)[0], (badges.get(person.id) ?? [])[0])}</li>
+        <li>{@render chip(person, emojisOf(person)[0])}</li>
       {/each}
     </ul>
   </div>
@@ -194,8 +239,12 @@
     overflow: hidden;
   }
 
-  strong {
+  /* In the crew name's place, the same size, so the list does not jump when
+     one replaces the other. */
+  .online {
     color: var(--accent);
+    font-size: 1.15rem;
+    line-height: 1.2;
   }
 
   .list {
@@ -222,7 +271,8 @@
     pointer-events: none;
   }
 
-  li {
+  li,
+  .holder {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
@@ -236,7 +286,8 @@
     opacity: 0.45;
   }
 
-  li.admin .name {
+  li.admin .name,
+  .holder.admin .name {
     color: var(--accent);
   }
 
@@ -265,5 +316,23 @@
 
   .awards p {
     margin: 0;
+    line-height: 1.7;
+  }
+
+  /* The centred crew's name, over its members at the head of the list. */
+  .crew-name {
+    font-weight: 800;
+    font-style: italic;
+    font-size: 1.15rem;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+  }
+
+  /* A chip in the sentence: the same as in the list, a touch tighter, and
+     not dimmed like the words around it. */
+  .holder {
+    color: var(--fg);
+    vertical-align: middle;
+    margin: 0 0.1rem;
   }
 </style>

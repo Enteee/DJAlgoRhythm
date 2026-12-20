@@ -10,6 +10,7 @@
   import { fade } from 'svelte/transition';
   import { room } from './room.svelte.js';
   import { currentLine, positionAt, STEP_MS, verdict } from './lyrics.js';
+  import { onFrame } from './frame.js';
 
   /** @type {{audio: import('./visuals/audio.js').AudioLevels, debug?: boolean, height?: number}} */
   let { audio, debug = false, height = $bindable(0) } = $props();
@@ -33,10 +34,15 @@
   /** ...where "almost" is less than this share of audible samples. */
   const AUDIBLE_SHARE = 0.2;
 
-  let now = $state(performance.now());
   /** The check: 'pending' | 'confirmed' | 'failed' | 'undecidable' | 'unchecked'. */
   let check = $state({ state: 'pending', offsetMs: 0, score: 0 });
-  let shownOffset = $state(0);
+  // Followed every frame, but plain variables: the page only changes when
+  // the line on it does (line below), not 60 times a second.
+  let shownOffset = 0;
+  /** The line being sung, the next one and the countdown; written only when they change. */
+  let line = $state(null);
+  /** Where in the song the screen is, for the debug line, four times a second. */
+  let position = $state(null);
   /** How much of this track the check has heard, for the debug line. */
   let heardMs = $state(0);
 
@@ -46,10 +52,6 @@
   const lines = $derived(
     room.lyrics && room.playback && room.lyrics.trackId === room.playback.trackId ? room.lyrics.lines : [],
   );
-  const position = $derived(positionAt(room.playback, now));
-  const line = $derived(
-    lines.length && position !== null ? currentLine(lines, position - shownOffset) : null,
-  );
   const visible = $derived(!!line && check.state !== 'failed');
   const countdown = $derived(line?.gapMs ? Math.ceil(line.gapMs / 1000) : 0);
 
@@ -58,17 +60,30 @@
     if (!visible) height = 0;
   });
 
-  // The clock, once per frame while lyrics are up.
+  // The clock, once per frame while lyrics may be up.
   $effect(() => {
-    if (!lines.length) return;
+    if (!lines.length || check.state === 'failed') {
+      line = null;
+      return undefined;
+    }
 
-    let frame = requestAnimationFrame(function tick(at) {
-      now = at;
-      shownOffset += (check.offsetMs - shownOffset) * OFFSET_EASE;
-      frame = requestAnimationFrame(tick);
+    const target = check.offsetMs;
+    let shown = '';
+    let lastDebug = 0;
+    return onFrame((at) => {
+      shownOffset += (target - shownOffset) * OFFSET_EASE;
+      const playingAt = positionAt(room.playback, at);
+      const next = playingAt === null ? null : currentLine(lines, playingAt - shownOffset);
+      const key = next ? `${next.index}|${next.text}|${next.next}|${next.gapMs ? Math.ceil(next.gapMs / 1000) : 0}` : '';
+      if (key !== shown) {
+        shown = key;
+        line = next;
+      }
+      if (debug && at - lastDebug > 250) {
+        lastDebug = at;
+        position = playingAt;
+      }
     });
-
-    return () => cancelAnimationFrame(frame);
   });
 
   // A new track starts unchecked, with nothing heard.

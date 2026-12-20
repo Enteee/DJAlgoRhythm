@@ -8,6 +8,7 @@
   // hand-drawn cartoon (the big screen only: it costs a filter per avatar).
   import { decode, GRID, PAPER, PENS, strokeLength, toPath, WIDTHS } from './drawing.js';
   import { markOf } from './mark.js';
+  import { onFrame } from './frame.js';
 
   let {
     userId,
@@ -49,6 +50,24 @@
       return { start, duration };
     });
   });
+
+  // The boil: four noise seeds in turn over 0.7 s, set from the page's one
+  // frame loop (an SMIL <animate> kept its own timeline running).
+  const BOIL_SEEDS = 4;
+  const BOIL_MS = 700;
+  /** @type {SVGFETurbulenceElement | undefined} */
+  let noise = $state();
+  $effect(() => {
+    if (!wobble || !noise) return undefined;
+    let seed = 0;
+    return onFrame((now) => {
+      const next = 1 + (Math.floor((now / BOIL_MS) * BOIL_SEEDS) % BOIL_SEEDS);
+      if (next !== seed) {
+        seed = next;
+        noise?.setAttribute('seed', String(seed));
+      }
+    });
+  });
 </script>
 
 <svg
@@ -80,9 +99,7 @@
     </clipPath>
     {#if wobble}
       <filter id="boil-{uid}">
-        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="1" seed="1">
-          <animate attributeName="seed" values="1;2;3;4" dur="0.7s" repeatCount="indefinite" calcMode="discrete" />
-        </feTurbulence>
+        <feTurbulence bind:this={noise} type="fractalNoise" baseFrequency="0.035" numOctaves="1" seed="1" />
         <feDisplacementMap in="SourceGraphic" scale="5" />
       </filter>
     {/if}

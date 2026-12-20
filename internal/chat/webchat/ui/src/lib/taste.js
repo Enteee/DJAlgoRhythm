@@ -48,6 +48,23 @@ export function playingRequester(taste, trackId) {
 }
 
 /**
+ * The crew the wall centres on: the playing song's requester first, then the
+ * others of their crew who wear it here (crewOf, from crewMembership). Empty
+ * when nobody asked for the song or they are in no crew, so the people list
+ * goes on as it was.
+ *
+ * @param {string} requester user ID, or ''
+ * @param {Map<string, string>} crewOf user ID to crew ID
+ * @returns {string[]}
+ */
+export function centredCrew(requester, crewOf) {
+  const crew = requester && crewOf.get(requester);
+  if (!crew) return [];
+
+  return [requester, ...[...crewOf].filter(([id, of]) => of === crew && id !== requester).map(([id]) => id)];
+}
+
+/**
  * The awards whose winners are all here: one who left is not cheered for.
  *
  * @param {{awards: Array<{kind: string, userIds: string[]}>} | null} taste
@@ -58,24 +75,20 @@ export function presentAwards(taste, online) {
 }
 
 /**
- * Each person's badges, in display order.
+ * Each person's badges, in display order: being an admin and standing
+ * behind the playing song. Awards are not among them: the award line draws
+ * whoever holds one as their chip, under the award's own emoji.
  *
  * @param {Array<{id: string, role: string}>} people
- * @param {Array<{kind: string, userIds: string[]}>} awards only those of people here
  * @param {Set<string>} playing who stood behind the song playing now
  * @returns {Map<string, string[]>} user ID to badge names (keys of BADGES)
  */
-export function badgesOf(people, awards, playing) {
+export function badgesOf(people, playing) {
   const out = new Map(people.map((person) => [person.id, new Set()]));
 
   for (const person of people) {
     if (ADMIN_ROLES.has(person.role)) out.get(person.id).add('admin');
     if (playing.has(person.id)) out.get(person.id).add('playing');
-  }
-
-  for (const award of awards) {
-    if (!(award.kind in BADGES)) continue;
-    for (const id of award.userIds) out.get(id)?.add(award.kind);
   }
 
   return new Map([...out].map(([id, set]) => [id, BADGE_ORDER.filter((badge) => set.has(badge))]));
@@ -90,7 +103,38 @@ export function badgesOf(people, awards, playing) {
  * @param {(key: string, vars?: object) => string} t
  */
 export function awardText(award, names, songs, t) {
-  const [first, second] = award.userIds.map((id) => names.get(id) ?? '');
+  return awardParts(award, songs, t)
+    .map((part) => ('person' in part ? (names.get(part.person) ?? '') : part.text))
+    .join('');
+}
+
+/** Stands in for a person while the catalog fills in the sentence; never typed. */
+const PERSON_MARK = '\u2063';
+
+/**
+ * One award as a sentence in parts, so the screen can draw each person in it
+ * as their chip: text parts as {text}, people as {person: userId}, in the
+ * order the language puts them.
+ *
+ * @param {{kind: string, userIds: string[], trackId?: string, count: number}} award
+ * @param {Map<string, {title: string}>} songs track ID to song
+ * @param {(key: string, vars?: object) => string} t
+ * @returns {Array<{text: string} | {person: string}>}
+ */
+export function awardParts(award, songs, t) {
+  const marks = award.userIds.map((_, index) => `${PERSON_MARK}${index}${PERSON_MARK}`);
+  const sentence = awardSentence(award, marks, songs, t);
+  const parts = [];
+  sentence.split(PERSON_MARK).forEach((piece, index) => {
+    // Odd pieces are the person indexes between two marks.
+    if (index % 2) parts.push({ person: award.userIds[Number(piece)] });
+    else if (piece) parts.push({ text: piece });
+  });
+  return parts;
+}
+
+/** The catalog's sentence for an award, with the given stand-ins for its people. */
+function awardSentence(award, [first, second], songs, t) {
   const count = award.count;
 
   switch (award.kind) {

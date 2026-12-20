@@ -346,6 +346,11 @@ func (p *party) stageTaste(ctx context.Context, frontend *webchat.Frontend) {
 		tasteOf(8, "afterglow", "Afterglow City", "Neon Harbor", "Tom", "Luca"),
 		tasteOf(1, playingID, "Midnight Static", "Neon Harbor", "Lena", "Mia", "Sam", "Zoe"),
 	}
+	if p.crowdSize > 0 {
+		// Measuring a crowd: the playing song is the bot's pick, so no crew
+		// holds the middle and the whole crowd is on the wall, the worst case.
+		songs[len(songs)-1].RequesterID = ""
+	}
 	p.publishTaste(frontend, songs)
 
 	if !p.newLinks {

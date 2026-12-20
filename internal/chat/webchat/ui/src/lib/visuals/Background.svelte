@@ -5,6 +5,7 @@
   import { SPECTRUM_BANDS, blobRenderer } from './renderers.js';
   import { LOOKS } from './looks.js';
   import { FALLBACK_PALETTE, loadCover } from './palette.js';
+  import { onFrame } from '../frame.js';
 
   /**
    * @type {{
@@ -53,7 +54,8 @@
   // One renderer per look; {#key look} below gives each a fresh canvas, since
   // a canvas that once handed out a 2D context can never give WebGL.
   $effect(() => {
-    if (!canvas) return;
+    // ?look=off: no background at all, for measuring the rest of the screen.
+    if (!canvas || look === 'off') return;
 
     const renderer = LOOKS[look]?.(canvas) || blobRenderer(canvas);
     if (!renderer) return;
@@ -66,7 +68,6 @@
     resize();
     window.addEventListener('resize', resize);
 
-    let frame = 0;
     let last = performance.now();
     let time = Math.random() * 100;
     let pulse = 0;
@@ -91,8 +92,6 @@
       // Only a look that asks for the sound itself gets it.
       const waveform = renderer.waveform ? audio.waveform(renderer.waveform, now, playing) : null;
       renderer.draw({ palette: current, time, dt, ...levels, pulse, spectrum, waveform, cover: coverImage });
-
-      if (!reducedMotion) frame = requestAnimationFrame(draw);
     }
 
     if (reducedMotion) {
@@ -111,10 +110,10 @@
       };
     }
 
-    frame = requestAnimationFrame(draw);
+    const stop = onFrame(draw);
 
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       window.removeEventListener('resize', resize);
       renderer.destroy();
     };

@@ -6,7 +6,6 @@
   // people list in the right column carries the awards. Read-only, like all
   // of the wall.
   import { untrack } from 'svelte';
-  import { fade } from 'svelte/transition';
   import {
     crewColor,
     crewColors,
@@ -26,9 +25,20 @@
     hash,
     fitScale,
   } from './constellation.js';
-  import { activityOf, BADGES, badgesOf, crewMembership, playingRequester, playingSupporters, presentAwards } from './taste.js';
+  import {
+    activityOf,
+    BADGES,
+    badgesOf,
+    centredCrew,
+    crewMembership,
+    playingRequester,
+    playingSupporters,
+    presentAwards,
+  } from './taste.js';
   import { markOf } from './mark.js';
-  import Avatar from './Avatar.svelte';
+  import { onFrame } from './frame.js';
+  import { createPainter, remPx } from './constellation/render.js';
+  import { approach, easeInOut, Fader, flashColor, parseColor, shudderColor, toCss } from './constellation/paint.js';
   import { CYCLE_MS, oneAt } from './cycle.js';
   import { known } from './tags.js';
   import { kickLevel } from './visuals/kick.js';
@@ -110,8 +120,14 @@
 
   /** A crew's colour now, grey for nobody's crew. */
   function colorOf(crewId) {
-    return crewId ? (colors.get(crewId) ?? crewColor(crewId)) : 'var(--dim)';
+    return crewId ? (colors.get(crewId) ?? crewColor(crewId)) : dim;
   }
+
+  // The page's own colours, read once: a canvas knows no CSS variables.
+  const cssVar = (name, fallback) =>
+    (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fallback;
+  const dim = cssVar('--dim', '#9aa3b2');
+  const accent = parseColor(cssVar('--accent', '#1db954'));
 
   /** How far, in px, a dot swells on the kick; the people behind the playing song twice that. */
   const KICK_SWELL = 5;
@@ -200,17 +216,21 @@
   const LABEL_ROTATE_MS = 8000;
   /** How long a name takes to fade in or out. */
   const LABEL_FADE_MS = 400;
-  // Performance. The wall turns slowly, so 30 frames a second look the same
-  // as 60 and cost half; the layout takes two steps per drawn frame, so it
-  // still moves at its own pace. Who has a name, and the back-to-front order
-  // the people are drawn in, are worked out four times a second: done every
-  // frame, they rebuilt the label set and reordered the page as the wall
-  // turned, which with a hundred guests cost more than everything else.
-  const FRAME_MS = 1000 / 30;
-  const STEPS_PER_FRAME = 2;
+  /**
+   * Who has a name, and the back-to-front order people are drawn in, are
+   * worked out this often rather than every frame: done every frame, the names
+   * came and went as people turned past one another.
+   */
   const SLOW_MS = 250;
-  /** Above this many people the wall draws less: drawings only for the named, no halo, no glow filters, no fades. */
-  const CROWD = 40;
+  /** How long a crew's name or a song's card takes to fade in or out. */
+  const FADE_MS = 400;
+  /** The glow round the playing song's people pulses this often. */
+  const PULSE_MS = 1600;
+  /** CSS-like transitions: a dot's colour, its size, a link's colour, someone leaving. */
+  const FILL_SECONDS = 2;
+  const SIZE_SECONDS = 0.6;
+  const LINK_SECONDS = 0.6;
+  const AWAY_SECONDS = 0.6;
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
   /** One slow turn of the whole map, so the wall never looks frozen. */
@@ -228,15 +248,16 @@
   let height = $state(0);
 
   // The simulation's own state is plain, not reactive: it changes sixty times
-  // a second and only `frame` below tells the drawing to catch up.
+  // a second, and the frame loop below draws it straight onto the canvas.
   /** @type {Map<string, {id: string, x: number, y: number, vx: number, vy: number, crew?: string, glow?: boolean}>} */
   const sim = new Map();
-  let frame = $state(0);
+  /** People off the wall for now (see wallPeople), with where they were. */
+  const parked = new Map();
   let running = false;
 
   const online = $derived(new Set(people.map((person) => person.id)));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
-  const allEdges = $derived((taste?.edges ?? []).filter((edge) => online.has(edge.a) && online.has(edge.b)));
+  const allEdges = $derived((taste?.edges ?? []).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b)));
   // What is drawn and pulled on: a backbone of those (constellation.js), so a
   // big party is not a hairball. The requester's links to the playing song's
   // other supporters, and new links while they flash, are always in it; the
@@ -258,52 +279,26 @@
   // a slight wobble, while everyone else moves around them.
   const requester = $derived(playingRequester(taste, playingTrackId));
   const awards = $derived(presentAwards(taste, online));
+  // While a crew holds the middle (the playing song's requester has one), the
+  // wall draws that crew alone: the requester and their crew-mates, nobody
+  // else, no other names or links. Otherwise everyone. The people list does
+  // the same (PeopleBadges.svelte).
+  const centred = $derived(new Set(centredCrew(requester, crewOf)));
+  const wallPeople = $derived(centred.size ? people.filter((person) => centred.has(person.id)) : people);
+  const onWall = $derived(new Set(wallPeople.map((person) => person.id)));
 
   // The music: the kick drum (held and fading, the same kickLevel the
   // background's looks use) and the mids, read from the same AudioLevels as
   // the background, which hands both the same reading per frame. Nothing
   // moves with reduced motion; without a real source the stand-in only
-  // breathes, so the links breathe and nothing kicks.
+  // breathes, so the links breathe and nothing kicks. Plain variables: they
+  // change every frame and only the canvas shows them.
   const listening = $derived(!!audio && playing && !reducedMotion);
-  let kick = $state(0);
-  let mid = $state(0);
-  let bass = $state(0);
-
-  $effect(() => {
-    if (!listening) {
-      kick = 0;
-      mid = 0;
-      bass = 0;
-      return;
-    }
-
-    let last = performance.now();
-    let request = 0;
-    let bassAverage = 0;
-    let lastKick = -Infinity;
-    const listen = (now) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-
-      const levels = audio.levels(now, playing);
-      const hit =
-        levels.beat ||
-        (levels.bass > bassAverage * KICK_RATIO && levels.bass > KICK_FLOOR && now - lastKick > KICK_COOLDOWN_MS);
-      bassAverage += (levels.bass - bassAverage) * KICK_AVERAGE_FOLLOW;
-      if (hit) lastKick = now;
-
-      kick = kickLevel(kick, hit ? 1 : 0, dt);
-      mid += (levels.mid - mid) * MID_FOLLOW;
-      // Squared, so the loud moments stand out from a bass that is always there.
-      bass = levels.bass * levels.bass;
-      if (hit) push();
-
-      request = requestAnimationFrame(listen);
-    };
-    request = requestAnimationFrame(listen);
-
-    return () => cancelAnimationFrame(request);
-  });
+  let kick = 0;
+  let mid = 0;
+  let bass = 0;
+  let bassAverage = 0;
+  let lastKick = -Infinity;
 
   /**
    * The kick through the physics: every dot gets a push away from the middle
@@ -349,13 +344,11 @@
     wake();
   }
 
-  /** How bright the links are: following the mids while music plays, as they were otherwise. */
-  const linkOpacity = $derived(listening ? 0.35 + 0.65 * Math.min(1, mid * 1.5) : 1);
 
   // Everyone's dot, drawing and name at the size the room per person allows:
   // a big wall with a few guests draws them large, a crowd small enough not
   // to pile up (fitScale).
-  const fit = $derived(fitScale(width, height, people.length));
+  const fit = $derived(fitScale(width, height, wallPeople.length));
 
   /** A dot's radius: its size, plus the bass and the kick, twice as much for the playing song's people. */
   function radiusOf(glows) {
@@ -365,7 +358,7 @@
   }
   // The same badges as the people list, after each name; the award line there
   // says what they mean.
-  const badges = $derived(badgesOf(people, awards, glowing));
+  const badges = $derived(badgesOf(people, glowing));
 
   /** Counts up every CYCLE_MS: someone's emoji show one at a time. */
   let cycleStep = $state(0);
@@ -374,15 +367,10 @@
     return () => clearInterval(timer);
   });
 
-  /** The one badge the room gave someone, after their name, in turn. */
-  function badgeText(person) {
-    const badge = oneAt(badges.get(person.id) ?? [], cycleStep, hash(person.id));
-    return badge ? BADGES[badge] : '';
-  }
-
-  /** The one profile label someone picked, before their name, in turn. */
-  function labelText(person) {
-    return oneAt(known(person.tags), cycleStep, hash(person.id))?.emoji ?? '';
+  /** Someone's labels, then their badges, after their name, one at a time. */
+  function emojiText(person) {
+    const all = [...known(person.tags).map((label) => label.emoji), ...(badges.get(person.id) ?? []).map((badge) => BADGES[badge])];
+    return oneAt(all, cycleStep, hash(person.id)) ?? '';
   }
   // Who has a name on the wall. Everyone, while the wall has room for all
   // their names; in a crowd, within that room: always the playing song's
@@ -390,11 +378,16 @@
   // is left, whoever is nearest the camera now (the turn brings everyone to
   // the front in time, and a name given so stays LABEL_HOLD_MS); and for the
   // rest a group that changes every LABEL_ROTATE_MS, so the back gets its
-  // turn too.
+  // turn too. Worked out every SLOW_MS by the frame loop.
   const labelBudget = $derived(Math.max(LABEL_MIN, Math.floor((width * height) / LABEL_AREA)));
   /** @type {Map<string, number>} until when a name given for being near the camera stays */
   const heldUntil = new Map();
-  const labelled = $derived.by(() => {
+  /** @type {Set<string>} */
+  let labelled = new Set();
+
+  /** Who has a name now, given where everyone is. */
+  function namesAt(now, at, w) {
+    const { people, labelBudget, online, glowing, requester, awards } = w;
     if (people.length <= labelBudget) return online;
 
     const out = new Set(glowing);
@@ -402,12 +395,9 @@
     for (const award of awards) for (const id of award.userIds) out.add(id);
 
     const rest = people.filter((person) => !out.has(person.id));
-    const now = slowClock;
-    // Where everyone is now, without following every frame (SLOW_MS).
-    const where = untrack(() => at);
 
     const near = Math.ceil(Math.max(0, labelBudget - out.size) / 2);
-    const byNearness = [...rest].sort((a, b) => (where.get(b.id)?.depth ?? 0) - (where.get(a.id)?.depth ?? 0));
+    const byNearness = [...rest].sort((a, b) => (at.get(b.id)?.depth ?? 0) - (at.get(a.id)?.depth ?? 0));
     for (const person of byNearness.slice(0, near)) heldUntil.set(person.id, now + LABEL_HOLD_MS);
     for (const person of rest) {
       if ((heldUntil.get(person.id) ?? 0) > now) out.add(person.id);
@@ -424,20 +414,28 @@
     }
 
     return out;
-  });
+  }
 
   // Keep the simulation's nodes in step with who is here and what links them.
   $effect(() => {
     if (!width || !height) return;
 
-    for (const id of sim.keys()) {
-      if (!online.has(id)) sim.delete(id);
+    // Off the wall while a crew holds the middle: parked where they were, so
+    // the room is as it was when the song ends. Gone for good only on leaving.
+    for (const [id, node] of sim) {
+      if (onWall.has(id)) continue;
+      if (online.has(id)) parked.set(id, node);
+      sim.delete(id);
+    }
+    for (const id of parked.keys()) {
+      if (!online.has(id)) parked.delete(id);
     }
 
-    for (const person of people) {
+    for (const person of wallPeople) {
       let node = sim.get(person.id);
       if (!node) {
-        node = { id: person.id, ...seedPosition(person.id, width, height), vx: 0, vy: 0, vz: 0 };
+        node = parked.get(person.id) ?? { id: person.id, ...seedPosition(person.id, width, height), vx: 0, vy: 0, vz: 0 };
+        parked.delete(person.id);
         sim.set(person.id, node);
       }
       node.crew = crewOf.get(person.id);
@@ -452,41 +450,13 @@
     untrack(wake);
   });
 
-  /** Starts the simulation, or settles it at once when nothing may move. */
+  /** Starts the simulation (the frame loop steps it), or settles it at once when nothing may move. */
   function wake() {
-    const nodes = [...sim.values()];
-
     if (reducedMotion) {
-      settle(nodes, edges, width, height);
-      frame++;
+      settle([...sim.values()], edges, width, height);
       return;
     }
-
-    if (running) return;
     running = true;
-
-    let lastStep = 0;
-    const tick = (now) => {
-      // In step with the turn's frames, at the same angle the drawing uses.
-      if (now - lastStep < FRAME_MS - 1) {
-        requestAnimationFrame(tick);
-        return;
-      }
-      lastStep = now;
-      const nodes = [...sim.values()];
-      let moved = 0;
-      for (let k = 0; k < STEPS_PER_FRAME; k++) moved = step(nodes, edges, width, height, angle);
-      frame++;
-
-      // The playing song's requester and group follow the camera as the map
-      // turns, so while there is one the layout keeps moving with it.
-      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre || node.front)) {
-        running = false;
-        return;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
   }
 
   // New links flash with the song that made them. The first map that
@@ -599,88 +569,6 @@
     previousEdges = current;
   }
 
-  // The slow turn, its own loop: the layout settles and stops, the turn
-  // goes on. With music it follows the music: busier passages turn it faster
-  // and every kick gives it a nudge, quiet ones fall back to the slow turn.
-  // Only the positions turn, the names stay upright. None with reduced motion.
-  let angle = $state(0);
-  /** The turn loop's frame time, for the animations drawn per frame (the snap). */
-  let clock = $state(performance.now());
-  /** The clock, moved on only every SLOW_MS: for what need not follow every frame. */
-  let slowClock = $state(performance.now());
-  $effect(() => {
-    if (reducedMotion) return;
-
-    const resting = (2 * Math.PI) / TURN_MS;
-    const nudge = (TURN_KICK * 2 * Math.PI) / 60_000;
-    let last = performance.now();
-    let lastSlow = 0;
-    let request = 0;
-    const turn = (now) => {
-      request = requestAnimationFrame(turn);
-      const dt = now - last;
-      // A frame of its own only every FRAME_MS: the angle moves by however
-      // long it was, so the turn keeps its speed.
-      if (dt < FRAME_MS - 1) return;
-      last = now;
-
-      // kick, mid and bass stay 0 while the graph is not listening.
-      const energy = Math.min(1, (mid + bass) / 1.5);
-      const speed = resting * (1 + TURN_ENERGY * energy) + nudge * kick;
-      angle = (angle + speed * dt) % (2 * Math.PI);
-      clock = now;
-      if (now - lastSlow >= SLOW_MS) {
-        lastSlow = now;
-        slowClock = now;
-      }
-    };
-    request = requestAnimationFrame(turn);
-
-    return () => cancelAnimationFrame(request);
-  });
-
-  // What the drawing reads, turned in 3D; `frame` is what makes it re-read after
-  // a step of the layout.
-  const drawn = $derived.by(() => {
-    void frame;
-    const zoom = 1 + CAMERA_KICK * kick;
-    const nodes = [...sim.values()];
-    const reach = reachOf(nodes, width, height);
-    return nodes.map((node) => {
-      // The requester is drawn at their place outright, not where the
-      // physics has got them to: gliding after a fast turn, they trailed it
-      // by hundreds of pixels on a busy song.
-      const at = node.centre ? { ...node, ...requesterPlace(angle, width, height) } : node;
-      const shown = projected(at, angle, width, height, zoom, reach);
-      if (!node.centre || reducedMotion) return shown;
-
-      // The requester's wobble: a slow, small circle round the middle, so
-      // the still point still breathes.
-      const turn = (clock / CENTRE_WOBBLE_MS) * 2 * Math.PI;
-      return { ...shown, x: shown.x + CENTRE_WOBBLE * Math.cos(turn), y: shown.y + CENTRE_WOBBLE * Math.sin(1.3 * turn) };
-    });
-  });
-  const at = $derived(new Map(drawn.map((node) => [node.id, node])));
-  // The requester is always the biggest on the wall: close to the camera,
-  // a little bigger on top, and never under REQUESTER_MIN_SCALE nor under
-  // REQUESTER_LEAD times the biggest anyone else is drawn, however crowded
-  // the wall (fitScale shrinks everyone in a crowd).
-  const requesterScale = $derived.by(() => {
-    let biggest = 0;
-    for (const node of drawn) if (node.id !== requester) biggest = Math.max(biggest, node.depth * fit);
-    const own = (at.get(requester)?.depth ?? 1) * fit * REQUESTER_SCALE;
-    return Math.max(own, REQUESTER_MIN_SCALE, biggest * REQUESTER_LEAD);
-  });
-  // Back to front, so the near side is drawn over the far one.
-  // Re-sorted only every SLOW_MS (and when people come or go): sorting every
-  // frame reordered the page whenever two people passed each other.
-  const byDepth = $derived.by(() => {
-    void slowClock;
-    const where = untrack(() => at);
-    return [...people].sort((a, b) => (where.get(a.id)?.depth ?? 0) - (where.get(b.id)?.depth ?? 0));
-  });
-  const crowded = $derived(people.length > CROWD);
-
   /**
    * How visible something at this depth is: whole on the near side, fading
    * towards the back, never below FADE_FLOOR so nobody vanishes.
@@ -688,343 +576,422 @@
   function fadeOf(depth) {
     return Math.min(1, Math.max(FADE_FLOOR, FADE_MIDDLE + (depth - 1) * FADE_PER_DEPTH));
   }
-  const crewLabels = $derived(
-    (taste?.crews ?? [])
-      .filter((crew) => crew.name)
-      .map((crew) => ({ crew, centre: crewLabelAt(drawn, crew.members.filter((id) => crewOf.get(id) === crew.id)) }))
-      .filter((label) => label.centre),
-  );
+
+  // ---- What the frame loop reads, gathered whenever it changes. Reading
+  // reactive values sixty times a second, a few hundred per frame, cost more
+  // than drawing; this runs only when presence, the taste map, a flash, a cut,
+  // someone's drawing or the emoji turn change.
+  /** @type {any} */
+  let world = null;
+  /** A drawing as plain data with its content as a key, copied once per drawing. */
+  const plainDrawings = new WeakMap();
+  function plainDrawing(doc) {
+    let plain = plainDrawings.get(doc);
+    if (!plain) {
+      const copy = $state.snapshot(doc);
+      plain = { doc: copy, json: JSON.stringify(copy) };
+      plainDrawings.set(doc, plain);
+    }
+    return plain;
+  }
+  $effect(() => {
+    const info = new Map();
+    for (const person of wallPeople) {
+      const crew = crewOf.get(person.id);
+      const mark = markOf(person.id);
+      const doc = drawings[person.id];
+      info.set(person.id, {
+        fill: colorOf(crew),
+        halo: crew ? colorOf(crew) : null,
+        glows: glowing.has(person.id),
+        weight: ADMIN_ROLES.has(person.role) || glowing.has(person.id) ? 700 : 400,
+        nameScale: nameScale(person.id),
+        // Everything after the name, one at a time: their labels, then a
+        // badge (no award emoji; the people list's award line has those).
+        before: '',
+        after: emojiText(person),
+        mark,
+        drawing: doc ? plainDrawing(doc) : null,
+      });
+    }
+    world = {
+      people: wallPeople.map((person) => ({ id: person.id, name: person.name, role: person.role, away: !!person.away })),
+      online: new Set(onWall),
+      info,
+      edges: edges.map((edge) => ({
+        a: edge.a,
+        b: edge.b,
+        weight: edge.weight,
+        key: edgeKey(edge.a, edge.b),
+        hot: glowing.has(edge.a) && glowing.has(edge.b),
+        crewColour: crewLinkColor(edge),
+      })),
+      requester,
+      glowing: new Set(glowing),
+      awards: awards.map((award) => ({ userIds: [...award.userIds] })),
+      fit,
+      labelBudget,
+      // Not the crew the wall centres on, the requester's: the people list
+      // names it, in its colour, above its members.
+      crews: (taste?.crews ?? [])
+        .filter((crew) => crew.name && !(requester && crew.id === crewOf.get(requester)))
+        .map((crew) => ({
+          id: crew.id,
+          name: crew.name,
+          color: colorOf(crew.id),
+          members: crew.members.filter((id) => crewOf.get(id) === crew.id),
+        })),
+      songs: new Map([...songs].map(([id, song]) => [id, { title: song.title, artPath: song.artPath }])),
+      flashes: new Map(flashes),
+      cuts: new Map(cuts),
+      shudders: new Map(shudders),
+      listening,
+      audio,
+      playing,
+    };
+  });
+
+  // ---- The frame loop: everything that moves, drawn straight to the canvas.
+
+  /** @type {HTMLCanvasElement | undefined} */
+  let canvas = $state();
+  /** The slow turn (with music it follows the music: busier passages turn it faster, every kick nudges it). */
+  let angle = 0;
+  /** Back to front, every SLOW_MS. */
+  let order = [];
+  let orderedFor = null;
+  let lastSlow = -Infinity;
+  // Where each dot's transitions are: its colour, its size, someone leaving,
+  // a link's colour, and when someone's drawing started drawing itself in.
+  /** @type {Map<string, number[]>} */
+  const fills = new Map();
+  /** @type {Map<string, number>} */
+  const radii = new Map();
+  /** @type {Map<string, number>} */
+  const leaving = new Map();
+  /** @type {Map<string, number[]>} */
+  const linkColors = new Map();
+  /** @type {Map<string, {drawing: object, started: number | null, key: string}>} */
+  const drawIns = new Map();
+  /** A drawing's own key for its sprite, by its content. */
+  const drawingKeys = new Map();
+  let drawingCount = 0;
+  const nameFades = new Fader(reducedMotion ? 0 : LABEL_FADE_MS);
+  const crewFades = new Fader(reducedMotion ? 0 : FADE_MS);
+  const cardFades = new Fader(reducedMotion ? 0 : FADE_MS);
+  const parsed = new Map();
+  /** A CSS colour as [r, g, b, a], parsed once. */
+  const colour = (css) => {
+    let value = parsed.get(css);
+    if (!value) {
+      value = parseColor(css);
+      parsed.set(css, value);
+    }
+    return value;
+  };
+
+  /** Moves a remembered value towards target, starting there the first time. */
+  function towards(map, key, target, k) {
+    const current = map.get(key);
+    if (current === undefined) {
+      map.set(key, Array.isArray(target) ? [...target] : target);
+      return map.get(key);
+    }
+    if (Array.isArray(target)) {
+      for (let i = 0; i < 4; i++) current[i] += (target[i] - current[i]) * k;
+      return current;
+    }
+    const next = current + (target - current) * k;
+    map.set(key, next);
+    return next;
+  }
+
+  /**
+   * Someone's drawing for the canvas, and when it started drawing itself in:
+   * when it first appears, or when they draw a new one (by its content, so
+   * the same drawing sent again does not draw itself in again).
+   */
+  function drawingFor(id, drawing, now) {
+    if (!drawing) {
+      drawIns.delete(id);
+      return null;
+    }
+    let entry = drawIns.get(id);
+    if (!entry || entry.json !== drawing.json) {
+      let key = drawingKeys.get(drawing.json);
+      if (!key) {
+        key = `d${++drawingCount}`;
+        drawingKeys.set(drawing.json, key);
+      }
+      entry = { drawing: drawing.doc, json: drawing.json, key, started: reducedMotion ? null : now };
+      drawIns.set(id, entry);
+    }
+    return entry;
+  }
+
+  /** Everything at once, every frame. */
+  function frameTick(now, painter, last) {
+    const dtMs = Math.min(100, now - last.at);
+    last.at = now;
+    const dt = dtMs / 1000;
+    const w = world;
+    if (!width || !height || !w) return;
+
+    // The music.
+    if (w.listening) {
+      const levels = w.audio.levels(now, w.playing);
+      const hit =
+        levels.beat ||
+        (levels.bass > bassAverage * KICK_RATIO && levels.bass > KICK_FLOOR && now - lastKick > KICK_COOLDOWN_MS);
+      bassAverage += (levels.bass - bassAverage) * KICK_AVERAGE_FOLLOW;
+      if (hit) lastKick = now;
+      kick = kickLevel(kick, hit ? 1 : 0, dt);
+      mid += (levels.mid - mid) * MID_FOLLOW;
+      // Squared, so the loud moments stand out from a bass that is always there.
+      bass = levels.bass * levels.bass;
+      if (hit) push();
+    } else {
+      kick = 0;
+      mid = 0;
+      bass = 0;
+    }
+
+    // The turn, and the layout at the very same angle the drawing uses.
+    if (!reducedMotion) {
+      const energy = Math.min(1, (mid + bass) / 1.5);
+      const speed = ((2 * Math.PI) / TURN_MS) * (1 + TURN_ENERGY * energy) + ((TURN_KICK * 2 * Math.PI) / 60_000) * kick;
+      angle = (angle + speed * dtMs) % (2 * Math.PI);
+    } else if (now - lastSlow < SLOW_MS) {
+      // Nothing moves: a still picture, kept up to date a few times a second.
+      return;
+    }
+
+    const nodes = [...sim.values()];
+    if (running) {
+      const moved = step(nodes, w.edges, width, height, angle);
+      // The playing song's requester and group follow the camera as the map
+      // turns, so while there is one the layout keeps moving with it.
+      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre || node.front)) running = false;
+    }
+
+    // Turned in 3D. The requester is drawn at their place outright, with a
+    // slow small wobble, not where the physics has got them to.
+    const zoom = 1 + CAMERA_KICK * kick;
+    const reach = reachOf(nodes, width, height);
+    const shown = nodes.map((node) => {
+      const at = node.centre ? { ...node, ...requesterPlace(angle, width, height) } : node;
+      const point = projected(at, angle, width, height, zoom, reach);
+      if (!node.centre || reducedMotion) return point;
+      const turn = (now / CENTRE_WOBBLE_MS) * 2 * Math.PI;
+      return { ...point, x: point.x + CENTRE_WOBBLE * Math.cos(turn), y: point.y + CENTRE_WOBBLE * Math.sin(1.3 * turn) };
+    });
+    const at = new Map(shown.map((point) => [point.id, point]));
+
+    // The requester is always the biggest on the wall.
+    const { requester, fit } = w;
+    let biggest = 0;
+    for (const point of shown) if (point.id !== requester) biggest = Math.max(biggest, point.depth * fit);
+    const requesterScale = Math.max(
+      (at.get(requester)?.depth ?? 1) * fit * REQUESTER_SCALE,
+      REQUESTER_MIN_SCALE,
+      biggest * REQUESTER_LEAD,
+    );
+
+    if (now - lastSlow >= SLOW_MS || orderedFor !== w) {
+      lastSlow = now;
+      orderedFor = w;
+      labelled = namesAt(now, at, w);
+      order = [...w.people].sort((a, b) => (at.get(a.id)?.depth ?? 0) - (at.get(b.id)?.depth ?? 0));
+    }
+
+    const inset = 1.5 * remPx();
+    const opacity = w.listening ? 0.35 + 0.65 * Math.min(1, mid * 1.5) : 1;
+    const clockMs = Date.now();
+
+    // Crew names, at the middle of their people; a colour change cross-fades.
+    const crewsNow = new Map();
+    for (const crew of w.crews) {
+      const centre = crewLabelAt(shown, crew.members);
+      if (centre) {
+        crewsNow.set(`${crew.id}:${crew.name}:${crew.color}`, { text: crew.name, x: centre.x, y: centre.y, color: crew.color });
+      }
+    }
+    const crewLabels = crewFades.update(crewsNow, dtMs).map(({ item, alpha }) => ({ ...item, alpha }));
+
+    // Links and the cards of the songs that made the new ones.
+    const linkK = approach(dt, LINK_SECONDS);
+    const cardsNow = new Map();
+    const links = [];
+    for (const edge of w.edges) {
+      const a = at.get(edge.a);
+      const b = at.get(edge.b);
+      if (!a || !b) continue;
+      const { key, hot, crewColour } = edge;
+      const flash = w.flashes.get(key);
+      const target = hot
+        ? [29, 185, 84, 0.7]
+        : flash
+          ? [255, 255, 255, 0.85]
+          : crewColour
+            ? colour(crewColour)
+            : [255, 255, 255, 0.6];
+      const base = towards(linkColors, key, target, linkK);
+      const until = w.shudders.get(key);
+      const shudder = until && !reducedMotion ? shudderColor(base, now - (until - SHUDDER_MS)) : null;
+      const color = shudder ?? (flash && !reducedMotion ? flashColor(base, accent, clockMs - (flash.until - FLASH_MS)) : base);
+      const depth = (a.depth + b.depth) / 2;
+      links.push({
+        key,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        width: linkWidth(edge.weight, depth) + (hot ? 2 * kick : 0),
+        alpha: opacity * linkStrength(edge.weight) * fadeOf(depth),
+        color,
+      });
+      const song = flash && w.songs.get(flash.trackId);
+      if (song) {
+        cardsNow.set(key, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, scale: depth, title: song.title, artPath: song.artPath, prefix: '' });
+      }
+    }
+
+    // Cut links snapping back, with the song that cut them.
+    const cutsNow = [];
+    for (const [key, cut] of w.cuts) {
+      const a = at.get(cut.a);
+      const b = at.get(cut.b);
+      if (!a || !b) continue;
+      const t = Math.min(1, Math.max(0, (now - cut.started) / CUT_MS));
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const snap =
+        !reducedMotion && t < 1
+          ? {
+              alpha: 1 - t,
+              lines: [
+                [a.x, a.y, a.x + (mx - a.x) * (1 - t), a.y + (my - a.y) * (1 - t)],
+                [b.x, b.y, b.x + (mx - b.x) * (1 - t), b.y + (my - b.y) * (1 - t)],
+              ],
+            }
+          : null;
+      cutsNow.push({ key: `cut:${key}`, snap });
+      const song = w.songs.get(cut.trackId);
+      if (song && (reducedMotion || t >= CUT_COVER_AFTER)) {
+        cardsNow.set(`cut:${key}`, {
+          x: mx,
+          y: my,
+          scale: (a.depth + b.depth) / 2,
+          title: song.title,
+          artPath: song.artPath,
+          prefix: '👎 ',
+        });
+      }
+    }
+    const cards = new Map(cardFades.update(cardsNow, dtMs).map(({ key, item, alpha }) => [key, { ...item, alpha }]));
+    for (const link of links) {
+      link.card = cards.get(link.key) ?? null;
+      cards.delete(link.key);
+    }
+    for (const cut of cutsNow) {
+      cut.card = cards.get(cut.key) ?? null;
+      cards.delete(cut.key);
+    }
+    // Cards whose link has just gone still fade out, last.
+    for (const card of cards.values()) cutsNow.push({ snap: null, card });
+
+    // People, back to front, and their names.
+    const namesNow = new Map();
+    const fillK = approach(dt, FILL_SECONDS);
+    const sizeK = w.listening ? 1 : approach(dt, SIZE_SECONDS);
+    const awayK = approach(dt, AWAY_SECONDS);
+    const pulse = reducedMotion ? 0 : easeInOut(1 - Math.abs(((now % PULSE_MS) / PULSE_MS) * 2 - 1));
+    const peopleNow = [];
+    const named = new Map();
+    for (const person of order) {
+      const point = at.get(person.id);
+      const info = w.info.get(person.id);
+      if (!point || !info) continue;
+      const glows = info.glows;
+      const avatar = drawingFor(person.id, info.drawing, now);
+      const r = towards(radii, person.id, radiusOf(glows) + (avatar ? AVATAR_GROWTH : 0), sizeK);
+      const fill = towards(fills, person.id, colour(info.fill), fillK);
+      const away = towards(leaving, person.id, person.away ? AWAY_DIM : 1, awayK);
+      const scale = person.id === requester ? requesterScale : point.depth * fit;
+      const entry = {
+        id: person.id,
+        name: person.name,
+        x: point.x,
+        y: point.y,
+        scale,
+        alpha: fadeOf(point.depth) * away,
+        r,
+        fill: toCss(fill),
+        glow: glows ? pulse : null,
+        avatar,
+        label: null,
+      };
+      peopleNow.push(entry);
+
+      if (labelled.has(person.id)) {
+        const size = NAME_SIZE * info.nameScale * remPx();
+        const { before, after, halo, weight, mark } = info;
+        namesNow.set(person.id, {
+          key: `${person.id}|${person.name}|${before}|${after}|${halo}|${weight}|${size}`,
+          name: person.name,
+          before,
+          after,
+          halo,
+          weight,
+          size,
+          from: mark.from,
+          to: mark.to,
+          angle: mark.angle - 90,
+          y: 12 + 10 * info.nameScale + (avatar ? AVATAR_GROWTH : 0),
+        });
+      }
+      named.set(person.id, entry);
+    }
+    for (const { key, item, alpha } of nameFades.update(namesNow, dtMs)) {
+      const entry = named.get(key);
+      if (entry) entry.label = { ...item, alpha };
+    }
+
+    painter.draw({ inset, now, accent: toCss(accent), crewLabels, links, cuts: cutsNow, people: peopleNow });
+  }
+
+  $effect(() => {
+    if (!canvas) return undefined;
+    const painter = createPainter(canvas);
+    const resize = () => painter.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+    resize();
+    window.addEventListener('resize', resize);
+    const last = { at: performance.now() };
+    const stop = onFrame((now) => frameTick(now, painter, last));
+    return () => {
+      stop();
+      window.removeEventListener('resize', resize);
+    };
+  });
 </script>
 
-<!-- A song at the middle of a link: its cover (when it has one) above its
-     title, as near or far as the link itself. A new link shows the song that
-     made it; a cut one, after a thumbs down, the song that broke it. -->
-{#snippet songAt(song, a, b, prefix)}
-  <g
-    class="because"
-    transform="translate({(a.x + b.x) / 2} {(a.y + b.y) / 2}) scale({(a.depth + b.depth) / 2})"
-    transition:fade
-  >
-    {#if song.artPath}
-      <image
-        href={song.artPath}
-        x={-COVER_SIZE / 2}
-        y={-COVER_SIZE - COVER_GAP}
-        width={COVER_SIZE}
-        height={COVER_SIZE}
-        clip-path="url(#because-cover)"
-        preserveAspectRatio="xMidYMid slice"
-      />
-      <rect class="cover-edge" x={-COVER_SIZE / 2} y={-COVER_SIZE - COVER_GAP} width={COVER_SIZE} height={COVER_SIZE} rx={COVER_ROUND} />
-    {/if}
-    <text y={-6}>{#if prefix}<tspan class="thumb">{prefix}</tspan>{/if}{song.title}</text>
-  </g>
-{/snippet}
-
-<div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
-  {#if width && height}
-    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true" class:listening class:crowded>
-      <!-- Everyone's own mark (lib/mark.js), the gradient their name is
-           written in, here and on their phone: how someone finds themselves.
-           CSS angles start at the top and SVG's at the left, hence the -90. -->
-      <defs>
-        <!-- The rounded corners of a new link's cover. -->
-        <clipPath id="because-cover">
-          <rect x={-COVER_SIZE / 2} y={-COVER_SIZE - COVER_GAP} width={COVER_SIZE} height={COVER_SIZE} rx={COVER_ROUND} />
-        </clipPath>
-        {#each people as person (person.id)}
-          {@const mark = markOf(person.id)}
-          <linearGradient id="mark-{person.id}" gradientTransform="rotate({mark.angle - 90} 0.5 0.5)">
-            <stop offset="0" stop-color={mark.from} />
-            <stop offset="1" stop-color={mark.to} />
-          </linearGradient>
-        {/each}
-      </defs>
-
-      <!-- Keyed by the name too: a renamed crew's old name fades out as the
-           new one fades in, in the crew's colour, at the same place. -->
-      {#each crewLabels as { crew, centre } (`${crew.id}:${crew.name}`)}
-        <text class="crew" x={centre.x} y={centre.y} fill={colorOf(crew.id)} transition:fade>{crew.name}</text>
-      {/each}
-
-      {#each edges as edge (edgeKey(edge.a, edge.b))}
-        {@const a = at.get(edge.a)}
-        {@const b = at.get(edge.b)}
-        {@const flash = flashes.get(edgeKey(edge.a, edge.b))}
-        {#if a && b}
-          <line
-            class="link"
-            class:flash={!!flash}
-            class:hot={glowing.has(edge.a) && glowing.has(edge.b)}
-            x1={a.x}
-            y1={a.y}
-            x2={b.x}
-            y2={b.y}
-            stroke-width={linkWidth(edge.weight, (a.depth + b.depth) / 2) +
-              (glowing.has(edge.a) && glowing.has(edge.b) ? 2 * kick : 0)}
-            class:shudder={!reducedMotion && shudders.has(edgeKey(edge.a, edge.b))}
-            stroke-opacity={linkOpacity * linkStrength(edge.weight) * fadeOf((a.depth + b.depth) / 2)}
-            style:stroke={flash || (glowing.has(edge.a) && glowing.has(edge.b)) ? null : crewLinkColor(edge)}
-          />
-          {#if flash && songs.get(flash.trackId)}
-            <!-- The song that made the link: its cover above its title, at the
-                 link's middle, as near or far as the link itself. -->
-            {@render songAt(songs.get(flash.trackId), a, b, '')}
-          {/if}
-        {/if}
-      {/each}
-
-      <!-- A link a downvote cut: it snaps red in the middle, its halves pull
-           back to their dots and fade, and the downvoted song shows at the
-           break with a thumbs down. -->
-      {#each [...cuts] as [key, cut] (key)}
-        {@const a = at.get(cut.a)}
-        {@const b = at.get(cut.b)}
-        {#if a && b}
-          {@const t = Math.min(1, Math.max(0, (clock - cut.started) / CUT_MS))}
-          {#if !reducedMotion && t < 1}
-            {@const mx = (a.x + b.x) / 2}
-            {@const my = (a.y + b.y) / 2}
-            <line class="snap" x1={a.x} y1={a.y} x2={a.x + (mx - a.x) * (1 - t)} y2={a.y + (my - a.y) * (1 - t)} stroke-opacity={1 - t} />
-            <line class="snap" x1={b.x} y1={b.y} x2={b.x + (mx - b.x) * (1 - t)} y2={b.y + (my - b.y) * (1 - t)} stroke-opacity={1 - t} />
-          {/if}
-          <!-- The snap first, then the song: drawn at once, the cover hid the
-               break it sits on. -->
-          {#if songs.get(cut.trackId) && (reducedMotion || t >= CUT_COVER_AFTER)}
-            {@render songAt(songs.get(cut.trackId), a, b, '👎 ')}
-          {/if}
-        {/if}
-      {/each}
-
-      {#each byDepth as person (person.id)}
-        {@const node = at.get(person.id)}
-        {#if node}
-          {@const drawn = !!drawings[person.id]}
-          {@const r = radiusOf(glowing.has(person.id)) + (drawn ? AVATAR_GROWTH : 0)}
-          <!-- Scaled and faded by its depth: dot, glow and name shrink and dim
-               together towards the back; and all of it by the room each
-               person has on the wall. -->
-          <g
-            class="person"
-            class:glow={glowing.has(person.id)}
-            class:admin={ADMIN_ROLES.has(person.role)}
-            class:away={person.away}
-            transform="translate({node.x} {node.y}) scale({person.id === requester ? requesterScale : node.depth * fit})"
-            style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
-          >
-            <circle {r} fill={colorOf(crewOf.get(person.id))} />
-            {#if drawn && (!crowded || labelled.has(person.id))}
-              <!-- Their own drawing on the dot, ringed in their crew's colour;
-                   it draws itself in when it first appears or changes. In a
-                   crowd only the named wear theirs. -->
-              {#key drawings[person.id]}
-                <g transform="translate({-(r - 2)} {-(r - 2)})">
-                  <Avatar userId={person.id} name={person.name} drawing={drawings[person.id]} px={2 * (r - 2)} animate />
-                </g>
-              {/key}
-            {/if}
-            {#if labelled.has(person.id)}
-              {@const scale = nameScale(person.id)}
-              {@const y = 12 + 10 * scale + (drawn ? AVATAR_GROWTH : 0)}
-              {@const after = badgeText(person)}
-              {@const before = labelText(person)}
-              <!-- Names come and go in a crowd (labelled), so they fade. -->
-              <g class="label" transition:fade={{ duration: reducedMotion || crowded ? 0 : LABEL_FADE_MS }}>
-              <!-- Twice: a wide halo in their crew's colour underneath, and on
-                   top the letters in their own mark with a thin dark edge, so
-                   the gradient stays readable on the glow. As big as they have
-                   been busy. -->
-              {#if crewOf.has(person.id) && !crowded}
-                <text class="halo" {y} style:font-size="{NAME_SIZE * scale}rem" style:stroke={colorOf(crewOf.get(person.id))}
-                  >{#if before}<tspan class="badges" visibility="hidden">{before} </tspan>{/if}{person.name}{#if after}<tspan
-                      class="badges"
-                      visibility="hidden"> {after}</tspan
-                    >{/if}</text
-                >
-              {/if}
-              <!-- The badges smaller than the name and without its edge, so a
-                   row of emoji never outweighs the name it belongs to. -->
-              <text class="name" {y} style:font-size="{NAME_SIZE * scale}rem" style:fill="url(#mark-{person.id})"
-                >{#if before}<tspan class="badges">{before} </tspan>{/if}{person.name}{#if after}<tspan class="badges">
-                    {after}</tspan
-                  >{/if}</text
-              >
-              </g>
-            {/if}
-          </g>
-        {/if}
-      {/each}
-    </svg>
-  {/if}
-</div>
+<div class="sky" bind:clientWidth={width} bind:clientHeight={height}></div>
+<canvas class="graph" bind:this={canvas} aria-hidden="true"></canvas>
 
 <style>
+  /* Measures the room the graph lays itself out in; the canvas covers the
+     whole screen, so dots near the edge can still spill past it, as they did. */
   .sky {
     position: absolute;
     inset: 1.5rem;
+    pointer-events: none;
   }
 
-  svg {
+  .graph {
     position: absolute;
     inset: 0;
-    overflow: visible;
-  }
-
-  /* White across crews; how bright depends on the link's strength (stroke-opacity). */
-  .link {
-    stroke: rgb(255 255 255 / 60%);
-    stroke-linecap: round;
-    transition: stroke 0.6s;
-  }
-
-  .link.hot {
-    stroke: rgb(29 185 84 / 70%);
-  }
-
-  .link.flash {
-    stroke: rgb(255 255 255 / 85%);
-    animation: flash 1s ease-in-out 3;
-  }
-
-  @keyframes flash {
-    50% {
-      stroke: var(--accent);
-    }
-  }
-
-  .because text {
-    fill: #fff;
-    font-size: 1rem;
-    font-style: italic;
-    text-anchor: middle;
-    paint-order: stroke;
-    stroke: rgb(0 0 0 / 70%);
-    stroke-width: 3px;
-  }
-
-  /* Emoji fonts have no italic, so the thumbs down stands upright before the title. */
-  .because .thumb {
-    font-style: normal;
-  }
-
-  /* A cut link's halves, snapping back to their dots. */
-  .snap {
-    stroke: #ff5a5a;
-    stroke-width: 5px;
-    stroke-linecap: round;
-    filter: drop-shadow(0 0 6px #ff3b3b);
-  }
-
-  /* A link a downvote weakened but did not cut: a short red flicker. */
-  .link.shudder {
-    animation: shudder 0.8s ease-out;
-  }
-
-  @keyframes shudder {
-    0%,
-    40% {
-      stroke: #ff5a5a;
-    }
-    20%,
-    60% {
-      stroke: rgb(255 90 90 / 40%);
-    }
-  }
-
-  /* A thin light edge, so a dark cover still stands out from the wall. */
-  .because .cover-edge {
-    fill: none;
-    stroke: rgb(255 255 255 / 70%);
-    stroke-width: 1.5px;
-  }
-
-  /* A crew's name in the middle of its people: large and faint, a watermark
-     behind their dots, links and names, which stay readable over it. */
-  .crew {
-    transition: fill 2s;
-    font-size: 2rem;
-    font-weight: 800;
-    font-style: italic;
-    letter-spacing: 0.04em;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    fill-opacity: 0.45;
-    paint-order: stroke;
-    stroke: rgb(0 0 0 / 35%);
-    stroke-width: 4px;
-  }
-
-  .person text {
-    fill: var(--fg);
-    font-size: 1.05rem;
-    text-anchor: middle;
-    paint-order: stroke;
-    stroke: rgb(0 0 0 / 60%);
-    stroke-width: 3px;
-  }
-
-  .person.admin text {
-    font-weight: 700;
-  }
-
-  /* The crew's colour as a neon glow behind the name. */
-  .person text.halo {
-    fill: none;
-    stroke-opacity: 0.7;
-    stroke-width: 7px;
-    stroke-linejoin: round;
-  }
-
-  /* The letters themselves wear the mark; a thin dark edge keeps them apart from the glow. */
-  .person text.name {
-    stroke: rgb(0 0 0 / 70%);
-    stroke-width: 1.5px;
-  }
-
-  .person text .badges {
-    font-size: 0.7em;
-    stroke: none;
-    fill: #fff;
-  }
-
-  /* A new song's colours come in over two seconds, as the background's do. */
-  .person circle {
-    transition:
-      r 0.6s,
-      fill 2s;
-  }
-
-  /* Following the kick frame by frame: an easing would smear it. */
-  .listening .person circle {
-    transition: fill 2s;
-  }
-
-  /* Just left: still here with their links for a while, dimmed. */
-  .person.away {
-    opacity: 0.4;
-    transition: opacity 0.6s;
-  }
-
-  .person.glow circle {
-    filter: drop-shadow(0 0 6px var(--accent));
-    animation: pulse 1.6s ease-in-out infinite;
-  }
-
-  .person.glow text {
-    font-weight: 700;
-  }
-
-  @keyframes pulse {
-    50% {
-      filter: drop-shadow(0 0 12px var(--accent));
-    }
-  }
-
-
-  @media (prefers-reduced-motion: reduce) {
-    .link.flash,
-    .person.glow circle {
-      animation: none;
-    }
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
   }
 </style>

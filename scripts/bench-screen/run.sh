@@ -6,7 +6,7 @@
 # no Spotify, AI or internet. Results land in OUT (default bench-out/):
 # results.json, a screenshot per variant, and a summary on stdout.
 #
-#   GUESTS=120 LOOKS=smoke,blobs,particles,waterfall scripts/bench-screen/run.sh
+#   GUESTS=120 LOOKS=smoke,blobs,particles,waterfall GPU=1 scripts/bench-screen/run.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,14 +18,22 @@ seconds="${SECONDS_PER_VARIANT:-10}"
 room_port="${ROOM_PORT:-18765}"
 devtools_port="${DEVTOOLS_PORT:-9333}"
 chromium="${CHROMIUM:-chromium}"
+# The GPU, as on the box: without it headless Chromium paints in software, and
+# that, not the page, sets the frame rate. GPU=0 measures in software.
+if [[ "${GPU:-1}" == 1 ]]; then
+	gpu_flags=(--enable-gpu --ignore-gpu-blocklist --use-gl=angle --use-angle=gl-egl)
+else
+	gpu_flags=()
+fi
 
 work="$(mktemp -d)"
 trap 'kill "${room:-}" "${browser:-}" 2>/dev/null || true; wait 2>/dev/null || true; rm -rf "${work}"' EXIT
 
 echo "bench-screen: staging a room with ${guests} guests"
-(cd "${root}" && go run -tags screenshots ./scripts/screenshots -photos=false -serve \
-	-guests "${guests}" -addr "127.0.0.1:${room_port}" -invite-file "${work}/invites.json") \
-	>"${work}/room.log" 2>&1 &
+# Built first and run as itself: under go run, stopping it left the room running.
+(cd "${root}" && go build -tags screenshots -o "${work}/room" ./scripts/screenshots)
+"${work}/room" -photos=false -serve -guests "${guests}" -addr "127.0.0.1:${room_port}" \
+	-invite-file "${work}/invites.json" >"${work}/room.log" 2>&1 &
 room=$!
 
 for _ in $(seq 1 240); do
@@ -37,7 +45,7 @@ done
 
 # A library path meant for this shell's tools would load libraries built
 # against another glibc into Chromium.
-env -u LD_LIBRARY_PATH "${chromium}" --headless=new --user-data-dir="${work}/profile" \
+env -u LD_LIBRARY_PATH "${chromium}" --headless=new --user-data-dir="${work}/profile" "${gpu_flags[@]}" \
 	--remote-debugging-port="${devtools_port}" --autoplay-policy=no-user-gesture-required \
 	about:blank >"${work}/chromium.log" 2>&1 &
 browser=$!
