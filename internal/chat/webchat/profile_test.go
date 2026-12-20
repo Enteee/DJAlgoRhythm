@@ -52,14 +52,15 @@ func TestLabelsOutsideTheRulesAreRefused(t *testing.T) {
 		{"fr", "fr"},
 		{"hi", "music"},
 		{"birthday", "host"},
+		{"she", "they"},
 	} {
 		room.mia.send(t, &clientAction{Type: actionSetTags, Tags: tags})
 		room.mia.awaitError(t, codeInvalidTags)
 	}
 
 	// One from each group, and every language someone speaks, are fine.
-	room.mia.send(t, &clientAction{Type: actionSetTags, Tags: []string{"hi", "bride", "en", "de", "fr", "it"}})
-	room.mia.presenceOf(t, room.mia.self.ID, func(u *wireUser) bool { return len(u.Tags) == 6 })
+	room.mia.send(t, &clientAction{Type: actionSetTags, Tags: []string{"hi", "they", "bride", "en", "de", "fr", "it"}})
+	room.mia.presenceOf(t, room.mia.self.ID, func(u *wireUser) bool { return len(u.Tags) == 7 })
 }
 
 func TestNotChattingRefusesPrivateMessages(t *testing.T) {

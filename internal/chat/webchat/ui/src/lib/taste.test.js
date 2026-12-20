@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardParts, awardText, badgesOf, centredCrew, crewMembership, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
+import { activityOf, awardParts, awardText, badgesOf, centredCrew, newLikes, pairSong, crewMembership, dancingPairs, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -36,7 +36,8 @@ test('badges come in a fixed order and only for people here', () => {
   const badges = badgesOf(people, new Set(['ben']));
 
   // No award emoji: the award line shows who holds them.
-  assert.deepEqual(badges.get('ana'), ['admin']);
+  // Admins wear no badge of their own.
+  assert.deepEqual(badges.get('ana'), []);
   assert.deepEqual(badges.get('ben'), ['playing']);
 });
 
@@ -141,4 +142,70 @@ test('the centred crew is the requester, then their crew', () => {
   assert.deepEqual(centredCrew('cleo', crewOf), ['cleo', 'ana', 'dan']);
   assert.deepEqual(centredCrew('zoe', crewOf), [], 'a requester in no crew centres nobody');
   assert.deepEqual(centredCrew('', crewOf), []);
+});
+
+test('a like is someone new among a song’s supporters, to its requester', () => {
+  const before = { songs: [{ trackId: 't1', requester: 'ana', supporters: ['ana', 'ben'] }, { trackId: 't2', supporters: [] }] };
+  const after = {
+    songs: [
+      { trackId: 't1', requester: 'ana', supporters: ['ana', 'ben', 'cleo'] },
+      { trackId: 't2', supporters: ['dan'] },
+      { trackId: 't3', requester: 'eva', supporters: ['eva', 'finn'] },
+    ],
+  };
+  assert.deepEqual(newLikes(before, after), [
+    { from: 'cleo', to: 'ana', trackId: 't1' },
+    { from: 'finn', to: 'eva', trackId: 't3' },
+  ]);
+  assert.deepEqual(newLikes(null, after), [], 'the first map is not news');
+});
+
+test('dancing together names the pairs the wall joins, strongest first', () => {
+  // A wheel: ana is tied to everyone, the wall gives her only her three
+  // strongest lines, so the weakest of hers is no pair on the line.
+  const taste = {
+    edges: [
+      { a: 'ana', b: 'ben', weight: 4 },
+      { a: 'ana', b: 'cat', weight: 3 },
+      { a: 'ana', b: 'dan', weight: 2 },
+      { a: 'ana', b: 'eve', weight: 1 },
+      { a: 'ben', b: 'gone', weight: 9 },
+    ],
+  };
+  const here = new Set(['ana', 'ben', 'cat', 'dan', 'eve']);
+
+  const pairs = dancingPairs(taste, here, '', false);
+  assert.deepEqual(
+    pairs.map((pair) => pair.userIds),
+    [
+      ['ana', 'ben'],
+      ['ana', 'cat'],
+      ['ana', 'dan'],
+    ],
+    'someone who left dances with nobody, and ana keeps three lines',
+  );
+  assert.equal(pairs[0].kind, 'dancing');
+
+  // While her song plays she keeps one line, as on the wall.
+  assert.deepEqual(
+    dancingPairs(taste, here, 'ana', false).map((pair) => pair.userIds),
+    [['ana', 'ben']],
+  );
+});
+
+test('a dancing pair reads as a sentence with both people', () => {
+  const t = (key, vars) => (key === 'screen.awardDancing' ? `Dancing together: ${vars.a} & ${vars.b}` : key);
+  const parts = awardParts({ kind: 'dancing', userIds: ['ana', 'ben'], count: 2 }, new Map(), t);
+  assert.deepEqual(parts, [{ text: 'Dancing together: ' }, { person: 'ana' }, { text: ' & ' }, { person: 'ben' }]);
+});
+
+test('a pair’s song is the one fewest others stood behind', () => {
+  const songs = new Map([
+    ['hit', { supporters: ['a', 'b', 'c', 'd', 'e'] }],
+    ['niche', { supporters: ['a', 'b'] }],
+    ['mid', { supporters: ['a', 'b', 'c'] }],
+  ]);
+  const hash = (text) => [...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) >>> 0;
+  assert.equal(pairSong(['hit', 'niche', 'mid'], songs, 'a|b', hash), 'niche');
+  assert.equal(pairSong([], songs, 'a|b', hash), null);
 });

@@ -1,7 +1,8 @@
 <script>
   // The taste constellation on the big screen: everyone online as a dot,
   // linked to whoever stood behind the same songs, drifting into crews the
-  // AI names, with the people behind the playing song glowing in the middle.
+  // AI names, with the people behind the playing song glowing; while a
+  // requester's crew plays, only that crew.
   // It spans the whole screen behind the panels (see Screen.svelte); the
   // people list in the right column carries the awards. Read-only, like all
   // of the wall.
@@ -17,10 +18,11 @@
     SETTLED,
     step,
     projected,
-    requesterPlace,
     dislikes,
+    accentOf,
     backbone,
     BACKBONE_PER_PERSON,
+    BACKBONE_REQUESTER,
     reachOf,
     hash,
     fitScale,
@@ -30,6 +32,8 @@
     BADGES,
     badgesOf,
     centredCrew,
+    newLikes,
+    pairSong,
     crewMembership,
     playingRequester,
     playingSupporters,
@@ -40,7 +44,7 @@
   import { createPainter, remPx } from './constellation/render.js';
   import { approach, easeInOut, Fader, flashColor, parseColor, shudderColor, toCss } from './constellation/paint.js';
   import { CYCLE_MS, oneAt } from './cycle.js';
-  import { known } from './tags.js';
+  import { known, pronounOf, PRONOUNS } from './tags.js';
   import { kickLevel } from './visuals/kick.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
@@ -127,7 +131,8 @@
   const cssVar = (name, fallback) =>
     (typeof document !== 'undefined' && getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fallback;
   const dim = cssVar('--dim', '#9aa3b2');
-  const accent = parseColor(cssVar('--accent', '#1db954'));
+  /** The page's accent, for a wall without a cover. */
+  const pageAccent = parseColor(cssVar('--accent', '#1db954'));
 
   /** How far, in px, a dot swells on the kick; the people behind the playing song twice that. */
   const KICK_SWELL = 5;
@@ -139,14 +144,19 @@
    * for the people behind the playing song.
    */
   const KICK_PUSH = 3;
+  /**
+   * While a requester's crew has the wall, a kick is a dance step too: half
+   * the crew hops (px per frame, up) and steps towards or away from the
+   * camera, the other half on the next kick, by their ID.
+   */
+  const KICK_HOP = 4;
+  const KICK_STEP = 5;
+  let beat = 0;
   /** How much bigger the playing song's requester is drawn on top of being close to the camera. */
   const REQUESTER_SCALE = 1.2;
   /** The smallest the requester is ever drawn, and how much bigger than the biggest anyone else. */
   const REQUESTER_MIN_SCALE = 1.3;
   const REQUESTER_LEAD = 1.25;
-  /** How far (px) and how slowly the playing song's requester wobbles round the middle. */
-  const CENTRE_WOBBLE = 10;
-  const CENTRE_WOBBLE_MS = 6000;
   /** How long a cut link's snap takes, and how long the song that cut it stays. */
   const CUT_MS = 1200;
   const CUT_COVER_MS = 3000;
@@ -257,18 +267,28 @@
 
   const online = $derived(new Set(people.map((person) => person.id)));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
-  const allEdges = $derived((taste?.edges ?? []).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b)));
+  // The taste map's links between people on the wall, and a liked link while
+  // its like is on (see visits) even if the map has none, so a visitor always
+  // comes in on a line.
+  const allEdges = $derived.by(() => {
+    const out = (taste?.edges ?? []).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b));
+    const have = new Set(out.map((edge) => edgeKey(edge.a, edge.b)));
+    for (const [key, like] of likeLinks) {
+      if (!have.has(key) && onWall.has(like.a) && onWall.has(like.b)) out.push(like);
+    }
+    return out;
+  });
   // What is drawn and pulled on: a backbone of those (constellation.js), so a
-  // big party is not a hairball. The requester's links to the playing song's
-  // other supporters, and new links while they flash, are always in it; the
-  // supporters' links among themselves only within the budget.
+  // big party is not a hairball. The playing song's requester keeps only
+  // their strongest link (with one to every supporter, the crew was a wheel
+  // round them), and while their crew has the wall, so does everyone: the
+  // crew dances in pairs, where more links pulled it into one lump. New
+  // links are always in it while they flash, and a like's for its visit.
   const edges = $derived(
     backbone(
       allEdges,
-      BACKBONE_PER_PERSON,
-      (edge) =>
-        (glowing.has(edge.a) && glowing.has(edge.b) && (edge.a === requester || edge.b === requester)) ||
-        flashes.has(edgeKey(edge.a, edge.b)),
+      (id) => (id === requester || centred.size ? BACKBONE_REQUESTER : BACKBONE_PER_PERSON),
+      (edge) => flashes.has(edgeKey(edge.a, edge.b)) || likeLinks.has(edgeKey(edge.a, edge.b)),
     ),
   );
   // Only members tied by links to enough of their crew who are here wear it
@@ -284,7 +304,11 @@
   // else, no other names or links. Otherwise everyone. The people list does
   // the same (PeopleBadges.svelte).
   const centred = $derived(new Set(centredCrew(requester, crewOf)));
-  const wallPeople = $derived(centred.size ? people.filter((person) => centred.has(person.id)) : people);
+  // Someone off stage who liked a song of someone on it, or whose song
+  // someone on it liked, comes on for a while (VISIT_MS) to show it.
+  const wallPeople = $derived(
+    centred.size ? people.filter((person) => centred.has(person.id) || visitors.has(person.id)) : people,
+  );
   const onWall = $derived(new Set(wallPeople.map((person) => person.id)));
 
   // The music: the kick drum (held and fading, the same kickLevel the
@@ -309,6 +333,7 @@
   function push() {
     const nodes = [...sim.values()];
     if (nodes.length < 2) return;
+    const dancing = nodes.some((node) => node.centre);
 
     const centres = new Map();
     for (const node of nodes) {
@@ -339,7 +364,12 @@
       node.vx += (dx / length) * strength;
       node.vy += (dy / length) * strength;
       node.vz = (node.vz ?? 0) + (dz / length) * strength;
+      if (dancing && !node.centre && (hash(node.id) + beat) % 2 === 0) {
+        node.vy -= KICK_HOP;
+        node.vz += (hash(node.id) % 4 < 2 ? 1 : -1) * (beat % 4 < 2 ? 1 : -1) * KICK_STEP;
+      }
     }
+    if (dancing) beat++;
 
     wake();
   }
@@ -369,7 +399,9 @@
 
   /** Someone's labels, then their badges, after their name, one at a time. */
   function emojiText(person) {
-    const all = [...known(person.tags).map((label) => label.emoji), ...(badges.get(person.id) ?? []).map((badge) => BADGES[badge])];
+    // Their pronouns stand before the name instead (pronounOf), never taking turns.
+    const labels = known(person.tags).filter((label) => label.group !== PRONOUNS);
+    const all = [...labels.map((label) => label.emoji), ...(badges.get(person.id) ?? []).map((badge) => BADGES[badge])];
     return oneAt(all, cycleStep, hash(person.id)) ?? '';
   }
   // Who has a name on the wall. Everyone, while the wall has room for all
@@ -440,9 +472,8 @@
       }
       node.crew = crewOf.get(person.id);
       node.glow = glowing.has(person.id);
+      // Drawn towards the middle (constellation.js), not held there.
       node.centre = person.id === requester;
-      // The requester's group comes close to the camera with them: their crew.
-      node.front = !!requester && !node.centre && !!crewOf.get(person.id) && crewOf.get(person.id) === crewOf.get(requester);
     }
 
     // A new link moves people too, not only a new person.
@@ -465,6 +496,60 @@
   let flashes = $state(new Map());
   /** @type {Array<{a: string, b: string, trackIds: string[]}> | null} */
   let previousEdges = null;
+
+  // Likes. Every new upvote flashes the line between the two with the song's
+  // cover, linked before or not; and while a crew has the stage, the one of
+  // the two who is not on it comes on for VISIT_MS, then goes again.
+  const VISIT_MS = 10_000;
+  /** Visitors on the wall for a like, until when. */
+  let visitors = $state(new Map());
+  /** The liked links while their likes are on, so a visitor has a line. */
+  let likeLinks = $state(new Map());
+  /** The map the last likes were read against. */
+  let likedTaste = null;
+
+  $effect(() => {
+    const current = taste;
+    untrack(() => noticeLikes(current));
+  });
+
+  /** Flashes the new likes and brings on the visitors they call for. */
+  function noticeLikes(current) {
+    const likes = newLikes(likedTaste, current);
+    likedTaste = current;
+    if (!likes.length) return;
+
+    const now = Date.now();
+    const nextFlashes = new Map(flashes);
+    const nextVisitors = new Map(visitors);
+    const nextLinks = new Map(likeLinks);
+    for (const { from, to, trackId } of likes) {
+      if (!online.has(from) || !online.has(to)) continue;
+      const fromOn = !centred.size || centred.has(from);
+      const toOn = !centred.size || centred.has(to);
+      if (!fromOn && !toOn) continue;
+      const key = edgeKey(from, to);
+      nextFlashes.set(key, { trackId, until: now + FLASH_MS });
+      // A visitor's line carries the song's cover and title for as long as
+      // they are on stage, not only while it flashes.
+      nextLinks.set(key, { a: from, b: to, weight: 1, trackIds: [trackId], until: now + VISIT_MS, visit: !fromOn || !toOn });
+      if (!fromOn) nextVisitors.set(from, now + VISIT_MS);
+      if (!toOn) nextVisitors.set(to, now + VISIT_MS);
+    }
+    flashes = nextFlashes;
+    visitors = nextVisitors;
+    likeLinks = nextLinks;
+
+    setTimeout(() => {
+      const later = Date.now();
+      flashes = new Map([...flashes].filter(([, flash]) => flash.until > later));
+    }, FLASH_MS + 50);
+    setTimeout(() => {
+      const later = Date.now();
+      visitors = new Map([...visitors].filter(([, until]) => until > later));
+      likeLinks = new Map([...likeLinks].filter(([, link]) => link.until > later));
+    }, VISIT_MS + 50);
+  }
 
   $effect(() => {
     const current = taste?.edges ?? [];
@@ -608,7 +693,7 @@
         nameScale: nameScale(person.id),
         // Everything after the name, one at a time: their labels, then a
         // badge (no award emoji; the people list's award line has those).
-        before: '',
+        before: pronounOf(person.tags)?.emoji ?? '',
         after: emojiText(person),
         mark,
         drawing: doc ? plainDrawing(doc) : null,
@@ -625,6 +710,10 @@
         key: edgeKey(edge.a, edge.b),
         hot: glowing.has(edge.a) && glowing.has(edge.b),
         crewColour: crewLinkColor(edge),
+        // While a crew has the stage, every pair's line carries the song most
+        // their own (pairSong: the fewest supporters of those they share).
+        // The whole room would be all cards.
+        song: centred.size ? pairSong(edge.trackIds, songs, edgeKey(edge.a, edge.b), hash) : null,
       })),
       requester,
       glowing: new Set(glowing),
@@ -643,11 +732,15 @@
         })),
       songs: new Map([...songs].map(([id, song]) => [id, { title: song.title, artPath: song.artPath }])),
       flashes: new Map(flashes),
+      visits: new Map([...likeLinks].filter(([, link]) => link.visit).map(([key, link]) => [key, link.trackIds[0]])),
       cuts: new Map(cuts),
       shudders: new Map(shudders),
       listening,
       audio,
       playing,
+      // The cover's accent, for the playing song's links, the glow and a new
+      // link's flash: the app's own green clashed with every cover.
+      accent: palette ? [...accentOf(palette), 1] : pageAccent,
     };
   });
 
@@ -735,6 +828,7 @@
     last.at = now;
     const dt = dtMs / 1000;
     const w = world;
+    const accent = w?.accent ?? pageAccent;
     if (!width || !height || !w) return;
 
     // The music.
@@ -768,23 +862,16 @@
 
     const nodes = [...sim.values()];
     if (running) {
-      const moved = step(nodes, w.edges, width, height, angle);
-      // The playing song's requester and group follow the camera as the map
-      // turns, so while there is one the layout keeps moving with it.
-      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre || node.front)) running = false;
+      const moved = step(nodes, w.edges, width, height, angle, now);
+      // A requester's crew drifts and swirls round them: never still.
+      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre)) running = false;
     }
 
-    // Turned in 3D. The requester is drawn at their place outright, with a
-    // slow small wobble, not where the physics has got them to.
+    // Turned in 3D, everyone where the physics has them: the requester too,
+    // found by being the biggest, not by being held in the middle.
     const zoom = 1 + CAMERA_KICK * kick;
     const reach = reachOf(nodes, width, height);
-    const shown = nodes.map((node) => {
-      const at = node.centre ? { ...node, ...requesterPlace(angle, width, height) } : node;
-      const point = projected(at, angle, width, height, zoom, reach);
-      if (!node.centre || reducedMotion) return point;
-      const turn = (now / CENTRE_WOBBLE_MS) * 2 * Math.PI;
-      return { ...point, x: point.x + CENTRE_WOBBLE * Math.cos(turn), y: point.y + CENTRE_WOBBLE * Math.sin(1.3 * turn) };
-    });
+    const shown = nodes.map((node) => projected(node, angle, width, height, zoom, reach));
     const at = new Map(shown.map((point) => [point.id, point]));
 
     // The requester is always the biggest on the wall.
@@ -828,13 +915,16 @@
       if (!a || !b) continue;
       const { key, hot, crewColour } = edge;
       const flash = w.flashes.get(key);
+      // All from the cover: the playing song's links in its accent, the rest
+      // in their crew's colour (the cover's too), and a link across crews in
+      // the accent, fainter.
       const target = hot
-        ? [29, 185, 84, 0.7]
+        ? [...accent.slice(0, 3), 0.75]
         : flash
           ? [255, 255, 255, 0.85]
           : crewColour
             ? colour(crewColour)
-            : [255, 255, 255, 0.6];
+            : [...accent.slice(0, 3), 0.45];
       const base = towards(linkColors, key, target, linkK);
       const until = w.shudders.get(key);
       const shudder = until && !reducedMotion ? shudderColor(base, now - (until - SHUDDER_MS)) : null;
@@ -850,7 +940,8 @@
         alpha: opacity * linkStrength(edge.weight) * fadeOf(depth),
         color,
       });
-      const song = flash && w.songs.get(flash.trackId);
+      const trackId = flash?.trackId ?? w.visits.get(key) ?? edge.song;
+      const song = trackId && w.songs.get(trackId);
       if (song) {
         cardsNow.set(key, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, scale: depth, title: song.title, artPath: song.artPath, prefix: '' });
       }

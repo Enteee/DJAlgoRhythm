@@ -40,28 +40,42 @@ const REST_SHRINK = 0.25;
 const BORDER_PULL = 0.008;
 const BORDER_LINKED = 0.75;
 /**
- * Pull towards the camera for the playing song's group (node.front: its
- * supporters and the requester's crew), in the camera's own frame, so they
- * stay in front as the map turns; and how close, as a share of the map's
- * depth. The requester themself is closer still (REQUESTER_FRONT).
+ * Pull towards the camera for the playing song's supporters (node.glow), in
+ * the camera's own frame, so they stay in front as the map turns; and how
+ * close, as a share of the map's depth.
  */
 const GLOW_PULL = 0.03;
 const GROUP_FRONT = 0.55;
 /**
- * The requester's group floats round them, by physics of its own: nothing
- * outside the group pulls or pushes its members (their links to the rest
- * of the room drew them out to the border, off to one side of the
- * requester), and each is drawn to its own slot, evenly spaced on a ring
- * round the requester in the camera's plane. The ring is this far out (a
- * share of the map's height from its middle to its edge, wider by the
- * screen's shape), held this firmly, and turns this much slower than the
- * map, so the group drifts round the requester as the wall turns.
+ * While a requester's crew has the wall (someone is node.centre), the whole
+ * crew is shifted, alike, towards the middle of the map this hard: a crew
+ * shown on its own otherwise stayed wherever it had stood in the whole room,
+ * off to one side. A shift of everyone, not a pull on anyone: nobody is held.
  */
-const ORBIT_RADIUS = 0.42;
-const ORBIT_PULL = 0.02;
-const ORBIT_DRIFT = 0.5;
-/** How close to the camera the playing song's requester is held, as a share of the map's depth. */
-const REQUESTER_FRONT = 0.85;
+const CENTRE_PULL = 0.02;
+/**
+ * While a requester's crew has the wall, it dances instead of settling, in
+ * pairs (one link each): every pair wanders the room together (DRIFT, px per
+ * step² at the reference size, changing over DRIFT_MS with a phase the pair
+ * decides, deepest in z: DRIFT_DEPTH), the crew swirls round the middle of
+ * the map about a tilted axis (SWIRL, SWIRL_AXIS), through the front and
+ * the back, and partners circle each other (PAIR_SWIRL).
+ */
+const DRIFT = 0.45;
+const DRIFT_MS = 14000;
+const SWIRL = 0.1;
+const DRIFT_DEPTH = 2;
+/**
+ * Partners (two people whose one link is to each other, while a crew has the
+ * wall) circle each other about the vertical, passing in front of each other:
+ * this hard, px per step² at the reference size, either way round by their IDs.
+ */
+const PAIR_SWIRL = 0.35;
+const SWIRL_AXIS = (() => {
+  const [x, y, z] = [0.45, 1, 0.25];
+  const length = Math.hypot(x, y, z);
+  return { x: x / length, y: y / length, z: z / length };
+})();
 /** Pull towards a crew's centre for its members. */
 const CREW_PULL = 0.015;
 /** Pull towards the border for whoever has no link, and how far out that border is. */
@@ -180,6 +194,44 @@ export function crewHues(palette, count) {
   }
 
   return hues.slice(0, count);
+}
+
+/** How light (HSL percent) the cover's accent is drawn: bright, for the playing song's links and glow. */
+const ACCENT_LIGHTNESS = 62;
+
+/**
+ * The cover's accent, as [r, g, b]: its most colourful colour, made as
+ * saturated as the crews and a little brighter, for what the wall draws for
+ * the playing song (its supporters' links and glow, a new link's flash), so
+ * those match the cover instead of the app's own green. A grey cover gives
+ * the first fixed crew hue.
+ *
+ * @param {number[][]} palette [[r, g, b], ...]
+ * @returns {number[]}
+ */
+export function accentOf(palette) {
+  let best = null;
+  let most = -1;
+  for (const [r, g, b] of palette) {
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (hueOf([r, g, b]) !== null && chroma > most) {
+      most = chroma;
+      best = [r, g, b];
+    }
+  }
+
+  return hslToRgb(best ? hueOf(best) : CREW_HUES[0], CREW_SATURATION / 100, ACCENT_LIGHTNESS / 100);
+}
+
+/** HSL (hue in degrees, the rest 0–1) to [r, g, b]. */
+function hslToRgb(hue, saturation, lightness) {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = lightness - chroma / 2;
+  const [r, g, b] =
+    hue < 60 ? [chroma, x, 0] : hue < 120 ? [x, chroma, 0] : hue < 180 ? [0, chroma, x] : hue < 240 ? [0, x, chroma] : hue < 300 ? [x, 0, chroma] : [chroma, 0, x];
+
+  return [r, g, b].map((value) => Math.round((value + m) * 255));
 }
 
 /**
@@ -363,14 +415,17 @@ function towardsBorder(node, cx, cy, extent, share, pull) {
 /**
  * Draws the map out towards the edges, in all three dimensions: the linked
  * to an ellipsoid three quarters of the way out (their springs hold their
- * groups together), the unlinked to the border itself. The one exception is
- * whoever asked for the playing song (node.centre): held in the very middle,
- * the still point the wall turns round. The song's other supporters only
- * come towards the viewer, so they are in front wherever they are.
+ * groups together), the unlinked to the border itself. The playing song's
+ * supporters also come towards the viewer, so they are in front wherever
+ * they are. While a requester's crew has the wall, the crew as a whole is
+ * shifted towards the middle (CENTRE_PULL); nobody is held anywhere.
  */
-function anchor(nodes, linked, width, height, angle, place) {
+function anchor(nodes, linked, width, height, angle) {
   const cx = width / 2;
   const cy = height / 2;
+  // With a requester's crew on the wall, how far its middle is off the map's.
+  const middle = nodes.some((node) => node.centre) ? centroid(nodes) : null;
+  const balance = middle && { x: (cx - middle.x) * CENTRE_PULL, y: (cy - middle.y) * CENTRE_PULL, z: -middle.z * CENTRE_PULL };
   const extent = extentOf(width, height);
   const front = extent.z * GROUP_FRONT;
   // The camera's forward direction in the map, at this turn.
@@ -378,7 +433,13 @@ function anchor(nodes, linked, width, height, angle, place) {
   const forwardZ = Math.cos(angle);
 
   for (const node of nodes) {
-    if (place && inGroup(node)) continue;
+    if (balance) {
+      // Everyone alike, so the crew does not lean to one side as the map
+      // turns: a shift of the whole, not a squeeze.
+      node.fx += balance.x;
+      node.fy += balance.y;
+      node.fz += balance.z;
+    }
 
     if (linked.has(node.id)) {
       towardsBorder(node, cx, cy, extent, BORDER_LINKED, BORDER_PULL);
@@ -390,7 +451,7 @@ function anchor(nodes, linked, width, height, angle, place) {
     // and every quarter turn showed it edge on, squeezed into a narrow band
     // down the middle of the wall. As deep as it is wide, it keeps its width
     // at every angle.
-    if (node.glow || node.front) {
+    if (node.glow) {
       const near = (node.x - cx) * forwardX + node.z * forwardZ;
       const pull = (front - near) * GLOW_PULL;
       node.fx += forwardX * pull;
@@ -399,78 +460,62 @@ function anchor(nodes, linked, width, height, angle, place) {
   }
 }
 
-/** Whether a node is the playing song's requester or their group. */
-function inGroup(node) {
-  return !!(node.centre || node.glow || node.front);
+/**
+ * Keeps a requester's crew dancing (see DRIFT): every pair wanders together,
+ * deepest towards and away from the camera, and the crew swirls round the
+ * middle of the map about a tilted axis, through the front and the back.
+ */
+function drift(nodes, edges, now, width, height, scale) {
+  const axis = SWIRL_AXIS;
+  // Partners share a wander, so a pair travels as one.
+  const pairOf = new Map();
+  for (const edge of edges) {
+    const key = edgeKey(edge.a, edge.b);
+    if (!pairOf.has(edge.a)) pairOf.set(edge.a, key);
+    if (!pairOf.has(edge.b)) pairOf.set(edge.b, key);
+  }
+  const middle = { x: width / 2, y: height / 2, z: 0 };
+  for (const node of nodes) {
+    const phase = (hash(pairOf.get(node.id) ?? node.id) % 628) / 100;
+    const t = (now / DRIFT_MS) * 2 * Math.PI + phase;
+    node.fx += Math.sin(t) * DRIFT * scale;
+    node.fy += Math.cos(1.3 * t + phase) * DRIFT * scale;
+    node.fz += Math.sin(0.7 * t + 2 * phase) * DRIFT * DRIFT_DEPTH * scale;
+
+    // The way round: the axis crossed with where they are from the middle.
+    const dx = node.x - middle.x;
+    const dy = node.y - middle.y;
+    const dz = node.z - middle.z;
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance < 1) continue;
+    node.fx += ((axis.y * dz - axis.z * dy) / distance) * SWIRL * scale;
+    node.fy += ((axis.z * dx - axis.x * dz) / distance) * SWIRL * scale;
+    node.fz += ((axis.x * dy - axis.y * dx) / distance) * SWIRL * scale;
+  }
 }
 
 /**
- * The requester's group's own physics (see ORBIT_RADIUS): whatever the rest
- * of the map did to its members is dropped, they push only each other, and
- * each is pulled to its slot on the ring round the requester. Slots go by
- * ID, so a member keeps theirs from one step to the next.
+ * Partners dance round each other (see PAIR_SWIRL): each is pushed round
+ * their shared middle in the floor's plane, so they swap places in depth.
  */
-function float(group, angle, width, height, scale) {
-  const members = group.filter((node) => !node.centre).sort((a, b) => (a.id < b.id ? -1 : 1));
-  for (const node of group) {
-    node.fx = 0;
-    node.fy = 0;
-    node.fz = 0;
+function partners(byId, edges, scale) {
+  for (const edge of edges) {
+    const a = byId.get(edge.a);
+    const b = byId.get(edge.b);
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < 1) continue;
+    const way = hash(edgeKey(edge.a, edge.b)) % 2 ? 1 : -1;
+    // A quarter turn of a→b in the floor's plane.
+    const fx = (-dz / distance) * PAIR_SWIRL * scale * way;
+    const fz = (dx / distance) * PAIR_SWIRL * scale * way;
+    a.fx -= fx;
+    a.fz -= fz;
+    b.fx += fx;
+    b.fz += fz;
   }
-  repel(members, scale);
-
-  const extent = extentOf(width, height);
-  // Behind the requester, on the camera's line of sight, so the ring is
-  // drawn round them.
-  const hub = cameraFront(angle, width, height, extent.z * GROUP_FRONT);
-  const radiusY = extent.y * ORBIT_RADIUS;
-  const radiusX = Math.min(radiusY * (width / height), extent.x * 0.8);
-  // The camera's right in the map at this turn; its up is the map's y.
-  const rightX = Math.cos(angle);
-  const rightZ = Math.sin(angle);
-
-  members.forEach((node, i) => {
-    const slot = (2 * Math.PI * i) / members.length - angle * ORBIT_DRIFT;
-    const across = Math.cos(slot) * radiusX;
-    const target = {
-      x: hub.x + rightX * across,
-      y: hub.y + Math.sin(slot) * radiusY,
-      z: hub.z + rightZ * across,
-    };
-    node.fx += (target.x - node.x) * ORBIT_PULL;
-    node.fy += (target.y - node.y) * ORBIT_PULL;
-    node.fz += (target.z - node.z) * ORBIT_PULL;
-  });
-}
-
-/**
- * Keeps the requester's group still for the camera as the map turns: each
- * step, a member is turned back by exactly as much as the map turned since
- * the last, about the same axis, so where they are drawn does not move with
- * the turn. Left to forces, they trailed the requester's place round a
- * steady turn and hung off one side of them. Everyone else turns with the
- * map. node.turnedAt remembers the angle a member was last seen at.
- */
-function turnWithCamera(node, angle, width) {
-  if (!inGroup(node)) {
-    delete node.turnedAt;
-    return;
-  }
-
-  if (typeof node.turnedAt === 'number' && node.turnedAt !== angle) {
-    const delta = angle - node.turnedAt;
-    const cos = Math.cos(delta);
-    const sin = Math.sin(delta);
-    const dx = node.x - width / 2;
-    const dz = node.z;
-    node.x = width / 2 + dx * cos - dz * sin;
-    node.z = dx * sin + dz * cos;
-    const vx = node.vx;
-    node.vx = vx * cos - node.vz * sin;
-    node.vz = vx * sin + node.vz * cos;
-  }
-
-  node.turnedAt = angle;
 }
 
 /**
@@ -481,8 +526,10 @@ function turnWithCamera(node, angle, width) {
  * @param {Array<{a: string, b: string, weight: number}>} edges only links between the given nodes count
  * @param {number} width
  * @param {number} height
+ * @param {number} [angle] the map's turn, radians
+ * @param {number} [now] ms, for the drift while a requester's crew has the wall
  */
-export function step(nodes, edges, width, height, angle = 0) {
+export function step(nodes, edges, width, height, angle = 0, now = 0) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const linked = new Set();
   for (const edge of edges) {
@@ -499,38 +546,24 @@ export function step(nodes, edges, width, height, angle = 0) {
     node.fx = 0;
     node.fy = 0;
     node.fz = 0;
-    turnWithCamera(node, angle, width);
   }
 
   const scale = scaleOf(width, height, nodes.length);
   repel(nodes, scale);
   springs(byId, edges, scale);
-  crewPull(nodes);
-  // The requester's place at this turn, if anyone holds the middle: their
-  // group circles it.
-  const place = nodes.some((node) => node.centre) ? requesterPlace(angle, width, height) : null;
-  anchor(nodes, linked, width, height, angle, place);
-  if (place) float(nodes.filter(inGroup), angle, width, height, scale);
+  // With a requester on the wall it shows their crew alone, and pulled
+  // together it was one clump on the map's edge, turning round the screen
+  // and dragging the requester with it. Spread out like a whole room instead.
+  if (!nodes.some((node) => node.centre)) crewPull(nodes);
+  anchor(nodes, linked, width, height, angle);
+  if (nodes.some((node) => node.centre)) {
+    drift(nodes, edges, now, width, height, scale);
+    partners(byId, edges, scale);
+  }
 
   const depth = extentOf(width, height).z;
   let moved = 0;
   for (const node of nodes) {
-    if (node.centre) {
-      // Exactly at their place, where they are drawn: gliding there, they
-      // trailed a fast turn and their group with them.
-      const dx = place.x - node.x;
-      const dy = place.y - node.y;
-      const dz = place.z - node.z;
-      node.x = place.x;
-      node.y = place.y;
-      node.z = place.z;
-      node.vx = 0;
-      node.vy = 0;
-      node.vz = 0;
-      moved += Math.hypot(dx, dy, dz);
-      continue;
-    }
-
     node.vx = (node.vx + node.fx) * DAMPING;
     node.vy = (node.vy + node.fy) * DAMPING;
     node.vz = (node.vz + node.fz) * DAMPING;
@@ -614,40 +647,6 @@ const TILT = 0.45;
 const TILT_SWAY = 0.15;
 
 /**
- * The point in the map that projected() draws in the middle of the screen,
- * `distance` towards the camera from the map's middle, at this turn: the
- * playing song's requester's place, so they are close to the camera, and so
- * big, wherever the map has turned.
- *
- * @param {number} angle
- * @param {number} width
- * @param {number} height
- * @param {number} distance px towards the camera
- */
-export function cameraFront(angle, width, height, distance) {
-  const tilt = TILT + TILT_SWAY * Math.sin(angle);
-
-  return {
-    x: width / 2 - distance * Math.sin(angle),
-    y: height / 2 + distance * Math.tan(tilt),
-    z: distance * Math.cos(angle),
-  };
-}
-
-/**
- * Where the playing song's requester belongs at this turn: in the middle of
- * the screen, close to the camera. The physics glides them there, and the
- * drawing puts them there outright, so they never trail a fast turn.
- *
- * @param {number} angle
- * @param {number} width
- * @param {number} height
- */
-export function requesterPlace(angle, width, height) {
-  return cameraFront(angle, width, height, extentOf(width, height).z * REQUESTER_FRONT);
-}
-
-/**
  * How far the map reaches from the middle of the drawing, in all three
  * dimensions: the furthest node, or a floor so a tiny map is not blown up.
  * projected() sets its camera by this, so the perspective fits the map
@@ -714,7 +713,13 @@ export function projected(node, angle, width, height, zoom = 1, reach = extentOf
 }
 
 /** How many links each person may have in the drawn backbone. */
-export const BACKBONE_PER_PERSON = 2;
+export const BACKBONE_PER_PERSON = 3;
+/**
+ * How many the playing song's requester may have: their strongest alone.
+ * With a line to every supporter, the crew the wall shows was a wheel round
+ * them, every song.
+ */
+export const BACKBONE_REQUESTER = 1;
 
 /**
  * The links worth drawing: a backbone that keeps the graph readable however
@@ -733,11 +738,12 @@ export const BACKBONE_PER_PERSON = 2;
  *
  * @template {{a: string, b: string, weight: number}} E
  * @param {E[]} edges
- * @param {number} perPerson
+ * @param {number | ((id: string) => number)} perPerson the same budget for all, or each person's
  * @param {(edge: E) => boolean} [keep]
  * @returns {E[]}
  */
 export function backbone(edges, perPerson, keep = () => false) {
+  const budget = typeof perPerson === 'function' ? perPerson : () => perPerson;
   const sorted = [...edges].sort((x, y) => {
     if (y.weight !== x.weight) return y.weight - x.weight;
     const kx = edgeKey(x.a, x.b);
@@ -768,7 +774,7 @@ export function backbone(edges, perPerson, keep = () => false) {
     degree.set(edge.b, (degree.get(edge.b) ?? 0) + 1);
   };
 
-  const room = (edge) => (degree.get(edge.a) ?? 0) < perPerson && (degree.get(edge.b) ?? 0) < perPerson;
+  const room = (edge) => (degree.get(edge.a) ?? 0) < budget(edge.a) && (degree.get(edge.b) ?? 0) < budget(edge.b);
   const join = (edge) => parent.set(find(edge.a), find(edge.b));
 
   for (const edge of sorted) {

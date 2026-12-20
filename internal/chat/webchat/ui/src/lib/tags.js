@@ -4,7 +4,7 @@
 // labels show in the chat, the people list and on the big screen.
 
 /** The groups, in the order the picker shows them. */
-export const GROUPS = ['vibe', 'love', 'tonight', 'speak'];
+export const GROUPS = ['vibe', 'love', 'pronouns', 'tonight', 'speak'];
 
 /**
  * The languages someone speaks: shown as flags alone, and the one group of
@@ -20,6 +20,10 @@ export const TAGS = [
   { code: 'quiet', emoji: '🔕', group: 'vibe' },
   { code: 'single', emoji: '💘', group: 'love' },
   { code: 'taken', emoji: '💍', group: 'love' },
+  { code: 'she', emoji: '♀️', group: 'pronouns' },
+  { code: 'he', emoji: '♂️', group: 'pronouns' },
+  { code: 'they', emoji: '🟣', group: 'pronouns' },
+  { code: 'any', emoji: '✨', group: 'pronouns' },
   { code: 'birthday', emoji: '🎂', group: 'tonight' },
   { code: 'host', emoji: '🏠', group: 'tonight' },
   { code: 'first', emoji: '🆕', group: 'tonight' },
@@ -53,6 +57,14 @@ export function tagOf(code) {
 /** The labels of a group, in catalog order. */
 export function tagsIn(group) {
   return TAGS.filter((tag) => tag.group === group);
+}
+
+/** The group of someone's pronouns: shown before their name, never taking turns with the rest. */
+export const PRONOUNS = 'pronouns';
+
+/** Someone's pronoun label, or undefined. */
+export function pronounOf(codes) {
+  return known(codes).find((tag) => tag.group === PRONOUNS);
 }
 
 /** Known labels only, in catalog order. */

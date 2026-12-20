@@ -2,19 +2,20 @@
 // people list and the constellation so the two never disagree. Pure, so it
 // can be tested without Svelte.
 
+import { backbone, BACKBONE_PER_PERSON, BACKBONE_REQUESTER, edgeKey } from './constellation.js';
+
 /** Emoji for each badge, in the order they appear after a name. */
 export const BADGES = {
-  admin: '🛡️',
   playing: '🎶',
   trendsetter: '⭐',
   twins: '👯',
+  dancing: '💃',
   bridge: '🌉',
   upvoter: '🙌',
   downvoter: '😴',
 };
 
 const BADGE_ORDER = Object.keys(BADGES);
-const ADMIN_ROLES = new Set(['owner', 'admin']);
 
 /**
  * Who stood behind the playing song: its latest entry's supporters, since a
@@ -65,6 +66,58 @@ export function centredCrew(requester, crewOf) {
 }
 
 /**
+ * The song most their own of those two people share: the one the fewest
+ * people stood behind, so a niche song both loved beats a hit the whole room
+ * did. Ties go by a pick fixed by the pair, so it holds still. Null for none.
+ *
+ * @param {string[]} trackIds the songs the pair shares
+ * @param {Map<string, {supporters?: string[]}>} songs track ID to song
+ * @param {string} pair a key for the pair, for the ties
+ * @param {(text: string) => number} hash
+ * @returns {string | null}
+ */
+export function pairSong(trackIds, songs, pair, hash) {
+  let best = null;
+  let fewest = Infinity;
+  let tie = -1;
+  for (const id of trackIds ?? []) {
+    const count = songs.get(id)?.supporters?.length ?? Infinity;
+    const draw = hash(pair + id);
+    if (count < fewest || (count === fewest && draw > tie)) {
+      best = id;
+      fewest = count;
+      tie = draw;
+    }
+  }
+  return best;
+}
+
+/**
+ * The likes between two taste maps: everyone newly among a song's
+ * supporters, as a like from them to whoever requested it. A song is matched
+ * by its track and requester, so the same track asked for again is its own.
+ * Requesters' own support and songs nobody requested are not likes. The
+ * first map has no "before" and gives none.
+ *
+ * @param {{songs: Array<{trackId: string, requester?: string, supporters?: string[]}>} | null} previous
+ * @param {{songs: Array<{trackId: string, requester?: string, supporters?: string[]}>} | null} current
+ * @returns {Array<{from: string, to: string, trackId: string}>}
+ */
+export function newLikes(previous, current) {
+  if (!previous) return [];
+  const before = new Map((previous.songs ?? []).map((song) => [`${song.trackId}|${song.requester ?? ''}`, new Set(song.supporters ?? [])]));
+  const likes = [];
+  for (const song of current?.songs ?? []) {
+    if (!song.requester) continue;
+    const had = before.get(`${song.trackId}|${song.requester}`) ?? new Set();
+    for (const id of song.supporters ?? []) {
+      if (id !== song.requester && !had.has(id)) likes.push({ from: id, to: song.requester, trackId: song.trackId });
+    }
+  }
+  return likes;
+}
+
+/**
  * The awards whose winners are all here: one who left is not cheered for.
  *
  * @param {{awards: Array<{kind: string, userIds: string[]}>} | null} taste
@@ -75,9 +128,10 @@ export function presentAwards(taste, online) {
 }
 
 /**
- * Each person's badges, in display order: being an admin and standing
- * behind the playing song. Awards are not among them: the award line draws
- * whoever holds one as their chip, under the award's own emoji.
+ * Each person's badges, in display order: standing behind the playing
+ * song. Awards are not among them: the award line draws whoever holds one as
+ * their chip, under the award's own emoji. Admins wear none: they are told
+ * apart by their name (bold on the wall, in the accent on the chips).
  *
  * @param {Array<{id: string, role: string}>} people
  * @param {Set<string>} playing who stood behind the song playing now
@@ -87,7 +141,6 @@ export function badgesOf(people, playing) {
   const out = new Map(people.map((person) => [person.id, new Set()]));
 
   for (const person of people) {
-    if (ADMIN_ROLES.has(person.role)) out.get(person.id).add('admin');
     if (playing.has(person.id)) out.get(person.id).add('playing');
   }
 
@@ -148,6 +201,8 @@ function awardSentence(award, [first, second], songs, t) {
       return t('screen.awardUpvoter', { name: first, count });
     case 'downvoter':
       return t('screen.awardDownvoter', { name: first, count });
+    case 'dancing':
+      return t('screen.awardDancing', { a: first, b: second });
     default:
       return '';
   }
@@ -237,4 +292,32 @@ export function crewMembership(taste, present) {
 export function requesterOf(taste, trackId) {
   if (!trackId) return '';
   return taste?.songs?.find((song) => song.trackId === trackId)?.requester ?? '';
+}
+
+/** How many of the wall's pairs the award line names, strongest first. */
+export const DANCING_PAIRS = 3;
+
+/**
+ * Who dances together: pairs the constellation joins with a line, as entries
+ * for the award line ({kind: 'dancing'}). The same backbone the wall draws
+ * (constellation.js), over the same people: the centred crew while one has
+ * the middle, else everyone here. The wall also draws a new link while it
+ * flashes and a like's for its visit; those come and go too fast for a line
+ * that takes turns, so they are left out. The strongest few only: in a big
+ * room every pair would push the awards off the line.
+ *
+ * @param {{edges?: Array<{a: string, b: string, weight: number}>} | null} taste
+ * @param {Set<string>} onWall who the wall shows
+ * @param {string} requester whoever asked for the playing song, or ''
+ * @param {boolean} crewCentred whether a crew has the middle
+ * @returns {Array<{kind: 'dancing', userIds: string[], count: number}>}
+ */
+export function dancingPairs(taste, onWall, requester, crewCentred, limit = DANCING_PAIRS) {
+  const edges = (taste?.edges ?? []).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b));
+  const drawn = backbone(edges, (id) => (id === requester || crewCentred ? BACKBONE_REQUESTER : BACKBONE_PER_PERSON));
+
+  return [...drawn]
+    .sort((x, y) => y.weight - x.weight || edgeKey(x.a, x.b).localeCompare(edgeKey(y.a, y.b)))
+    .slice(0, limit)
+    .map((edge) => ({ kind: 'dancing', userIds: [edge.a, edge.b], count: Math.round(edge.weight) }));
 }

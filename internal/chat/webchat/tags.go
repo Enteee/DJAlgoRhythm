@@ -16,6 +16,7 @@ import (
 const (
 	tagGroupVibe    = "vibe"
 	tagGroupLove    = "love"
+	tagGroupPronoun = "pronouns"
 	tagGroupTonight = "tonight"
 	tagGroupSpeak   = "speak"
 )
@@ -27,6 +28,7 @@ const tagQuiet = "quiet"
 var tagCatalog = map[string]string{
 	"hi": tagGroupVibe, "music": tagGroupVibe,
 	tagQuiet: tagGroupVibe, "single": tagGroupLove, "taken": tagGroupLove,
+	"she": tagGroupPronoun, "he": tagGroupPronoun, "they": tagGroupPronoun, "any": tagGroupPronoun,
 	"birthday": tagGroupTonight, "host": tagGroupTonight, "first": tagGroupTonight,
 	"far": tagGroupTonight, "driver": tagGroupTonight, "crew": tagGroupTonight,
 	"bride": tagGroupTonight, "groom": tagGroupTonight, "bestman": tagGroupTonight,

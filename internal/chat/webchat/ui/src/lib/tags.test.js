@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { GROUPS, known, TAGS, tagsIn, toggle } from './tags.js';
+import { GROUPS, known, pronounOf, TAGS, tagsIn, toggle } from './tags.js';
 
 test('every label is in a group, once, and every group has labels', () => {
   const codes = TAGS.map((tag) => tag.code);
@@ -38,4 +38,10 @@ test('every label and group has words in the reference catalog', async () => {
   const { default: en } = await import('./locales/en.js');
   for (const tag of TAGS) assert.ok(en[`tag.${tag.code}`], tag.code);
   for (const group of GROUPS) assert.ok(en[`tagGroup.${group}`], group);
+});
+
+test('someone’s pronouns are found among their labels, or none', () => {
+  assert.equal(pronounOf(['hi', 'they', 'fr'])?.code, 'they');
+  assert.equal(pronounOf(['hi', 'fr']), undefined);
+  assert.equal(pronounOf(undefined), undefined);
 });

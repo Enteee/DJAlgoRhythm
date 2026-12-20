@@ -1,19 +1,18 @@
 <script>
   // Who is here, on the big screen: a chip per person with their crew's
-  // color, their name, and after it their labels and badges (admin, behind
-  // the playing song) in turn. The awards (trendsetter, taste twins, the
+  // color, their pronouns, their name, and after it their labels and badges
+  // (behind the playing song) in turn. The awards (trendsetter, taste twins, the
   // bridge, top upvoter, top downvoter) are the line under the heading, each
   // with its emoji and its holders drawn as their chips. Read-only, like all
   // of the wall.
-  import { tick } from 'svelte';
   import { fade } from 'svelte/transition';
   import { hash } from './constellation.js';
   import { capacityFrom, CYCLE_MS, fillShown, oneAt, swapSome } from './cycle.js';
-  import { known } from './tags.js';
+  import { known, pronounOf, PRONOUNS } from './tags.js';
   import { t } from './i18n.svelte.js';
   import { crewColor, crewColors } from './constellation.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
-  import { awardParts, awardText, BADGES, badgesOf, centredCrew, crewMembership, playingRequester, playingSupporters, presentAwards } from './taste.js';
+  import { awardParts, awardText, BADGES, badgesOf, centredCrew, crewMembership, dancingPairs, playingRequester, playingSupporters, presentAwards } from './taste.js';
 
   /**
    * @type {{
@@ -42,7 +41,6 @@
   const here = $derived(people.filter((person) => !person.away).length);
   const names = $derived(new Map(people.map((person) => [person.id, person.name])));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
-  const awards = $derived(presentAwards(taste, online));
   const badges = $derived(badgesOf(people, playingSupporters(taste, playingTrackId)));
   // The same as the constellation: a crew's colour only for who is tied to it here.
   const crewOf = $derived(crewMembership(taste, online));
@@ -51,8 +49,16 @@
   // everyone, whoever has a badge first. Then the list takes turns when not
   // all fit. The award holders need no place of their own: the award line
   // draws them as their chips.
-  const centred = $derived(centredCrew(playingRequester(taste, playingTrackId), crewOf));
+  const requester = $derived(playingRequester(taste, playingTrackId));
+  const centred = $derived(centredCrew(requester, crewOf));
+  // The night's awards, then who the wall joins with a line, taking turns.
+  const awards = $derived([
+    ...presentAwards(taste, online),
+    ...dancingPairs(taste, centred.length ? new Set(centred) : online, requester, centred.length > 0),
+  ]);
   const listed = $derived(centred.length ? people.filter((person) => centred.includes(person.id)) : people);
+  /** With a crew in the middle, everyone else: one chip, so the list still adds up to the room. */
+  const outside = $derived(people.length - listed.length);
   // Its name, over the list it heads, in its colour: the wall leaves it off
   // the constellation, where it sat on top of the requester.
   const centredName = $derived.by(() => {
@@ -79,7 +85,10 @@
       capacity,
     ),
   );
-  const shown = $derived(ranked.filter((person) => shownIds.includes(person.id)));
+  const shown = $derived.by(() => {
+    const ids = new Set(shownIds);
+    return ranked.filter((person) => ids.has(person.id));
+  });
   $effect(() => {
     if (listed.length <= capacity) return;
     const timer = setInterval(() => {
@@ -95,31 +104,37 @@
   // How many names fit is measured, not guessed: an invisible copy of the
   // list holds everyone, laid out at the list's own width, and the list
   // shows as many as fit in the height the column has left under the code.
-  // It is measured again when the column changes size or people come or go.
+  // It is read only when a ResizeObserver says something moved: then the
+  // browser has just laid the page out, and reading it is free. Read right
+  // after an update, as it was, it made the browser lay out the whole page
+  // again, on every presence and taste change.
   /** As many as fit; until measured, everyone. */
   let capacity = $state(Infinity);
   /** @type {HTMLElement | undefined} */
   let list = $state();
   /** @type {HTMLElement | undefined} */
   let measure = $state();
-  let available = $state(0);
 
-  $effect(() => {
-    if (!list) return undefined;
-    const observer = new ResizeObserver(() => (available = list.clientHeight));
-    observer.observe(list);
-    return () => observer.disconnect();
-  });
+  /** Counts the chips of the measuring copy that fit in the list's height. */
+  function remeasure() {
+    if (!list || !measure) return;
+    const available = list.clientHeight;
+    if (!available) return;
+    const bottoms = [...measure.children].map((chip) => chip.offsetTop + chip.offsetHeight);
+    // The measuring copy ends with the "not in the crew" chip when there is
+    // one: it always shows, so when not all fit it takes a place too.
+    const fits = capacityFrom(bottoms, available);
+    const next = outside > 0 && fits < bottoms.length ? Math.max(1, fits - 1) : fits;
+    if (next !== capacity) capacity = next;
+  }
 
-  $effect(() => {
-    void ranked;
-    if (!measure || !available) return;
-    tick().then(() => {
-      if (!measure) return;
-      const bottoms = [...measure.children].map((chip) => chip.offsetTop + chip.offsetHeight);
-      capacity = capacityFrom(bottoms, available);
-    });
-  });
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(remeasure);
+  $effect(() => () => observer?.disconnect());
+  /** Watches an element of the list or its copy: any change in size remeasures. */
+  function watched(node) {
+    observer?.observe(node);
+    return () => observer?.unobserve(node);
+  }
 
   // The awards take turns. The timer hangs on how many there are, not on the
   // list: every vote republishes the taste map, and in a busy room that came
@@ -139,11 +154,14 @@
 
   /**
    * The emoji after someone's name, taking turns: the labels they picked,
-   * then the badges the room gave them (admin, behind the playing song),
+   * then the badges the room gave them (behind the playing song),
    * unless left out for the award line.
    */
   function emojisOf(person, withBadges = true) {
-    const labels = known(person.tags).map((label) => ({ emoji: label.emoji, title: t(`tag.${label.code}`) }));
+    // Their pronouns stand before the name instead, never taking turns.
+    const labels = known(person.tags)
+      .filter((label) => label.group !== PRONOUNS)
+      .map((label) => ({ emoji: label.emoji, title: t(`tag.${label.code}`) }));
     if (!withBadges) return labels;
     const room = (badges.get(person.id) ?? []).map((badge) => ({ emoji: BADGES[badge], title: t(`screen.badge.${badge}`) }));
     return [...labels, ...room];
@@ -158,6 +176,10 @@
   {#if crewOf.has(person.id)}
     <span class="crew" style:background={colors.get(crewOf.get(person.id)) ?? crewColor(crewOf.get(person.id))} aria-hidden="true"
     ></span>
+  {/if}
+  {@const pronoun = pronounOf(person.tags)}
+  {#if pronoun}
+    <span class="badge" title={t(`tag.${pronoun.code}`)} aria-label={t(`tag.${pronoun.code}`)}>{pronoun.emoji}</span>
   {/if}
   <span class="name">{person.name}</span>
   {#if emoji}
@@ -201,7 +223,7 @@
   {:else}
     <strong class="online" in:fade={{ duration: CROSSFADE_MS }}>{t('screen.online', { count: here })}</strong>
   {/if}
-  <div class="list" bind:this={list}>
+  <div class="list" bind:this={list} {@attach watched}>
     <ul>
       {#each shown as person (person.id)}
         <li class:admin={ADMIN_ROLES.has(person.role)} class:away={person.away} in:fade={{ duration: CROSSFADE_MS }}>
@@ -211,14 +233,20 @@
       {#if listed.length > shown.length}
         <li class="more">{t('screen.onlineMore', { count: listed.length - shown.length })}</li>
       {/if}
+      {#if outside > 0}
+        <li class="more">{t('screen.notInCrew', { count: outside })}</li>
+      {/if}
     </ul>
     <!-- The measuring copy: everyone, in order, never seen. Each chip holds
          a label and a badge if its person has any, so the count does not
          change every time the emoji turn. -->
-    <ul class="measure" aria-hidden="true" bind:this={measure}>
+    <ul class="measure" aria-hidden="true" bind:this={measure} {@attach watched}>
       {#each ranked as person (person.id)}
-        <li>{@render chip(person, emojisOf(person)[0])}</li>
+        <li {@attach watched}>{@render chip(person, emojisOf(person)[0])}</li>
       {/each}
+      {#if outside > 0}
+        <li class="more" {@attach watched}>{t('screen.notInCrew', { count: outside })}</li>
+      {/if}
     </ul>
   </div>
 </section>

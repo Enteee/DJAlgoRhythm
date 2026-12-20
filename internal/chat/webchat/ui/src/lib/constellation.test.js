@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { accentOf, backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -82,38 +82,6 @@ test('people without a link float out along the border', () => {
     const out = outwards(node, wide.width, wide.height);
     assert.ok(out > 0.8, `${node.id} sits only ${out.toFixed(2)} of the way out`);
   }
-});
-
-test('whoever asked for the playing song holds the middle while the rest spread round them', () => {
-  const wide = { width: 1600, height: 900 };
-  const ids = ['ana', 'ben', 'cleo', 'dan', 'eva'];
-  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
-  const centre = layout.find((node) => node.id === 'ana');
-  centre.centre = true;
-  centre.glow = true;
-  const edges = [
-    { a: 'ana', b: 'ben', weight: 2 },
-    { a: 'ana', b: 'cleo', weight: 1 },
-    { a: 'dan', b: 'eva', weight: 1 },
-  ];
-
-  settle(layout, edges, wide.width, wide.height, 3000);
-
-  for (const node of layout) {
-    if (node !== centre) assert.ok(outwards(node, wide.width, wide.height) > 0.3, `${node.id} crowds the middle`);
-  }
-
-  // Drawn in the middle of the screen, and nearer the camera than anyone.
-  const shownCentre = projected(centre, 0, wide.width, wide.height);
-  assert.ok(Math.hypot(shownCentre.x - wide.width / 2, shownCentre.y - wide.height / 2) < 30, 'ana is drawn off the middle');
-  for (const node of layout) {
-    if (node !== centre) assert.ok(projected(node, 0, wide.width, wide.height).depth < shownCentre.depth, `${node.id} is nearer than ana`);
-  }
-
-  // Turned, the map keeps them there: their place follows the camera.
-  for (let i = 0; i < 400; i++) step(layout, edges, wide.width, wide.height, 2);
-  const turned = projected(centre, 2, wide.width, wide.height);
-  assert.ok(Math.hypot(turned.x - wide.width / 2, turned.y - wide.height / 2) < 30, 'after a turn ana is drawn off the middle');
 });
 
 test('nobody leaves the drawing, name and all', () => {
@@ -442,26 +410,52 @@ test('people are drawn by the room each one has', () => {
   assert.equal(fitScale(1920, 1080, 0), FIT_MAX);
 });
 
-test("the requester's group circles them instead of leaning off to one side", () => {
+
+test('the requester keeps only their strongest link', () => {
+  const edges = [
+    { a: 'req', b: 'ana', weight: 1 },
+    { a: 'req', b: 'ben', weight: 3 },
+    { a: 'req', b: 'cleo', weight: 2 },
+    { a: 'ana', b: 'cleo', weight: 1 },
+  ];
+  const kept = backbone(edges, (id) => (id === 'req' ? 1 : BACKBONE_PER_PERSON));
+  const theirs = kept.filter((edge) => edge.a === 'req' || edge.b === 'req');
+  assert.deepEqual(theirs.map((edge) => edge.b), ['ben']);
+  assert.ok(kept.some((edge) => edge.a === 'ana' && edge.b === 'cleo'), 'the others still link up');
+});
+
+test("the accent is the cover's most colourful colour, made bright", () => {
+  const [r, g, b] = accentOf([
+    [40, 40, 40],
+    [200, 60, 50],
+    [120, 110, 100],
+  ]);
+  assert.ok(r > g && r > b, `a red cover gives [${r}, ${g}, ${b}]`);
+  assert.equal(accentOf([[30, 30, 30], [200, 200, 200]]).length, 3, 'a grey cover still gives a colour');
+});
+
+
+test('a crew on the wall dances: pairs travel the room in depth too, and stay near its middle', () => {
   const wide = { width: 1600, height: 900 };
-  const ids = ['req', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'x1', 'x2', 'x3'];
-  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
-  const centre = layout[0];
-  centre.centre = true;
-  const group = layout.slice(1, 7);
-  for (const node of group) node.front = true;
-  const edges = group.map((node) => ({ a: 'req', b: node.id, weight: 2 }));
-
-  for (let i = 0; i < 1500; i++) step(layout, edges, wide.width, wide.height, 0.4);
-
-  // Drawn round the middle of the screen, not off to one side: their average
-  // sits near the requester, and they reach round more than half of it.
-  const shown = group.map((node) => projected(node, 0.4, wide.width, wide.height));
-  const mean = shown.reduce((sum, p) => ({ x: sum.x + p.x / shown.length, y: sum.y + p.y / shown.length }), { x: 0, y: 0 });
-  const off = Math.hypot(mean.x - wide.width / 2, mean.y - wide.height / 2);
-  assert.ok(off < 120, `the group's middle is ${Math.round(off)} px off the requester`);
-
-  const angles = shown.map((p) => Math.atan2(p.y - wide.height / 2, p.x - wide.width / 2)).sort((a, b) => a - b);
-  const gaps = angles.map((a, i) => (i ? a - angles[i - 1] : a + 2 * Math.PI - angles.at(-1)));
-  assert.ok(Math.max(...gaps) < Math.PI, `the group leaves a gap of ${Math.round((Math.max(...gaps) * 180) / Math.PI)}° round the requester`);
+  const ids = ['req', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  // Seeded off to the right, where the crew stood in the whole room.
+  const layout = ids.map((id, i) => ({ id, x: 1300 + (i % 3) * 40, y: 300 + i * 40, z: 0, vx: 0, vy: 0, vz: 0 }));
+  layout[0].centre = true;
+  const edges = [
+    { a: 'req', b: 'a', weight: 2 },
+    { a: 'b', b: 'c', weight: 1 },
+    { a: 'd', b: 'e', weight: 1 },
+    { a: 'f', b: 'g', weight: 1 },
+  ];
+  const zs = [];
+  let meanX = 0;
+  for (let i = 0; i < 4000; i++) {
+    step(layout, edges, wide.width, wide.height, 0.3, i * 16.7);
+    if (i >= 1000 && i % 100 === 0) {
+      zs.push(layout[3].z);
+      meanX += layout.reduce((sum, node) => sum + node.x, 0) / layout.length / 30;
+    }
+  }
+  assert.ok(Math.abs(meanX - wide.width / 2) < 150, `the crew leans to x ${Math.round(meanX)}`);
+  assert.ok(Math.max(...zs) - Math.min(...zs) > 200, `c only moved ${Math.round(Math.max(...zs) - Math.min(...zs))} px in depth`);
 });
