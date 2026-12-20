@@ -204,6 +204,14 @@ func (c *chatClient) IsHelpRequest(ctx context.Context, text string) (bool, erro
 // the caller uses this to keep music coming and a missing mood is a reason to
 // pick something generic, not a reason to stop.
 func (c *chatClient) GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error) {
+	return c.GenerateTrackMoodToward(ctx, tracks, "")
+}
+
+// GenerateTrackMoodToward is GenerateTrackMood steered toward the room's
+// mood: the phrase continues from the songs but leans the way guidance says,
+// so a new mood drifts in over a song or two instead of jumping. Empty
+// guidance steers nowhere.
+func (c *chatClient) GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error) {
 	if len(tracks) == 0 {
 		return fallbackSearchQuery, nil
 	}
@@ -211,7 +219,7 @@ func (c *chatClient) GenerateTrackMood(ctx context.Context, tracks []core.Track)
 	reply, err := c.ask(ctx, completion{
 		kind:   callMood,
 		system: buildTrackMoodPrompt(),
-		user:   describeTracksForMood(tracks),
+		user:   describeTracksForMood(tracks) + steerTowards(guidance),
 	})
 	if err != nil || reply == "" {
 		c.logger.Warn("No mood to go on, searching for something generic instead",
@@ -226,6 +234,16 @@ func (c *chatClient) GenerateTrackMood(ctx context.Context, tracks []core.Track)
 		zap.Int("tracks", len(tracks)))
 
 	return reply, nil
+}
+
+// steerTowards is the mood prompt's last paragraph when the room has a mood.
+func steerTowards(guidance string) string {
+	if guidance == "" {
+		return ""
+	}
+
+	return "\nThe host has set the room's mood: " + guidance + ".\n" +
+		"Describe a direction that continues from these songs but moves toward that mood.\n"
 }
 
 // describeTracksForMood lists tracks for the mood prompt, in a shuffled order.

@@ -35,6 +35,11 @@ var walliserMessages = map[string]string{
 		"Isch das ds Richtig?",
 
 	// Format helpers composed into the prompts above
+	"format.mood_lounge":      "Lounge",
+	"format.mood_dinner":      "Znacht",
+	"format.mood_party":       "Party",
+	"format.mood_full_energy": "Volli Energii",
+	"format.mood_cooldown":    "Üssklang",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannta Kinschtler",
 	"format.unknown_title":    "Unbekannta Titel",
@@ -89,6 +94,7 @@ var walliserMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nit wellu spilu, drum isch's us dr Queue gfloogu. Villicht a anderi Version winschu?",
+	"bot.mood_changed": "%[1]s D Stimmig isch iez %[2]s. Dr KI-DJ und dr gross Bildschirm ziänt mit.",
 	"bot.playlist_cleared": "🧹 Niwstart! D Playlischta isch läär gmacht. Iez lauft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Winschet eppis, dr KI-DJ macht vo hiä üss wyter.",

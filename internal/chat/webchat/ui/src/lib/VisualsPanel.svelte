@@ -7,16 +7,22 @@
   import { SvelteMap } from 'svelte/reactivity';
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
-  import { chooseLook, LOOK_NAMES, songLook } from './visuals/looks.js';
+  import { chooseLook, LOOK_NAMES, looksFor, songLook } from './visuals/looks.js';
   import { previewFor } from './visuals/previews.js';
+  import { moodOf } from './mood.js';
 
   let { onclose } = $props();
 
   const track = $derived(room.nowPlaying);
   const cover = $derived(track?.artPath ?? '');
-  const own = $derived(songLook(track));
+  // The room's mood picks the looks a song chooses from: those first, the
+  // rest after, all of them pickable.
+  const mood = $derived(moodOf(room.settings?.mood));
+  const moodLooks = $derived(looksFor(mood.code));
+  const otherLooks = $derived(LOOK_NAMES.filter((name) => !moodLooks.includes(name)));
+  const own = $derived(songLook(track, mood.code));
   // What the screen shows now, by the same rule the screen uses.
-  const showing = $derived(chooseLook({ override: room.look, track }));
+  const showing = $derived(chooseLook({ override: room.look, track, mood: mood.code }));
   const picked = $derived(showing !== own);
 
   /** Look name -> preview data URL, filled in as they are drawn. */
@@ -25,11 +31,12 @@
   // Redrawn in the new song's colours when the song changes.
   $effect(() => {
     const forCover = cover;
+    const energy = mood.energy;
     let stale = false;
     previews.clear();
 
-    for (const name of LOOK_NAMES) {
-      previewFor(name, forCover).then((url) => {
+    for (const name of [...moodLooks, ...otherLooks]) {
+      previewFor(name, forCover, energy).then((url) => {
         if (!stale && url) previews.set(name, url);
       });
     }
@@ -55,10 +62,18 @@
   {:else}
     <ol>
       {@render row('', own, t('visuals.automatic'), own, !picked)}
-      {#each LOOK_NAMES as name (name)}
+      {#each moodLooks as name (name)}
         {@render row(name, name, name, '', picked && showing === name)}
       {/each}
     </ol>
+    {#if otherLooks.length}
+      <p class="hint others">{t('visuals.otherMoods')}</p>
+      <ol>
+        {#each otherLooks as name (name)}
+          {@render row(name, name, name, '', picked && showing === name)}
+        {/each}
+      </ol>
+    {/if}
   {/if}
 </div>
 
@@ -124,6 +139,10 @@
     margin: 0;
     color: var(--dim);
     font-size: 0.9rem;
+  }
+
+  .others {
+    margin: 1rem 0 0.5rem;
   }
 
   /* Rows like the queue's: picture, name, and what applies. */

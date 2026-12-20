@@ -43,6 +43,7 @@
   import { CYCLE_MS, oneAt } from './cycle.js';
   import { known, pronounOf, PRONOUNS } from './tags.js';
   import { kickLevel } from './visuals/kick.js';
+  import { BEAT_FLOOR, drive, easeEnergy } from './visuals/energy.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
   /**
@@ -54,6 +55,7 @@
    *   playing?: boolean,
    *   palette?: number[][] | null,
    *   drawings?: Record<string, object>,
+   *   energy?: number,
    * }}
    */
   let {
@@ -64,7 +66,19 @@
     playing = false,
     palette = null,
     drawings = {},
+    energy = 0.7,
   } = $props();
+
+  // The room's mood: how fast the couples roam and turn and how hard a kick
+  // moves them. Read by the frame loop, not reactively, and eased in.
+  let targetEnergy = 0.7;
+  $effect(() => {
+    targetEnergy = energy;
+  });
+  let currentEnergy = 0.7;
+  // The dancers' own clock, running at the mood's pace: their paths are
+  // functions of it, so a change of pace bends them instead of jumping.
+  let danceClock = 0;
 
   /** How much bigger than their dot someone's drawing is drawn. */
   const AVATAR_GROWTH = 9;
@@ -321,7 +335,7 @@
    * pull the graph back together. It breathes with the music and stays where
    * it is, so names stay readable.
    */
-  function push() {
+  function push(punch) {
     const nodes = [...sim.values()];
     if (nodes.length < 2) return;
     const dancing = nodes.some((node) => node.centre);
@@ -351,13 +365,13 @@
         length = 1;
       }
 
-      const strength = KICK_PUSH * (node.glow ? 2 : 1);
+      const strength = KICK_PUSH * punch * (node.glow ? 2 : 1);
       node.vx += (dx / length) * strength;
       node.vy += (dy / length) * strength;
       node.vz = (node.vz ?? 0) + (dz / length) * strength;
       if (dancing && !node.centre && (hash(node.id) + beat) % 2 === 0) {
-        node.vy -= KICK_HOP;
-        node.vz += (hash(node.id) % 4 < 2 ? 1 : -1) * (beat % 4 < 2 ? 1 : -1) * KICK_STEP;
+        node.vy -= KICK_HOP * punch;
+        node.vz += (hash(node.id) % 4 < 2 ? 1 : -1) * (beat % 4 < 2 ? 1 : -1) * KICK_STEP * punch;
       }
     }
     if (dancing) beat++;
@@ -824,6 +838,10 @@
     const accent = w?.accent ?? pageAccent;
     if (!width || !height || !w) return;
 
+    currentEnergy = easeEnergy(currentEnergy, targetEnergy, dt);
+    const { pace, punch } = drive(currentEnergy);
+    danceClock = (danceClock || now) + dtMs * pace;
+
     // The music.
     if (w.listening) {
       const levels = w.audio.levels(now, w.playing);
@@ -832,11 +850,11 @@
         (levels.bass > bassAverage * KICK_RATIO && levels.bass > KICK_FLOOR && now - lastKick > KICK_COOLDOWN_MS);
       bassAverage += (levels.bass - bassAverage) * KICK_AVERAGE_FOLLOW;
       if (hit) lastKick = now;
-      kick = kickLevel(kick, hit ? 1 : 0, dt);
+      kick = kickLevel(kick, hit ? punch : 0, dt);
       mid += (levels.mid - mid) * MID_FOLLOW;
       // Squared, so the loud moments stand out from a bass that is always there.
       bass = levels.bass * levels.bass;
-      if (hit) push();
+      if (hit && punch >= BEAT_FLOOR) push(punch);
     } else {
       kick = 0;
       mid = 0;
@@ -852,7 +870,7 @@
     }
 
     const nodes = [...sim.values()];
-    if (!reducedMotion) step(nodes, w.pairs, width, height, angle, now);
+    if (!reducedMotion) step(nodes, w.pairs, width, height, angle, danceClock);
 
     // Turned in 3D, everyone where the physics has them: the requester too,
     // found by being the biggest, not by being held in the middle.

@@ -478,6 +478,8 @@ type wireSettings struct {
 	ScreenLanguages []string `json:"screenLanguages"`
 	// PrivateMessages lets guests write to each other privately.
 	PrivateMessages bool `json:"privateMessages"`
+	// Mood is the room's mood: lounge, dinner, party, full-energy or cooldown.
+	Mood string `json:"mood"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

@@ -30,6 +30,11 @@ var germanMessages = map[string]string{
 		"Ist das der Richtige?",
 
 	// Format helpers composed into the prompts above
+	"format.mood_lounge":      "Lounge",
+	"format.mood_dinner":      "Dinner",
+	"format.mood_party":       "Party",
+	"format.mood_full_energy": "Volle Energie",
+	"format.mood_cooldown":    "Ausklang",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannter Künstler",
 	"format.unknown_title":    "Unbekannter Titel",
@@ -84,6 +89,7 @@ var germanMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify wollte [%[2]s von %[1]s](%[3]s)" +
 		" nicht spielen, darum ist es aus der Queue geflogen. Vielleicht eine andere Version wünschen?",
+	"bot.mood_changed": "%[1]s Die Stimmung ist jetzt %[2]s. Der KI-DJ und der grosse Bildschirm ziehen mit.",
 	"bot.playlist_cleared": "🧹 Neuanfang! Die Playlist ist geleert. Jetzt läuft: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmung: %[4]s\n\n" +
 		"Wünscht euch was, der KI-DJ macht von hier aus weiter.",

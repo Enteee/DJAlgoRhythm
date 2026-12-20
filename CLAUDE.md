@@ -354,6 +354,15 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   Visuals panel (`setLook`, `internal/chat/webchat/looks.go`), which ends when the song does.
   The server keeps only the name and the track, never a list; `chooseLook` decides on the screen,
   and the panel's previews (`visuals/previews.js`) are real frames in the cover's colours
+- **Mood** (`internal/core/mood.go`, `ui/src/lib/mood.js`, kept equal by `mood_catalog_test.go`) - A
+  live setting (`--mood`, default party): Lounge, Dinner, Party, Full Energy, Cooldown. The AI DJ
+  gets the mood's guidance in its mood prompt (`GenerateTrackMoodToward`) and its ranking query
+  (`rankingQuery`), and searches the mood's own phrase without an AI. On the wall, each look lists
+  its moods (`LOOK_MOODS`, at least ten per mood, a test checks) and a song hashes into its mood's
+  looks; the mood's energy is applied once in `Background.svelte` through `visuals/energy.js`
+  (`drive`: pace scales dt and the clock, punch the beat pulse, sway the levels, glow the canvas's
+  opacity), so a look needs no per-mood code, and the constellation dances on a clock at the
+  mood's pace. A change eases in over a few seconds and the bot announces it
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
@@ -508,12 +517,14 @@ Two things exist because of that, and should not be removed:
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,
-  community approval, the flood limit, lyrics, private messages (`--private-messages`) and the
-  big screen's language rotation (`--screen-languages`) start from their flags and an admin can
+  community approval, the flood limit, lyrics, private messages (`--private-messages`), the
+  mood (`--mood`) and the big screen's language rotation (`--screen-languages`) start from their flags and an admin can
   change them in the chat's Settings panel until the next restart (memory only, on purpose).
   Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
   through `SetSettingsObserver`. Adding one means the struct, `Validate`, the wire type in
-  `webchat/settings.go` and the panel (`ui/src/lib/SettingsPanel.svelte`).
+  `webchat/settings.go` and the panel (`ui/src/lib/SettingsPanel.svelte`). A settings message
+  without a mood keeps the mood (a tab from before moods), and the struct is ordered so it stays
+  under gocritic's copy limit (bools last).
 
 ### Message Processing Pipeline
 

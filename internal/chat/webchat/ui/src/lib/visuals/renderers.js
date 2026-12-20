@@ -25,7 +25,12 @@ export const SHADER_SCALE = 1 / 3;
  *   spectrum: Float32Array,
  *   waveform: Float32Array | null,
  *   cover: HTMLImageElement | null,
+ *   energy?: number,
  * }} Scene
+ *
+ * dt and time already run at the mood's pace, and the levels and pulse are
+ * already as strong as the mood lets them be (energy.js); energy itself, 0-1,
+ * is there for a look that wants to change its character with the mood.
  */
 
 /** How many bands the spectrum looks ask for. */

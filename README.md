@@ -97,6 +97,7 @@ Flags:
       --log-level string                             log level (debug, info, warn, error) (default "info")
       --lyrics                                       Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat (default true)
       --max-queue-track-replacements int             Maximum queue track replacement attempts before auto-accepting (default 3)
+      --mood string                                  The room's starting mood, which steers the AI DJ and the big screen (lounge, dinner, party, full-energy, cooldown); admins can change it in the chat (default "party")
       --now-playing-interval-secs int                How often to refresh the web chat now-playing display, in seconds (default 10)
       --playback-state-file string                   File the Spotify app's playback position is written to (appliance); else the Web API's is used
       --private-messages                             Let guests send each other private messages in the chat; admins can switch it in the chat (default true)

@@ -551,7 +551,7 @@ func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) err
 // administrator to approve the track that replaces the one they just skipped
 // would be a round trip to confirm their own decision.
 func (d *Dispatcher) queueRecommendationLocked(ctx context.Context) bool {
-	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx)
+	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
 	if err != nil {
 		d.logger.Warn("Could not find a track to fill the gap after a skip", zap.Error(err))
 

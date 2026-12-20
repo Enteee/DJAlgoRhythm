@@ -26,6 +26,11 @@ var italianMessages = map[string]string{
 		"È questo che cercavi?",
 
 	// Format helpers composed into the prompts above
+	"format.mood_lounge":      "Lounge",
+	"format.mood_dinner":      "Cena",
+	"format.mood_party":       "Festa",
+	"format.mood_full_energy": "Massima energia",
+	"format.mood_cooldown":    "Defaticamento",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Artista sconosciuto",
 	"format.unknown_title":    "Brano sconosciuto",
@@ -80,6 +85,7 @@ var italianMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify non ha voluto riprodurre [%[2]s di %[1]s](%[3]s)" +
 		", quindi è uscito dalla coda. Magari chiedi un'altra versione?",
+	"bot.mood_changed": "%[1]s Ora l’atmosfera è: %[2]s. Il DJ IA e il grande schermo si adeguano.",
 	"bot.playlist_cleared": "🧹 Si ricomincia! La playlist è stata svuotata. Ora suona: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"🎯 Atmosfera: %[4]s\n\n" +
 		"Richiedete pure, il DJ IA continua da qui.",

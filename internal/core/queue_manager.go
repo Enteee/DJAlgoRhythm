@@ -747,7 +747,7 @@ func (d *Dispatcher) fillQueueToTargetDuration(ctx context.Context, targetDurati
 	autoApprove := flow.RejectionCount >= d.config.App.MaxQueueTrackReplacements
 
 	// Always use the unified approval workflow
-	trackID, searchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx)
+	trackID, searchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
 	if err != nil {
 		d.logger.Warn("Failed to get queue-filling track", zap.Error(err))
 		// Nothing was ever suggested, so the flow would otherwise sit there
@@ -982,7 +982,7 @@ func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *Q
 	autoApprove := rejectionCount >= d.config.App.MaxQueueTrackReplacements
 
 	// Always use the unified approval workflow
-	newTrackID, newSearchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx)
+	newTrackID, newSearchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
 	if err != nil {
 		d.logger.Warn("Failed to get replacement queue track", zap.Error(err))
 		// There is nothing more to answer, so the flow has to go or it holds the

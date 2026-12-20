@@ -158,7 +158,9 @@ type SpotifyClient interface {
 	GetRecentlyPlayedTrackIDs(ctx context.Context, limit int) ([]string, error)
 	ExtractTrackID(url string) (string, error)
 	SetTargetPlaylist(playlistID string)
-	GetRecommendedTrack(ctx context.Context) (trackID, searchQuery, newTrackMood string, err error)
+	// GetRecommendedTrack picks a track that follows the playlist's last
+	// songs, steered toward the room's mood.
+	GetRecommendedTrack(ctx context.Context, mood Mood) (trackID, searchQuery, newTrackMood string, err error)
 	CheckPlaybackCompliance(ctx context.Context) (*PlaybackCompliance, error)
 	SetShuffle(ctx context.Context, shuffle bool) error
 	SetRepeat(ctx context.Context, state string) error
@@ -166,7 +168,9 @@ type SpotifyClient interface {
 	HasActiveDevice(ctx context.Context) (bool, error)
 	// RecommendTrackFor picks a track that fits the seeds, never one of the
 	// excluded IDs, the way GetRecommendedTrack does from the playlist.
-	RecommendTrackFor(ctx context.Context, seeds []Track, exclude map[string]bool) (trackID, searchQuery, newTrackMood string, err error)
+	RecommendTrackFor(
+		ctx context.Context, seeds []Track, exclude map[string]bool, mood Mood,
+	) (trackID, searchQuery, newTrackMood string, err error)
 	// ReplacePlaylist makes the playlist hold exactly the one track.
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
 	// PlayTrack plays the track now. It returns ErrNoActiveDevice when there
@@ -181,6 +185,9 @@ type LLMProvider interface {
 	IsPriorityRequest(ctx context.Context, text string) (bool, error)
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []Track) (string, error)
+	// GenerateTrackMoodToward is GenerateTrackMood steered toward the room's
+	// mood, described by guidance.
+	GenerateTrackMoodToward(ctx context.Context, tracks []Track, guidance string) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	// NameCrew gives a group of guests a short name from the songs they
 	// share, other than any name in avoid (the names on the wall, and the

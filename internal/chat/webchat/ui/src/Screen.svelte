@@ -20,6 +20,7 @@
   import { FALLBACK_PALETTE, loadCover } from './lib/visuals/palette.js';
   import { AudioLevels } from './lib/visuals/audio.js';
   import { chooseLook, LOOK_NAMES } from './lib/visuals/looks.js';
+  import { moodKey, moodOf } from './lib/mood.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { typedAddress, wifiPayload } from './lib/wifi.js';
@@ -144,8 +145,13 @@
 
   /** The lyrics bar's height, kept free at the bottom so it covers nothing. */
   let lyricsHeight = $state(0);
+  // The room's mood (Settings panel, or --mood to start with) picks the looks
+  // a song chooses from and how lively they are.
+  const mood = $derived(moodOf(room.settings?.mood));
   // An admin can pick another look for the playing song from the chat.
-  const look = $derived(chooseLook({ cycling, cycleIndex, pinned: pinnedLook, override: room.look, track }));
+  const look = $derived(
+    chooseLook({ cycling, cycleIndex, pinned: pinnedLook, override: room.look, track, mood: mood.code }),
+  );
 
   // Always follow: there is nobody to scroll back on a wall.
   $effect(() => {
@@ -161,7 +167,12 @@
   });
 </script>
 
-<Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} />
+<Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} energy={mood.energy} />
+<!-- The room's mood, which the admins set; it picks the looks and their energy. -->
+<p class="mood" title={t(moodKey(mood.code))}>
+  <span aria-hidden="true">{mood.emoji}</span>
+  {t(moodKey(mood.code))}
+</p>
 {#if cycling}
   <!-- A code name, for whoever is judging the looks; never on a real night. -->
   <p class="look-name">{look}</p>
@@ -171,7 +182,7 @@
      every panel, so it never covers what someone has to read. -->
 {#if people.length > 0}
   <div class="taste" aria-hidden="true">
-    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} drawings={room.drawings} />
+    <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} drawings={room.drawings} energy={mood.energy} />
   </div>
 {/if}
 
@@ -545,9 +556,28 @@
     }
   }
 
+  /* The room's mood, at the top in the middle, over the open wall. */
+  .mood {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    margin: 0;
+    padding: 0.25rem 1.1rem 0.25rem 0.8rem;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 50%);
+    color: var(--fg);
+    font-size: 1.5rem;
+    font-weight: 600;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
   .look-name {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 0.25rem);
+    top: calc(env(safe-area-inset-top, 0px) + 4.2rem);
     left: 50%;
     transform: translateX(-50%);
     z-index: 4;

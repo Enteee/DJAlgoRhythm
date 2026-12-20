@@ -160,9 +160,10 @@ type recommendingStub struct {
 }
 
 func (s *recommendingStub) GetRecommendedTrack(
-	_ context.Context,
+	_ context.Context, mood Mood,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	s.recommendations++
+	s.recommendMoods = append(s.recommendMoods, mood)
 
 	return "suggested", "something upbeat", "upbeat", nil
 }

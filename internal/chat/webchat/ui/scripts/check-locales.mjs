@@ -30,8 +30,9 @@ const DIALECTS = new Set(['de-ch', 'wae']);
 // error.* are the server's refusal codes, notice.* what room.flash() is handed
 // for things that happen to a person without them asking, screen.badge.* the
 // big screen's badges, named by the award they stand for, tag.* and
-// tagGroup.* the profile labels and their groups, named by tags.js.
-const DYNAMIC_PREFIXES = ['error.', 'notice.', 'screen.badge.', 'tag.', 'tagGroup.'];
+// tagGroup.* the profile labels and their groups, named by tags.js, mood.*
+// the room's moods, named by mood.js.
+const DYNAMIC_PREFIXES = ['error.', 'notice.', 'screen.badge.', 'tag.', 'tagGroup.', 'mood.'];
 
 const problems = [];
 

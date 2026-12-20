@@ -733,3 +733,29 @@ func TestNameCrewWithNothingTakenSaysNothingAboutIt(t *testing.T) {
 		t.Fatalf("with nothing taken the message still mentions it:\n%s", backend.asked[0].user)
 	}
 }
+
+// TestAMoodSteersTheSearchPhrase: with a mood set the model is told where the
+// room should go, and without one it is told nothing extra.
+func TestAMoodSteersTheSearchPhrase(t *testing.T) {
+	client, backend := withReply("mellow lounge grooves")
+
+	if _, err := client.GenerateTrackMoodToward(context.Background(), sampleMoodTracks(), "a relaxed lounge"); err != nil {
+		t.Fatalf("GenerateTrackMoodToward: %v", err)
+	}
+
+	if _, err := client.GenerateTrackMood(context.Background(), sampleMoodTracks()); err != nil {
+		t.Fatalf("GenerateTrackMood: %v", err)
+	}
+
+	if len(backend.asked) != 2 {
+		t.Fatalf("asked %d times, want 2", len(backend.asked))
+	}
+
+	if !strings.Contains(backend.asked[0].user, "a relaxed lounge") || backend.asked[0].kind != callMood {
+		t.Errorf("the steered prompt does not carry the mood: %q", backend.asked[0].user)
+	}
+
+	if strings.Contains(backend.asked[1].user, "mood:") {
+		t.Errorf("an unsteered prompt mentions a mood: %q", backend.asked[1].user)
+	}
+}

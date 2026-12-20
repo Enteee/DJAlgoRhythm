@@ -29,18 +29,20 @@ var ErrInvalidSettings = errors.New("invalid settings")
 // lasts until the next restart, on purpose: next weekend starts from the
 // flags again.
 type RoomSettings struct {
-	// AdminApproval makes every request wait for an administrator's OK.
-	AdminApproval bool
 	// CommunityApproval is how many 👍 let a request past admin approval; 0
 	// turns that off.
 	CommunityApproval int
 	// FloodLimitPerMinute is how many messages one person may send a minute.
 	FloodLimitPerMinute int
-	// Lyrics shows time-synced lyrics on the big screen.
-	Lyrics bool
 	// ScreenLanguages are the languages the big screen rotates through, in
 	// menu order; one means it stays in that language.
 	ScreenLanguages []string
+	// Mood steers the AI DJ's picks and the big screen's looks and energy.
+	Mood Mood
+	// AdminApproval makes every request wait for an administrator's OK.
+	AdminApproval bool
+	// Lyrics shows time-synced lyrics on the big screen.
+	Lyrics bool
 	// PrivateMessages lets guests write to each other privately.
 	PrivateMessages bool
 }
@@ -52,6 +54,7 @@ func (s RoomSettings) Equal(o RoomSettings) bool {
 		s.FloodLimitPerMinute == o.FloodLimitPerMinute &&
 		s.Lyrics == o.Lyrics &&
 		s.PrivateMessages == o.PrivateMessages &&
+		s.Mood == o.Mood &&
 		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
 }
 
@@ -99,6 +102,12 @@ func (s RoomSettings) Validate() error {
 		return ErrInvalidSettings
 	}
 
+	// No mood keeps the one there is: a tab open from before moods existed
+	// sends none.
+	if s.Mood != "" && !ValidMood(s.Mood) {
+		return ErrInvalidSettings
+	}
+
 	// The wall has to speak something, and only languages it carries.
 	if languages, unknown := ScreenLanguagesFrom(s.ScreenLanguages); len(languages) == 0 || len(unknown) > 0 {
 		return ErrInvalidSettings
@@ -131,9 +140,15 @@ func (d *Dispatcher) seedSettingsLocked() {
 			FloodLimitPerMinute: DefaultFloodLimitPerMinute,
 			ScreenLanguages:     i18n.GetSupportedLanguages(),
 			PrivateMessages:     true,
+			Mood:                DefaultMood,
 		}
 
 		return
+	}
+
+	mood := d.config.App.Mood
+	if !ValidMood(mood) {
+		mood = DefaultMood
 	}
 
 	// Every language unless the flag named some it carries.
@@ -149,6 +164,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		Lyrics:              d.config.Webchat.Lyrics,
 		ScreenLanguages:     languages,
 		PrivateMessages:     d.config.Webchat.PrivateMessages,
+		Mood:                mood,
 	}
 }
 
@@ -183,7 +199,7 @@ func (d *Dispatcher) SetSettingsObserver(observer func(RoomSettings)) {
 // and the observer (the frontend, for the lyrics and the admins' panel)
 // hears about it. Callers are responsible for checking the actor is an
 // administrator.
-func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error {
+func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) error {
 	if err := next.Validate(); err != nil {
 		return err
 	}
@@ -193,6 +209,10 @@ func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error 
 
 	d.settings.mu.Lock()
 	d.seedSettingsLocked()
+	previousMood := d.settings.current.Mood
+	if next.Mood == "" {
+		next.Mood = previousMood
+	}
 	d.settings.current = next
 	observer := d.settings.observer
 	d.settings.mu.Unlock()
@@ -207,11 +227,34 @@ func (d *Dispatcher) UpdateSettings(_ context.Context, next RoomSettings) error 
 		zap.Int("floodLimitPerMinute", next.FloodLimitPerMinute),
 		zap.Bool("lyrics", next.Lyrics),
 		zap.Bool("privateMessages", next.PrivateMessages),
-		zap.Strings("screenLanguages", next.ScreenLanguages))
+		zap.Strings("screenLanguages", next.ScreenLanguages),
+		zap.String("mood", string(next.Mood)))
 
 	if observer != nil {
 		observer(next.clone())
 	}
 
+	if next.Mood != previousMood {
+		d.announceMood(ctx, next.Mood)
+	}
+
 	return nil
+}
+
+// announceMood tells the room the mood changed, the mood's name in each
+// reader's own language.
+func (d *Dispatcher) announceMood(ctx context.Context, mood Mood) {
+	if d.frontend == nil {
+		return
+	}
+
+	groupID := d.roomID()
+	if groupID == "" {
+		return
+	}
+
+	message := i18n.T("bot.mood_changed", mood.Emoji(), i18n.T(mood.NameKey()))
+	if _, err := d.frontend.SendText(ctx, groupID, "", message); err != nil {
+		d.logger.Warn("Failed to announce the mood", zap.Error(err))
+	}
 }

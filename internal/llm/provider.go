@@ -41,6 +41,7 @@ type Client interface {
 	IsPriorityRequest(ctx context.Context, text string) (bool, error)
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error)
+	GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error)
 }
@@ -105,6 +106,12 @@ func (p *Provider) IsHelpRequest(ctx context.Context, text string) (bool, error)
 // GenerateTrackMood generates a mood description for the given tracks using the LLM.
 func (p *Provider) GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error) {
 	return p.client.GenerateTrackMood(ctx, tracks)
+}
+
+// GenerateTrackMoodToward generates a mood description steered toward the
+// room's mood.
+func (p *Provider) GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error) {
+	return p.client.GenerateTrackMoodToward(ctx, tracks, guidance)
 }
 
 // ExtractSongQuery extracts a search query from user text using the LLM.

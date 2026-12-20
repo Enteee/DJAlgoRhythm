@@ -69,6 +69,8 @@ type spotifyStub struct {
 	recommendErr     error
 	recommendSeeds   []Track
 	recommendExclude map[string]bool
+	// recommendMoods records the mood every recommendation was asked for.
+	recommendMoods []Mood
 
 	// replacedWith records ReplacePlaylist calls, and replaceErr fails them.
 	replacedWith []string
@@ -154,8 +156,9 @@ func (s *spotifyStub) GetCurrentTrack(_ context.Context) (*Track, error) {
 }
 
 func (s *spotifyStub) RecommendTrackFor(
-	_ context.Context, seeds []Track, exclude map[string]bool,
+	_ context.Context, seeds []Track, exclude map[string]bool, mood Mood,
 ) (trackID, searchQuery, newTrackMood string, err error) {
+	s.recommendMoods = append(s.recommendMoods, mood)
 	s.recommendSeeds = seeds
 	s.recommendExclude = exclude
 
@@ -198,8 +201,10 @@ func (s *spotifyStub) ExtractTrackID(_ string) (string, error) {
 func (s *spotifyStub) SetTargetPlaylist(_ string) {}
 
 func (s *spotifyStub) GetRecommendedTrack(
-	_ context.Context,
+	_ context.Context, mood Mood,
 ) (trackID, searchQuery, newTrackMood string, err error) {
+	s.recommendMoods = append(s.recommendMoods, mood)
+
 	return "", "", "", errStubNotProgrammed
 }
 

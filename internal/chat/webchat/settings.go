@@ -58,6 +58,7 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		Lyrics:            s.Lyrics,
 		ScreenLanguages:   nonNil(s.ScreenLanguages),
 		PrivateMessages:   s.PrivateMessages,
+		Mood:              string(s.Mood),
 	}
 }
 
@@ -70,5 +71,6 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		Lyrics:              s.Lyrics,
 		ScreenLanguages:     s.ScreenLanguages,
 		PrivateMessages:     s.PrivateMessages,
+		Mood:                core.Mood(s.Mood),
 	}
 }

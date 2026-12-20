@@ -5,6 +5,7 @@
   import { SPECTRUM_BANDS, blobRenderer } from './renderers.js';
   import { LOOKS } from './looks.js';
   import { FALLBACK_PALETTE, loadCover } from './palette.js';
+  import { drive, easeEnergy, swayed } from './energy.js';
   import { onFrame } from '../frame.js';
 
   /**
@@ -13,9 +14,18 @@
    *   look: keyof typeof LOOKS,
    *   playing: boolean,
    *   audio: import('./audio.js').AudioLevels,
+   *   energy?: number,
    * }}
    */
-  let { cover, look, playing, audio } = $props();
+  let { cover, look, playing, audio, energy = 0.7 } = $props();
+
+  // Read by the frame loop, not reactively: a mood change eases in over a
+  // few seconds (easeEnergy) instead of restarting the look.
+  let targetEnergy = 0.7;
+  $effect(() => {
+    targetEnergy = energy;
+  });
+  let currentEnergy = 0.7;
 
   /** Fraction of the way to the new palette per frame: about 2 s at 60 fps. */
   const FADE_RATE = 0.025;
@@ -79,16 +89,26 @@
     let last = performance.now();
     let time = Math.random() * 100;
     let pulse = 0;
+    let lastGlow = -1;
 
     function draw(now) {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
 
-      const levels = audio.levels(now, playing);
+      currentEnergy = easeEnergy(currentEnergy, targetEnergy, dt);
+      const { pace, punch, glow } = drive(currentEnergy);
+      const levels = swayed(audio.levels(now, playing), currentEnergy);
+      // The mood's pace runs every look's own clock too.
+      const paced = dt * pace;
 
       // The mids set the pace: busy music flows faster.
-      time += dt * (0.12 + 0.35 * levels.mid);
-      pulse = levels.beat ? 1 : pulse * PULSE_DECAY;
+      time += paced * (0.12 + 0.35 * levels.mid);
+      pulse = levels.beat ? punch : pulse * PULSE_DECAY;
+      // Only written when it moves visibly: a style per frame costs a style recalc.
+      if (Math.abs(glow - lastGlow) > 0.01) {
+        lastGlow = glow;
+        canvas.style.opacity = glow.toFixed(2);
+      }
 
       for (let i = 0; i < current.length; i++) {
         for (let c = 0; c < 3; c++) {
@@ -99,7 +119,17 @@
       const spectrum = audio.spectrum(SPECTRUM_BANDS, now, playing);
       // Only a look that asks for the sound itself gets it.
       const waveform = renderer.waveform ? audio.waveform(renderer.waveform, now, playing) : null;
-      renderer.draw({ palette: current, time, dt, ...levels, pulse, spectrum, waveform, cover: coverImage });
+      renderer.draw({
+        palette: current,
+        time,
+        dt: paced,
+        ...levels,
+        pulse,
+        spectrum,
+        waveform,
+        cover: coverImage,
+        energy: currentEnergy,
+      });
     }
 
     if (reducedMotion) {

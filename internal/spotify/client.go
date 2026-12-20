@@ -668,8 +668,9 @@ func (c *Client) checkSettingsCompliance(state *spotify.PlayerState, compliance 
 	}
 }
 
-// GetRecommendedTrack gets a track ID using LLM-enhanced search based on recent playlist tracks.
-func (c *Client) GetRecommendedTrack(ctx context.Context) (trackID, searchQuery, newTrackMood string, err error) {
+// GetRecommendedTrack gets a track ID using LLM-enhanced search based on recent
+// playlist tracks, steered toward the room's mood.
+func (c *Client) GetRecommendedTrack(ctx context.Context, mood core.Mood) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
 	}
@@ -687,7 +688,7 @@ func (c *Client) GetRecommendedTrack(ctx context.Context) (trackID, searchQuery,
 	// Get recent tracks for search context (simple approach)
 	recentTracks := c.getRecentTracksForSearch(playlistTracks, RecommendationSeedTracks)
 
-	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil))
+	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil), mood)
 }
 
 // RecommendTrackFor picks a track the way GetRecommendedTrack does, but
@@ -695,7 +696,7 @@ func (c *Client) GetRecommendedTrack(ctx context.Context) (trackID, searchQuery,
 // never one of the excluded IDs. It is how a fresh start finds its first song
 // while the playlist is about to be emptied.
 func (c *Client) RecommendTrackFor(
-	ctx context.Context, seeds []core.Track, exclude map[string]bool,
+	ctx context.Context, seeds []core.Track, exclude map[string]bool, mood core.Mood,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
@@ -705,17 +706,19 @@ func (c *Client) RecommendTrackFor(
 		return "", "", "", errors.New("no tracks to seed a recommendation from")
 	}
 
-	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude))
+	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude), mood)
 }
 
-// recommendFrom asks for a mood from the seeds, finds a track for it that is
-// not excluded and names that track's own mood.
+// recommendFrom asks for a mood from the seeds, leaning toward the room's
+// mood, finds a track for it that is not excluded and names that track's own
+// mood. The room's mood also goes into the ranking, so a candidate that
+// clashes with it ranks lower.
 func (c *Client) recommendFrom(
-	ctx context.Context, seeds []core.Track, exclude map[string]struct{},
+	ctx context.Context, seeds []core.Track, exclude map[string]struct{}, mood core.Mood,
 ) (trackID, searchQuery, newTrackMood string, err error) {
-	searchQuery = c.generateSearchQuery(ctx, seeds)
+	searchQuery = c.generateSearchQuery(ctx, seeds, mood)
 
-	trackID, err = c.findTrackFromSearch(ctx, searchQuery, exclude)
+	trackID, err = c.findTrackFromSearch(ctx, searchQuery, rankingQuery(searchQuery, mood), exclude)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -737,18 +740,39 @@ func trackIDSet(tracks []core.Track, extra map[string]bool) map[string]struct{} 
 	return set
 }
 
-// generateSearchQuery generates a search query using LLM or falls back to default.
-func (c *Client) generateSearchQuery(ctx context.Context, recentTracks []core.Track) string {
+// rankingQuery is what candidates are ranked against: the search phrase and,
+// with a mood set, what the mood asks for.
+func rankingQuery(searchQuery string, mood core.Mood) string {
+	if guidance := mood.Guidance(); guidance != "" {
+		return searchQuery + "; the room's mood: " + guidance
+	}
+
+	return searchQuery
+}
+
+// fallbackSearch is searched for without an AI to ask: the mood's own search,
+// or something generic.
+func fallbackSearch(mood core.Mood) string {
+	if search := mood.FallbackSearch(); search != "" {
+		return search
+	}
+
+	return DefaultPlaylistSearchQuery
+}
+
+// generateSearchQuery generates a search query using LLM, steered toward the
+// room's mood, or falls back to the mood's own search.
+func (c *Client) generateSearchQuery(ctx context.Context, recentTracks []core.Track, mood core.Mood) string {
 	if c.llm != nil && len(recentTracks) > 0 {
-		mood, err := c.llm.GenerateTrackMood(ctx, recentTracks)
+		phrase, err := c.llm.GenerateTrackMoodToward(ctx, recentTracks, mood.Guidance())
 		if err != nil {
 			c.logger.Warn("Failed to generate track mood, using fallback", zap.Error(err))
-			return DefaultPlaylistSearchQuery
+			return fallbackSearch(mood)
 		}
-		return mood
+		return phrase
 	}
 	c.logger.Debug("Using fallback search query (no LLM or no tracks)")
-	return DefaultPlaylistSearchQuery
+	return fallbackSearch(mood)
 }
 
 // generateNewTrackMood generates mood for a new track or returns a fallback.
@@ -885,7 +909,7 @@ func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) 
 }
 
 // findTrackFromSearch searches for playlists and uses AI to select the best matching track.
-func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery string,
+func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery string,
 	exclude map[string]struct{}) (string, error) {
 	// Search for playlists
 	playlists, err := c.SearchPlaylist(ctx, searchQuery)
@@ -911,7 +935,10 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery string,
 	}
 
 	// Use AI to rank candidates based on search query relevance
-	rankedTracks := c.llm.RankTracks(ctx, searchQuery, candidates)
+	rankedTracks := candidates
+	if c.llm != nil {
+		rankedTracks = c.llm.RankTracks(ctx, rankQuery, candidates)
+	}
 
 	if len(rankedTracks) == 0 {
 		return "", errors.New("no ranked tracks available")

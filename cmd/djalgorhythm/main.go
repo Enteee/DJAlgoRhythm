@@ -152,6 +152,8 @@ func init() {
 		"Fallback language for a browser that asks for none of "+supportedLangs)
 	rootCmd.PersistentFlags().Int("flood-limit-per-minute", defaultFloodLimitPerMinute,
 		"Maximum messages per user per minute; admins can change it in the chat")
+	rootCmd.PersistentFlags().String("mood", string(core.DefaultMood),
+		"The room's starting mood, which steers the AI DJ and the big screen ("+moodNames()+"); admins can change it in the chat")
 	rootCmd.PersistentFlags().Int("now-playing-interval-secs", defaultNowPlayingIntervalSecs,
 		"How often to refresh the web chat now-playing display, in seconds")
 	rootCmd.PersistentFlags().Bool("generate-env-example", false,
@@ -316,6 +318,13 @@ func configureApp(cfg *core.Config) {
 	}
 
 	cfg.Webchat.ScreenLanguages = languages
+
+	cfg.App.Mood = core.Mood(strings.TrimSpace(viper.GetString("mood")))
+	if !core.ValidMood(cfg.App.Mood) {
+		fmt.Fprintf(os.Stderr, "Warning: Unknown mood %q, starting in %q. Moods: %s\n",
+			cfg.App.Mood, core.DefaultMood, moodNames())
+		cfg.App.Mood = core.DefaultMood
+	}
 
 	// Flood prevention configuration
 	cfg.App.FloodLimitPerMinute = viper.GetInt("flood-limit-per-minute")
@@ -1085,6 +1094,23 @@ func generateAppFloodPreventionSection(content *strings.Builder, cmd *cobra.Comm
 	fmt.Fprintf(content, "## the chat's Settings panel (default: %s)\n", floodDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("flood-limit-per-minute"), floodDefault)
 	content.WriteString("\n")
+
+	content.WriteString("## CLI: --mood\n")
+	fmt.Fprintf(content, "## The room's starting mood: %s.\n", moodNames())
+	content.WriteString("## It steers the AI DJ's picks and the big screen's looks; admins can change\n")
+	content.WriteString("## it in the chat's Settings panel\n")
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("mood"), getDefaultValueString(cmd, "mood"))
+	content.WriteString("\n")
+}
+
+// moodNames lists the moods for the help text.
+func moodNames() string {
+	names := make([]string, 0, len(core.Moods))
+	for _, mood := range core.Moods {
+		names = append(names, string(mood))
+	}
+
+	return strings.Join(names, ", ")
 }
 
 func generateServerSection(content *strings.Builder, cmd *cobra.Command) {

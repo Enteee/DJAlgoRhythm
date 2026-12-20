@@ -35,8 +35,14 @@ async function open() {
   });
   let id = 0;
   const pending = new Map();
+  // Warnings and errors the page logs: a shader that does not compile says
+  // so here and quietly falls back to the blobs.
+  const warnings = [];
   ws.addEventListener('message', (event) => {
     const msg = JSON.parse(event.data);
+    if (msg.method === 'Runtime.consoleAPICalled' && ['warning', 'error'].includes(msg.params.type)) {
+      warnings.push(msg.params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ').slice(0, 300));
+    }
     if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)(msg);
       pending.delete(msg.id);
@@ -50,7 +56,7 @@ async function open() {
     });
   const evaluate = async (expression) =>
     (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
-  return { ws, call, evaluate, targetId: target.id };
+  return { ws, call, evaluate, targetId: target.id, warnings };
 }
 
 const metricsOf = async (call) =>
@@ -74,10 +80,11 @@ function topOf(profile, count = 15) {
 
 /** Measures one variant: a viewport, a look, and CSS hiding parts. */
 async function measure({ name, width, height, dpr, query = '', css = '' }) {
-  const { ws, call, evaluate, targetId } = await open();
+  const { ws, call, evaluate, targetId, warnings } = await open();
   await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: false });
   await call('Performance.enable');
   await call('Page.enable');
+  await call('Runtime.enable');
   await call('Page.navigate', { url: guestLink });
   await sleep(1500);
   await call('Page.navigate', { url: `${base}/chat/screen${query}` });
@@ -128,6 +135,7 @@ async function measure({ name, width, height, dpr, query = '', css = '' }) {
       layouts: per('LayoutCount'),
     },
     dom: counts.dom,
+    warnings,
     top: topOf(result.profile),
   };
 }
@@ -153,6 +161,7 @@ for (const variant of variants) {
     `${result.name.padEnd(22)} ${String(result.fps).padStart(5)} fps  ${String(result.busyMsPerFrame).padStart(7)} ms/frame busy` +
       `  (script ${result.perSecond.script}s/s, layout ${result.perSecond.layout}s/s, ${result.perSecond.layouts} layouts/s, ${result.dom} DOM nodes)`,
   );
+  for (const warning of result.warnings) console.log(`  warning: ${warning}`);
 }
 writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 2));
 console.log(`details: ${join(out, 'results.json')}`);

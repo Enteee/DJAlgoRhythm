@@ -9,6 +9,7 @@
   import ProfileCard from './lib/ProfileCard.svelte';
   import Avatar from './lib/Avatar.svelte';
   import NowPlaying from './lib/NowPlaying.svelte';
+  import { moodKey, moodOf } from './lib/mood.js';
   import PeoplePanel from './lib/PeoplePanel.svelte';
   import DevicesPanel from './lib/DevicesPanel.svelte';
   import VisualsPanel from './lib/VisualsPanel.svelte';
@@ -241,6 +242,10 @@
     }
   }
 
+  // The room's mood, as its emoji in the bar; its name on hover.
+  const mood = $derived(moodOf(room.settings?.mood));
+  const moodLabel = $derived(t('bar.mood', { mood: t(moodKey(mood.code)) }));
+
   function toggleSettings() {
     settingsOpen = !settingsOpen;
 
@@ -364,6 +369,15 @@
 
   {#if !room.connected}
     <span class="status offline">{t('bar.reconnecting')}</span>
+  {/if}
+
+  {#if room.isAdmin}
+    <!-- Admins change it in Settings, so the emoji opens them. -->
+    <button type="button" class="chip mood" aria-label={moodLabel} title={moodLabel} onclick={toggleSettings}>
+      {mood.emoji}
+    </button>
+  {:else}
+    <span class="chip mood" role="img" aria-label={moodLabel} title={moodLabel}>{mood.emoji}</span>
   {/if}
 
   <NowPlaying />
@@ -771,6 +785,11 @@
 
   .chip.me {
     padding-inline: 0.3rem 0.55rem;
+  }
+
+  .chip.mood {
+    padding-inline: 0.45rem;
+    flex: none;
   }
 
   .help {

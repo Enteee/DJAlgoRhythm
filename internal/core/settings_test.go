@@ -33,7 +33,7 @@ func TestSettingsStartFromTheFlags(t *testing.T) {
 
 	want := RoomSettings{
 		AdminApproval: false, CommunityApproval: 2, FloodLimitPerMinute: 6, Lyrics: true,
-		ScreenLanguages: i18n.GetSupportedLanguages(),
+		ScreenLanguages: i18n.GetSupportedLanguages(), Mood: DefaultMood,
 	}
 	if got := dispatcher.Settings(); !got.Equal(want) {
 		t.Fatalf("settings = %+v, want %+v", got, want)
@@ -68,7 +68,7 @@ func TestAChangeIsLiveAndTold(t *testing.T) {
 
 	next := RoomSettings{
 		AdminApproval: true, CommunityApproval: 0, FloodLimitPerMinute: 1, Lyrics: false,
-		ScreenLanguages: []string{"fr"},
+		ScreenLanguages: []string{"fr"}, Mood: MoodParty,
 	}
 	if err := dispatcher.UpdateSettings(context.Background(), next); err != nil {
 		t.Fatal(err)

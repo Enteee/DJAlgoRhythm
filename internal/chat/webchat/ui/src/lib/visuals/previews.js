@@ -6,6 +6,7 @@
 // would be sixteen GPU contexts, more than some browsers allow at once.
 import { AudioLevels } from './audio.js';
 import { LOOKS } from './looks.js';
+import { drive, swayed } from './energy.js';
 import { loadCover } from './palette.js';
 import { SPECTRUM_BANDS } from './renderers.js';
 
@@ -28,16 +29,18 @@ let queue = Promise.resolve();
  *
  * @param {string} name a look from LOOKS
  * @param {string} cover the playing song's artPath, or '' for the fallback colours
+ * @param {number} [energy] the room's mood's energy (mood.js), so the still is as lively as the wall
  * @returns {Promise<string>} a data URL, or '' where the look cannot draw here
  */
-export function previewFor(name, cover) {
-  if (cover !== cachedCover) {
-    cachedCover = cover;
+export function previewFor(name, cover, energy = 0.7) {
+  const key = `${cover}|${energy}`;
+  if (key !== cachedCover) {
+    cachedCover = key;
     cache = new Map();
   }
 
   if (!cache.has(name)) {
-    const job = queue.then(() => draw(name, cover));
+    const job = queue.then(() => draw(name, cover, energy));
     queue = job.catch(() => '');
     cache.set(name, job.catch(() => ''));
   }
@@ -57,7 +60,7 @@ function coverOf(src) {
   return covers.get(src);
 }
 
-async function draw(name, cover) {
+async function draw(name, cover, energy) {
   const { palette, image } = await coverOf(cover);
   // Let the panel paint between pictures.
   await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -74,18 +77,20 @@ async function draw(name, cover) {
     const audio = new AudioLevels();
     const start = performance.now();
     let time = 3;
+    const { pace, punch } = drive(energy);
 
     for (let i = 0; i < FRAMES; i++) {
       const now = start + i * DT * 1000;
-      const levels = audio.levels(now, true);
-      time += DT * (0.12 + 0.35 * levels.mid);
+      const levels = swayed(audio.levels(now, true), energy);
+      time += DT * pace * (0.12 + 0.35 * levels.mid);
 
       renderer.draw({
         palette,
         time,
-        dt: DT,
+        dt: DT * pace,
         ...levels,
-        pulse: levels.beat ? 1 : 0,
+        pulse: levels.beat ? punch : 0,
+        energy,
         spectrum: audio.spectrum(SPECTRUM_BANDS, now, true),
         waveform: renderer.waveform ? audio.waveform(renderer.waveform, now, true) : null,
         cover: image,

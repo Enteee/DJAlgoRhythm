@@ -10,11 +10,11 @@ import (
 )
 
 // wireParty is the settings a test sends: admin approval on, three 👍,
-// four messages a minute, lyrics off.
+// four messages a minute, lyrics off, a lounge.
 func wireParty() *wireSettings {
 	return &wireSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false,
-		ScreenLanguages: []string{"de-ch", "fr"},
+		ScreenLanguages: []string{"de-ch", "fr"}, Mood: "lounge",
 	}
 }
 
@@ -54,7 +54,7 @@ func TestAnAdminsChangeReachesEveryone(t *testing.T) {
 
 	want := core.RoomSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false,
-		ScreenLanguages: []string{"de-ch", "fr"},
+		ScreenLanguages: []string{"de-ch", "fr"}, Mood: core.MoodLounge,
 	}
 	control.mu.Lock()
 	reached := control.settings

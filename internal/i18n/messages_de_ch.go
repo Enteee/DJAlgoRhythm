@@ -33,6 +33,11 @@ var swissGermanMessages = map[string]string{
 		"Isch das ds Richtige?",
 
 	// Format helpers composed into the prompts above
+	"format.mood_lounge":      "Lounge",
+	"format.mood_dinner":      "Znacht",
+	"format.mood_party":       "Party",
+	"format.mood_full_energy": "Vou Energie",
+	"format.mood_cooldown":    "Usklang",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannte Künschtler",
 	"format.unknown_title":    "Unbekannte Titu",
@@ -87,6 +92,7 @@ var swissGermanMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nid wöue spile, drum isch es us dr Queue gfloge. Viilech e angeri Version wünsche?",
+	"bot.mood_changed": "%[1]s D Stimmig isch itz %[2]s. Dr KI-DJ und dr gross Bildschirm zie mit.",
 	"bot.playlist_cleared": "🧹 Nöistart! D Playlist isch läär gmacht. Itz louft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Wünschet öich öppis, dr KI-DJ macht vo hie us wyter.",

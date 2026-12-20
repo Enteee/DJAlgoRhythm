@@ -189,7 +189,9 @@ type AppConfig struct {
 	CommittedTrackMaxAgeHours      float64 // How long a played track stays out of the playlist walk, in hours
 	QueueSyncWarningTimeoutMinutes int     // Timeout for queue sync warning in minutes
 	FloodLimitPerMinute            int     // Maximum messages per user per minute (default: 6)
-	NowPlayingIntervalSecs         int     // How often to refresh the now-playing display
+	// Mood is the room's starting mood, which admins can change in the chat.
+	Mood                   Mood
+	NowPlayingIntervalSecs int // How often to refresh the now-playing display
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.
@@ -235,6 +237,7 @@ func DefaultConfig() *Config {
 			CommittedTrackMaxAgeHours:          DefaultCommittedTrackMaxAgeHours,
 			QueueSyncWarningTimeoutMinutes:     DefaultQueueSyncWarningTimeoutMinutes,
 			FloodLimitPerMinute:                DefaultFloodLimitPerMinute,
+			Mood:                               DefaultMood,
 			NowPlayingIntervalSecs:             DefaultNowPlayingIntervalSecs,
 		},
 	}
