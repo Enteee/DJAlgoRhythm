@@ -4,7 +4,7 @@
 // running clock that already includes the music's speed. All are deliberately
 // dim: they sit behind text that has to be readable from across a room.
 
-import { BACKGROUND, along, ground, mixColour, rgba, slice, vivid } from './canvas.js';
+import { BACKGROUND, along, ground, rgba, slice, vivid } from './canvas.js';
 import { fragmentRenderer } from './gl.js';
 
 const BLOB_COUNT = 5;
@@ -75,7 +75,9 @@ export function blobRenderer(canvas) {
         gradient.addColorStop(0.55, `rgba(${r},${g},${b},${alpha * 0.45})`);
         gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
         context.fillStyle = gradient;
-        context.fillRect(0, 0, width, height);
+        // Only the blob's own square: beyond its radius the gradient is
+        // transparent, and filling the whole canvas five times cost real fill.
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
       }
     },
 
@@ -187,6 +189,9 @@ export function spectrumRenderer(canvas) {
 }
 
 const PARTICLE_COUNT = 260;
+/** How many colours along the palette the particles' glows come in, and their size. */
+const PARTICLE_COLOURS = 32;
+const GLOW_PX = 64;
 /** Extra particles a beat releases at once; beats come at most 4 a second. */
 const BURST = 40;
 /** How fast a beat's push dies away, per frame. */
@@ -206,6 +211,31 @@ export function particleRenderer(canvas) {
   const particles = [];
   let lastTime = null;
   let kick = 0;
+  // One glow per step along the palette, drawn scaled and faded per
+  // particle: a radial gradient made for each of 260 particles every frame
+  // cost more than the rest of the look. Remade when the palette moves.
+  const glows = new Array(PARTICLE_COLOURS).fill(null);
+  let glowsFor = '';
+
+  /** The glow sprites for this palette, remade only when it changed. */
+  function glowSprites(palette) {
+    const key = palette.map((colour) => colour.map(Math.round).join()).join(';');
+    if (key === glowsFor) return glows;
+    glowsFor = key;
+    for (let i = 0; i < PARTICLE_COLOURS; i++) {
+      const sprite = glows[i] ?? new OffscreenCanvas(GLOW_PX, GLOW_PX);
+      const g = sprite.getContext('2d');
+      g.clearRect(0, 0, GLOW_PX, GLOW_PX);
+      const colour = along(palette, i / (PARTICLE_COLOURS - 1));
+      const gradient = g.createRadialGradient(GLOW_PX / 2, GLOW_PX / 2, 0, GLOW_PX / 2, GLOW_PX / 2, GLOW_PX / 2);
+      gradient.addColorStop(0, rgba(colour, 1));
+      gradient.addColorStop(1, rgba(colour, 0));
+      g.fillStyle = gradient;
+      g.fillRect(0, 0, GLOW_PX, GLOW_PX);
+      glows[i] = sprite;
+    }
+    return glows;
+  }
 
   function spawn(fromBottom) {
     return {
@@ -245,6 +275,7 @@ export function particleRenderer(canvas) {
 
       ground(context, width, height, palette, bass);
       context.globalCompositeOperation = 'lighter';
+      const sprites = glowSprites(palette);
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -267,13 +298,16 @@ export function particleRenderer(canvas) {
         const fadeIn = Math.min(1, (1.05 - p.y) * 3);
         const alpha = Math.min(0.95, (0.12 + 0.8 * level + 0.15 * kick) * p.life * fadeIn);
 
-        const colour = along(palette, p.band);
-        const glow = context.createRadialGradient(x, y, 0, x, y, radius * 3);
-        glow.addColorStop(0, rgba(colour, alpha));
-        glow.addColorStop(1, rgba(colour, 0));
-        context.fillStyle = glow;
-        context.fillRect(x - radius * 3, y - radius * 3, radius * 6, radius * 6);
+        context.globalAlpha = alpha;
+        context.drawImage(
+          sprites[Math.round(p.band * (PARTICLE_COLOURS - 1))],
+          x - radius * 3,
+          y - radius * 3,
+          radius * 6,
+          radius * 6,
+        );
       }
+      context.globalAlpha = 1;
     },
 
     destroy() {
@@ -289,17 +323,6 @@ const WATERFALL_ROWS_PER_SECOND = 8;
 const WATERFALL_HORIZON = 0.22;
 /** Frequency stops per row gradient; every other band is plenty for a blur. */
 const WATERFALL_STOPS = 32;
-
-/**
- * The waterfall's colour for one frequency (0 = bass, 1 = highs) at one
- * loudness: the frequency picks the hue along the palette, the loudness the
- * brightness, and the loudest parts burn white-hot.
- */
-function heat(palette, position, level) {
-  const base = vivid(along(palette, 0.1 + 0.75 * position));
-  if (level < 0.8) return base.map((c) => c * (0.35 + 0.65 * (level / 0.8)));
-  return mixColour(base, [255, 250, 240], (level - 0.8) / 0.2);
-}
 
 /**
  * A spectrogram seen in perspective: the newest row of the spectrum lies at
@@ -319,6 +342,21 @@ export function waterfallRenderer(canvas) {
   // A beat's push, decaying like the particles' kick.
   let kick = 0;
 
+  // The rows' colours go into a small texture, one column per gradient stop
+  // (mirrored: bass in the middle column), three pixels tall per row so that
+  // drawing its middle pixel never blends with the next row. Each row is then
+  // drawn stretched to its width in the perspective, and the browser's
+  // smoothing blends between stops the way the gradient did. Building 120
+  // gradients of 64 stops from colour strings every frame cost more than the
+  // rest of the screen.
+  const columns = 2 * WATERFALL_STOPS - 1;
+  const texture = new OffscreenCanvas(columns, WATERFALL_ROWS * 3);
+  const paint = texture.getContext('2d');
+  const pixels = paint.createImageData(columns, WATERFALL_ROWS * 3);
+  const bases = Array.from({ length: WATERFALL_STOPS }, () => [0, 0, 0]);
+  /** How each stop fades out towards the row's ends. */
+  const feathers = Array.from({ length: WATERFALL_STOPS }, (_, i) => Math.min(1, (1 - i / (WATERFALL_STOPS - 1)) / 0.18));
+
   function row(spectrum, beat) {
     const levels = new Float32Array(WATERFALL_STOPS);
     const per = spectrum.length / WATERFALL_STOPS;
@@ -329,6 +367,40 @@ export function waterfallRenderer(canvas) {
     }
 
     return { levels, beat };
+  }
+
+  /** Writes row k's colours, as heat() makes them, into the texture. */
+  function paintRow(k, levels, boost, fade) {
+    const data = pixels.data;
+    for (let i = 0; i < WATERFALL_STOPS; i++) {
+      const level = Math.min(1, levels[i] * boost);
+      const base = bases[i];
+      let r;
+      let g;
+      let b;
+      if (level < 0.8) {
+        const dim = 0.35 + 0.65 * (level / 0.8);
+        r = base[0] * dim;
+        g = base[1] * dim;
+        b = base[2] * dim;
+      } else {
+        const hot = (level - 0.8) / 0.2;
+        r = base[0] + (255 - base[0]) * hot;
+        g = base[1] + (250 - base[1]) * hot;
+        b = base[2] + (240 - base[2]) * hot;
+      }
+      const a = 255 * fade * feathers[i] * Math.min(1, 0.2 + 0.95 * level);
+      // Mirrored: stop i sits i columns either side of the middle.
+      for (const column of i === 0 ? [WATERFALL_STOPS - 1] : [WATERFALL_STOPS - 1 - i, WATERFALL_STOPS - 1 + i]) {
+        for (let line = 0; line < 3; line++) {
+          const at = ((k * 3 + line) * columns + column) * 4;
+          data[at] = r;
+          data[at + 1] = g;
+          data[at + 2] = b;
+          data[at + 3] = a;
+        }
+      }
+    }
   }
 
   return {
@@ -375,32 +447,31 @@ export function waterfallRenderer(canvas) {
         };
       };
 
+      // The frequency picks the hue along the palette, the same for every row.
+      for (let i = 0; i < WATERFALL_STOPS; i++) {
+        const colour = vivid(along(palette, 0.1 + 0.75 * (i / (WATERFALL_STOPS - 1))));
+        bases[i][0] = colour[0];
+        bases[i][1] = colour[1];
+        bases[i][2] = colour[2];
+      }
+
+      const places = rows.map((_, k) => place(k));
+      for (let k = 0; k < rows.length; k++) {
+        // A beat lights the near rows up most; the far ones barely notice.
+        const boost = (1 + 0.6 * rows[k].beat) * (1 + 0.45 * kick * places[k].near);
+        paintRow(k, rows[k].levels, boost, places[k].fade);
+      }
+      if (rows.length) paint.putImageData(pixels, 0, 0, 0, 0, columns, rows.length * 3);
+
+      context.imageSmoothingEnabled = true;
       for (let k = rows.length - 1; k >= 0; k--) {
-        const { levels, beat } = rows[k];
-        const here = place(k);
+        const here = places[k];
         const ahead = place(k - 1);
         // Whole pixels, edge to edge: no gap and no overlap between rows.
         const top = Math.floor(here.y);
         const thickness = Math.max(1, Math.ceil(ahead.y) - top);
-        // A beat lights the near rows up most; the far ones barely notice.
-        const boost = (1 + 0.6 * beat) * (1 + 0.45 * kick * here.near);
-
-        const gradient = context.createLinearGradient(width / 2 - here.half, 0, width / 2 + here.half, 0);
-        for (let i = 0; i < WATERFALL_STOPS; i++) {
-          const position = i / (WATERFALL_STOPS - 1);
-          const level = Math.min(1, levels[i] * boost);
-          // Each row fades out towards its ends, so the narrowing rows give a
-          // soft edge instead of a staircase.
-          const feather = Math.min(1, (1 - position) / 0.18);
-          const alpha = here.fade * feather * Math.min(1, 0.2 + 0.95 * level);
-          const colour = rgba(heat(palette, position, level), alpha);
-          // Mirrored: bass at the centre, highs towards both edges.
-          gradient.addColorStop(0.5 + 0.5 * position, colour);
-          gradient.addColorStop(0.5 - 0.5 * position, colour);
-        }
-
-        context.fillStyle = gradient;
-        context.fillRect(width / 2 - here.half, top, here.half * 2, thickness);
+        // From the first stop's middle to the last's, the gradient's ends.
+        context.drawImage(texture, 0.5, k * 3 + 1, columns - 1, 1, width / 2 - here.half, top, here.half * 2, thickness);
       }
 
       // The front edge glows with the bass, and flares on a beat.

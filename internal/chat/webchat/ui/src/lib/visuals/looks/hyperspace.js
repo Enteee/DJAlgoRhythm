@@ -7,6 +7,10 @@
 import { along, ground, rgba, vivid } from '../canvas.js';
 import { kickLevel } from '../kick.js';
 
+/** The steps streaks are grouped by: colours along the palette, and brightness. */
+const STREAK_COLOURS = 24;
+const STREAK_ALPHAS = 16;
+
 /** Stars are thin lines; three quarters of the pixels keep them crisp. */
 export const HYPERSPACE_SCALE = 0.75;
 const STARS = 420;
@@ -141,34 +145,57 @@ export function hyperspaceRenderer(canvas) {
       context.lineCap = 'round';
       const tail = distance * (1 + STREAK * warp) + 0.004;
 
+      // Streaks of a near colour, brightness and width are stroked together,
+      // one path each: 420 strokes with a colour string each, every frame,
+      // cost more than everything else here. The steps are finer than the eye.
+      /** @type {Map<number, {colour: number, alpha: number, width: number, lines: number[]}>} */
+      const groups = new Map();
+      const sparks = [];
       for (const star of stars) {
         const [x, y] = project(star, star.z, width, height);
         const [tx, ty] = project(star, star.z + tail, width, height);
         const near = 1 - star.z;
         const { brightness, wave } = twinkle(star, clock, high);
-        const colour = along(palette, star.colour);
         // The warp lifts every star towards full brightness, twinkle or not.
         const alpha = Math.min(1, (0.3 + 0.7 * near) * (brightness + (1 - brightness) * warp) + 0.3 * warp);
+        const lineWidth = (0.8 + 2.6 * near * near) * (1 + 1.5 * warp) * unit;
 
-        context.strokeStyle = rgba(colour, alpha);
-        context.lineWidth = (0.8 + 2.6 * near * near) * (1 + 1.5 * warp) * unit;
-        context.beginPath();
-        context.moveTo(tx, ty);
-        context.lineTo(x, y);
-        context.stroke();
+        const colourStep = Math.round(star.colour * STREAK_COLOURS) % STREAK_COLOURS;
+        const alphaStep = Math.round(alpha * STREAK_ALPHAS);
+        const widthStep = Math.max(1, Math.round(lineWidth * 2));
+        const key = (colourStep * (STREAK_ALPHAS + 1) + alphaStep) * 1024 + widthStep;
+        let group = groups.get(key);
+        if (!group) {
+          group = { colour: colourStep / STREAK_COLOURS, alpha: alphaStep / STREAK_ALPHAS, width: widthStep / 2, lines: [] };
+          groups.set(key, group);
+        }
+        group.lines.push(tx, ty, x, y);
 
         // On bright highs, a star at the top of its twinkle flares.
-        if (high > SPARK_TREBLE && wave > SPARK_AT && near > 0.25) {
-          const arm = (3 + 9 * near) * (0.5 + high) * unit;
-          context.strokeStyle = rgba(vivid(colour), Math.min(1, 0.5 + high));
-          context.lineWidth = 1.2 * unit;
-          context.beginPath();
-          context.moveTo(x - arm, y);
-          context.lineTo(x + arm, y);
-          context.moveTo(x, y - arm);
-          context.lineTo(x, y + arm);
-          context.stroke();
+        if (high > SPARK_TREBLE && wave > SPARK_AT && near > 0.25) sparks.push({ star, x, y, near });
+      }
+
+      for (const group of groups.values()) {
+        context.strokeStyle = rgba(along(palette, group.colour), group.alpha);
+        context.lineWidth = group.width;
+        context.beginPath();
+        for (let i = 0; i < group.lines.length; i += 4) {
+          context.moveTo(group.lines[i], group.lines[i + 1]);
+          context.lineTo(group.lines[i + 2], group.lines[i + 3]);
         }
+        context.stroke();
+      }
+
+      for (const { star, x, y, near } of sparks) {
+        const arm = (3 + 9 * near) * (0.5 + high) * unit;
+        context.strokeStyle = rgba(vivid(along(palette, star.colour)), Math.min(1, 0.5 + high));
+        context.lineWidth = 1.2 * unit;
+        context.beginPath();
+        context.moveTo(x - arm, y);
+        context.lineTo(x + arm, y);
+        context.moveTo(x, y - arm);
+        context.lineTo(x, y + arm);
+        context.stroke();
       }
     },
 
