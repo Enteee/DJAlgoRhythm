@@ -15,14 +15,10 @@
     newEdges,
     seedPosition,
     settle,
-    SETTLED,
     step,
     projected,
     dislikes,
     accentOf,
-    backbone,
-    BACKBONE_PER_PERSON,
-    BACKBONE_REQUESTER,
     reachOf,
     hash,
     fitScale,
@@ -32,6 +28,7 @@
     BADGES,
     badgesOf,
     centredCrew,
+    dancePairs,
     newLikes,
     pairSong,
     crewMembership,
@@ -243,12 +240,6 @@
   const AWAY_SECONDS = 0.6;
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
-  /** One slow turn of the whole map, so the wall never looks frozen. */
-  const TURN_MS = 120_000;
-  /** How much faster than that busy music turns it: up to this many times, with the mids and the bass. */
-  const TURN_ENERGY = 3;
-  /** How much a kick adds to the turn, in turns per minute, fading with the kick. */
-  const TURN_KICK = 1.5;
   const ADMIN_ROLES = new Set(['owner', 'admin']);
 
   const reducedMotion =
@@ -263,7 +254,6 @@
   const sim = new Map();
   /** People off the wall for now (see wallPeople), with where they were. */
   const parked = new Map();
-  let running = false;
 
   const online = $derived(new Set(people.map((person) => person.id)));
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
@@ -278,19 +268,20 @@
     }
     return out;
   });
-  // What is drawn and pulled on: a backbone of those (constellation.js), so a
-  // big party is not a hairball. The playing song's requester keeps only
-  // their strongest link (with one to every supporter, the crew was a wheel
-  // round them), and while their crew has the wall, so does everyone: the
-  // crew dances in pairs, where more links pulled it into one lump. New
-  // links are always in it while they flash, and a like's for its visit.
-  const edges = $derived(
-    backbone(
-      allEdges,
-      (id) => (id === requester || centred.size ? BACKBONE_REQUESTER : BACKBONE_PER_PERSON),
-      (edge) => flashes.has(edgeKey(edge.a, edge.b)) || likeLinks.has(edgeKey(edge.a, edge.b)),
-    ),
-  );
+  // What is drawn: the room's dance pairs (dancePairs, taste.js), one
+  // partner each, the same pairs everyone's phone shows, those the wall has
+  // both of. A new link while it flashes and a like for its visit are drawn
+  // too, as passing lines (transient): they pull nobody and pair nobody, so
+  // partners never change between the wall and the phones.
+  const edges = $derived.by(() => {
+    const pairs = dancePairs(taste, online).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b));
+    const paired = new Set(pairs.map((edge) => edgeKey(edge.a, edge.b)));
+    const passing = allEdges
+      .filter((edge) => !paired.has(edgeKey(edge.a, edge.b)))
+      .filter((edge) => flashes.has(edgeKey(edge.a, edge.b)) || likeLinks.has(edgeKey(edge.a, edge.b)))
+      .map((edge) => ({ ...edge, transient: true }));
+    return [...pairs, ...passing];
+  });
   // Only members tied by links to enough of their crew who are here wear it
   // (crewMembership): a crew held together by someone who left has no lines.
   const crewOf = $derived(crewMembership(taste, online));
@@ -481,13 +472,12 @@
     untrack(wake);
   });
 
-  /** Starts the simulation (the frame loop steps it), or settles it at once when nothing may move. */
+  /**
+   * Settles the layout at once when nothing may move; otherwise the frame
+   * loop steps it all the time anyway (the dancers roam).
+   */
   function wake() {
-    if (reducedMotion) {
-      settle([...sim.values()], edges, width, height);
-      return;
-    }
-    running = true;
+    if (reducedMotion) settle([...sim.values()], edges.filter((edge) => !edge.transient), width, height);
   }
 
   // New links flash with the song that made them. The first map that
@@ -708,6 +698,7 @@
         b: edge.b,
         weight: edge.weight,
         key: edgeKey(edge.a, edge.b),
+        transient: !!edge.transient,
         hot: glowing.has(edge.a) && glowing.has(edge.b),
         crewColour: crewLinkColor(edge),
         // While a crew has the stage, every pair's line carries the song most
@@ -715,6 +706,8 @@
         // The whole room would be all cards.
         song: centred.size ? pairSong(edge.trackIds, songs, edgeKey(edge.a, edge.b), hash) : null,
       })),
+      // What the physics pulls on: the pairs alone, never a passing line.
+      pairs: edges.filter((edge) => !edge.transient).map((edge) => ({ a: edge.a, b: edge.b, weight: edge.weight })),
       requester,
       glowing: new Set(glowing),
       awards: awards.map((award) => ({ userIds: [...award.userIds] })),
@@ -749,7 +742,7 @@
   /** @type {HTMLCanvasElement | undefined} */
   let canvas = $state();
   /** The slow turn (with music it follows the music: busier passages turn it faster, every kick nudges it). */
-  let angle = 0;
+  const angle = 0;
   /** Back to front, every SLOW_MS. */
   let order = [];
   let orderedFor = null;
@@ -850,22 +843,16 @@
       bass = 0;
     }
 
-    // The turn, and the layout at the very same angle the drawing uses.
-    if (!reducedMotion) {
-      const energy = Math.min(1, (mid + bass) / 1.5);
-      const speed = ((2 * Math.PI) / TURN_MS) * (1 + TURN_ENERGY * energy) + ((TURN_KICK * 2 * Math.PI) / 60_000) * kick;
-      angle = (angle + speed * dtMs) % (2 * Math.PI);
-    } else if (now - lastSlow < SLOW_MS) {
+    // The wall no longer turns as a whole: everyone moving round together
+    // was the dull part. The dancers roam on their own (roam, constellation.js),
+    // so the layout runs all the time, at angle 0.
+    if (reducedMotion && now - lastSlow < SLOW_MS) {
       // Nothing moves: a still picture, kept up to date a few times a second.
       return;
     }
 
     const nodes = [...sim.values()];
-    if (running) {
-      const moved = step(nodes, w.edges, width, height, angle, now);
-      // A requester's crew drifts and swirls round them: never still.
-      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre)) running = false;
-    }
+    if (!reducedMotion) step(nodes, w.pairs, width, height, angle, now);
 
     // Turned in 3D, everyone where the physics has them: the requester too,
     // found by being the biggest, not by being held in the middle.

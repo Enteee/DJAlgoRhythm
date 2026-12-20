@@ -309,13 +309,15 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   a quarter of an hour after its song played, and crews follow the night. A waiting request links
   at full strength. A downvote takes its song's strength off the downvoter's links to its
   supporters (never makes one) and earns the downvoter badge. The night's awards and activity keep
-  the 12-hour window. The screen draws a backbone of the links (`backbone()`, constellation.js): at
-  most three per person, one for the playing song's requester and, while their crew has the wall,
-  for everyone (it dances in pairs). It shows a crew
+  the 12-hour window. The screen draws a backbone of the links (`backbone()`, constellation.js): one
+  per person, their dance partner, always (new and liked links come first while both ends have
+  room, never over it); the dance partners on the phone and the award line are the same pairs. It
+  shows a crew
   only on members tied by links to enough present crew-mates (`crewMembership()`, taste.js). While
-  a requester's crew plays, the wall and the people list show only that crew: the requester drawn
-  towards the middle (never pinned), the crew drifting and swirling round them; the link and glow
-  colours come from the cover (`accentOf()`). A downvote that cuts a
+  a requester's crew plays, the wall and the people list show only that crew; the link and glow colours
+  come from the cover (`accentOf()`). The wall does not turn: every couple (and anyone without a
+  partner) roams it on its own random path (`roam()`, `roamTarget()`), partners circling each
+  other, the playing song's supporters held in front. A downvote that cuts a
   visible link snaps it red, with the song's cover and 👎 at the break, and one that only weakens
   it makes it shudder (`dislikes()`,
   constellation.js); a dislike alone never draws a line. A new link flashes with its song's title

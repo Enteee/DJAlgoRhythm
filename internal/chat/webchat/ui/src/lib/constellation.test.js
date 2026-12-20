@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { accentOf, backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { accentOf, roamTarget, spinOf, backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -53,35 +53,25 @@ function outwards(node, width, height) {
   return Math.hypot((node.x - width / 2) / ex, (node.y - height / 2) / (height / 2), (node.z ?? 0) / ex);
 }
 
-test('the map is drawn out towards its edges, not into a knot in its middle', () => {
+test('a couple roams the whole wall, towards every side in time', () => {
   const wide = { width: 1600, height: 900 };
-  const ids = ['ana', 'ben', 'cleo', 'dan', 'eva', 'finn', 'gus', 'hal'];
-  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
-  const edges = [
-    { a: 'ana', b: 'ben', weight: 2 },
-    { a: 'ben', b: 'cleo', weight: 1 },
-    { a: 'dan', b: 'eva', weight: 2 },
-    { a: 'eva', b: 'finn', weight: 1 },
-  ];
-
-  settle(layout, edges, wide.width, wide.height, 3000);
-
-  for (const node of layout) {
-    const out = outwards(node, wide.width, wide.height);
-    assert.ok(out > 0.5, `${node.id} sits only ${out.toFixed(2)} of the way out`);
+  const xs = [];
+  const ys = [];
+  for (let t = 0; t < 600_000; t += 1000) {
+    const at = roamTarget('ana|ben', t, wide.width, wide.height);
+    xs.push((at.x - wide.width / 2) / (wide.width / 2));
+    ys.push((at.y - wide.height / 2) / (wide.height / 2));
   }
+  assert.ok(Math.min(...xs) < -0.5 && Math.max(...xs) > 0.5, `x from ${Math.min(...xs)} to ${Math.max(...xs)}`);
+  assert.ok(Math.min(...ys) < -0.4 && Math.max(...ys) > 0.4, `y from ${Math.min(...ys)} to ${Math.max(...ys)}`);
 });
 
-test('people without a link float out along the border', () => {
-  const wide = { width: 1600, height: 900 };
-  const layout = ['gus', 'hal', 'ivy'].map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
-
-  settle(layout, [], wide.width, wide.height, 3000);
-
-  for (const node of layout) {
-    const out = outwards(node, wide.width, wide.height);
-    assert.ok(out > 0.8, `${node.id} sits only ${out.toFixed(2)} of the way out`);
-  }
+test('no two couples roam alike', () => {
+  const one = roamTarget('ana|ben', 30_000, 1600, 900);
+  const other = roamTarget('cleo|dan', 30_000, 1600, 900);
+  assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > 1, 'two couples at the same place');
+  // And the same couple always takes the same path.
+  assert.deepEqual(roamTarget('ana|ben', 30_000, 1600, 900), one);
 });
 
 test('nobody leaves the drawing, name and all', () => {
@@ -186,12 +176,13 @@ test('the graph and the people list get the same colours whatever order they lis
   for (const id of ['a', 'b', 'c']) assert.equal(one.get(id), other.get(id));
 });
 
-test('whoever is behind the playing song comes to the front', () => {
+test('whoever is behind the playing song comes to the front, with their partner', () => {
   const layout = nodes('ana', 'ben', 'cleo');
   layout[0].glow = true;
+  // ana and ben dance together; cleo, who only shares a song with ben, roams alone.
   settle(layout, [{ a: 'ana', b: 'ben', weight: 1 }, { a: 'ben', b: 'cleo', weight: 1 }], WIDTH, HEIGHT, 2000);
-  // Nearer the camera (at turn 0, the camera looks along z) than the people it is linked to.
-  assert.ok(layout[0].z > layout[1].z && layout[0].z > layout[2].z, `the glowing one is at z ${layout[0].z}, not in front`);
+  // Nearer the camera (at turn 0, the camera looks along z) than anyone outside their couple.
+  assert.ok(layout[0].z > layout[2].z, `the glowing one is at z ${layout[0].z}, cleo at ${layout[2].z}`);
 });
 
 test('nodes from before the map had depth simply start on its middle plane', () => {
@@ -458,4 +449,16 @@ test('a crew on the wall dances: pairs travel the room in depth too, and stay ne
   }
   assert.ok(Math.abs(meanX - wide.width / 2) < 150, `the crew leans to x ${Math.round(meanX)}`);
   assert.ok(Math.max(...zs) - Math.min(...zs) > 200, `c only moved ${Math.round(Math.max(...zs) - Math.min(...zs))} px in depth`);
+});
+
+test('a couple turns one way, then the other, at its own time', () => {
+  const ways = [];
+  for (let t = 0; t < 120_000; t += 500) ways.push(spinOf('ana|ben', t));
+  assert.ok(ways.some((w) => w > 0.99) && ways.some((w) => w < -0.99), 'it should turn both ways at full speed');
+  // Mostly at full speed, not forever slowing down.
+  assert.ok(ways.filter((w) => Math.abs(w) > 0.99).length > ways.length / 3);
+  // Couples do not all turn round at the same moment.
+  const others = [];
+  for (let t = 0; t < 120_000; t += 500) others.push(spinOf('cleo|dan', t));
+  assert.notDeepEqual(ways, others);
 });

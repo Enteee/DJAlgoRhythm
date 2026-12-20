@@ -54,7 +54,7 @@
   // The night's awards, then who the wall joins with a line, taking turns.
   const awards = $derived([
     ...presentAwards(taste, online),
-    ...dancingPairs(taste, centred.length ? new Set(centred) : online, requester, centred.length > 0),
+    ...dancingPairs(taste, online, centred.length ? new Set(centred) : online),
   ]);
   const listed = $derived(centred.length ? people.filter((person) => centred.includes(person.id)) : people);
   /** With a crew in the middle, everyone else: one chip, so the list still adds up to the room. */

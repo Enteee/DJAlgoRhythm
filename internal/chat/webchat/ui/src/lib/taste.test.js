@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardParts, awardText, badgesOf, centredCrew, newLikes, pairSong, crewMembership, dancingPairs, partnersOf, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
+import { activityOf, awardParts, awardText, badgesOf, centredCrew, newLikes, pairSong, crewMembership, dancePairs, dancingPairs, partnersOf, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -161,8 +161,9 @@ test('a like is someone new among a song’s supporters, to its requester', () =
 });
 
 test('dancing together names the pairs the wall joins, strongest first', () => {
-  // A wheel: ana is tied to everyone, the wall gives her only her three
-  // strongest lines, so the weakest of hers is no pair on the line.
+  // A wheel: ana is tied to everyone, the wall gives everyone one line,
+  // their dance partner: ana dances with ben, her strongest; the others,
+  // tied only to her, dance with nobody.
   const taste = {
     edges: [
       { a: 'ana', b: 'ben', weight: 4 },
@@ -174,23 +175,16 @@ test('dancing together names the pairs the wall joins, strongest first', () => {
   };
   const here = new Set(['ana', 'ben', 'cat', 'dan', 'eve']);
 
-  const pairs = dancingPairs(taste, here, '', false);
+  const pairs = dancingPairs(taste, here, here);
   assert.deepEqual(
     pairs.map((pair) => pair.userIds),
-    [
-      ['ana', 'ben'],
-      ['ana', 'cat'],
-      ['ana', 'dan'],
-    ],
-    'someone who left dances with nobody, and ana keeps three lines',
+    [['ana', 'ben']],
+    'someone who left dances with nobody, and ana has one partner',
   );
   assert.equal(pairs[0].kind, 'dancing');
 
-  // While her song plays she keeps one line, as on the wall.
-  assert.deepEqual(
-    dancingPairs(taste, here, 'ana', false).map((pair) => pair.userIds),
-    [['ana', 'ben']],
-  );
+  // A pair shows on the line only while the wall shows both of them.
+  assert.deepEqual(dancingPairs(taste, here, new Set(['ana', 'cat'])), []);
 });
 
 test('a dancing pair reads as a sentence with both people', () => {
@@ -221,7 +215,29 @@ test('partners are the people the wall joins someone to, strongest first', () =>
   };
   const here = new Set(['ana', 'ben', 'cat']);
 
-  assert.deepEqual(partnersOf(taste, 'ana', here), ['cat', 'ben'], 'whoever left is nobody to dance with');
+  // One partner each: ana and cat (their strongest), ben with nobody left.
+  assert.deepEqual(partnersOf(taste, 'ana', here), ['cat'], 'whoever left is nobody to dance with');
+  assert.deepEqual(partnersOf(taste, 'ben', here), []);
   assert.deepEqual(partnersOf(taste, 'dan', here), [], 'someone not here dances with nobody');
   assert.deepEqual(partnersOf(null, 'ana', here), []);
+});
+
+test('the phone and the wall agree on who dances with whom', () => {
+  const taste = {
+    edges: [
+      { a: 'ana', b: 'ben', weight: 3 },
+      { a: 'ben', b: 'cat', weight: 2 },
+      { a: 'cat', b: 'dan', weight: 1 },
+    ],
+  };
+  const here = new Set(['ana', 'ben', 'cat', 'dan']);
+  const pairs = dancePairs(taste, here).map((edge) => [edge.a, edge.b]);
+  assert.deepEqual(pairs, [
+    ['ana', 'ben'],
+    ['cat', 'dan'],
+  ]);
+  for (const [a, b] of pairs) {
+    assert.deepEqual(partnersOf(taste, a, here), [b]);
+    assert.deepEqual(partnersOf(taste, b, here), [a]);
+  }
 });

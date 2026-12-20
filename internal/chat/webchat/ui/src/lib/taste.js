@@ -2,7 +2,7 @@
 // people list and the constellation so the two never disagree. Pure, so it
 // can be tested without Svelte.
 
-import { backbone, BACKBONE_PER_PERSON, BACKBONE_REQUESTER, edgeKey } from './constellation.js';
+import { backbone, BACKBONE_PER_PERSON, edgeKey } from './constellation.js';
 
 /** Emoji for each badge, in the order they appear after a name. */
 export const BADGES = {
@@ -298,36 +298,42 @@ export function requesterOf(taste, trackId) {
 export const DANCING_PAIRS = 3;
 
 /**
- * Who dances together: pairs the constellation joins with a line, as entries
- * for the award line ({kind: 'dancing'}). The same backbone the wall draws
- * (constellation.js), over the same people: the centred crew while one has
- * the middle, else everyone here. The wall also draws a new link while it
- * flashes and a like's for its visit; those come and go too fast for a line
- * that takes turns, so they are left out. The strongest few only: in a big
- * room every pair would push the awards off the line.
+ * Who dances with whom, for the whole room at once: one partner each, the
+ * strongest link first (backbone, one per person). The wall, the award line
+ * and everyone's phone use these same pairs, so nobody's partner differs
+ * between their phone and the wall. Over everyone here, not only who the
+ * wall shows: while a crew has the wall, its people keep their partners.
  *
  * @param {{edges?: Array<{a: string, b: string, weight: number}>} | null} taste
+ * @param {Set<string>} here who is in the room
+ * @returns {Array<{a: string, b: string, weight: number}>}
+ */
+export function dancePairs(taste, here) {
+  const edges = (taste?.edges ?? []).filter((edge) => here.has(edge.a) && here.has(edge.b));
+  return backbone(edges, BACKBONE_PER_PERSON);
+}
+
+/**
+ * Who dances together, as entries for the award line ({kind: 'dancing'}):
+ * the room's pairs (dancePairs) the wall shows both of. The strongest few
+ * only: in a big room every pair would push the awards off the line.
+ *
+ * @param {{edges?: Array<{a: string, b: string, weight: number}>} | null} taste
+ * @param {Set<string>} here who is in the room
  * @param {Set<string>} onWall who the wall shows
- * @param {string} requester whoever asked for the playing song, or ''
- * @param {boolean} crewCentred whether a crew has the middle
  * @returns {Array<{kind: 'dancing', userIds: string[], count: number}>}
  */
-export function dancingPairs(taste, onWall, requester, crewCentred, limit = DANCING_PAIRS) {
-  const edges = (taste?.edges ?? []).filter((edge) => onWall.has(edge.a) && onWall.has(edge.b));
-  const drawn = backbone(edges, (id) => (id === requester || crewCentred ? BACKBONE_REQUESTER : BACKBONE_PER_PERSON));
-
-  return [...drawn]
+export function dancingPairs(taste, here, onWall, limit = DANCING_PAIRS) {
+  return dancePairs(taste, here)
+    .filter((edge) => onWall.has(edge.a) && onWall.has(edge.b))
     .sort((x, y) => y.weight - x.weight || edgeKey(x.a, x.b).localeCompare(edgeKey(y.a, y.b)))
     .slice(0, limit)
     .map((edge) => ({ kind: 'dancing', userIds: [edge.a, edge.b], count: Math.round(edge.weight) }));
 }
 
 /**
- * Who someone dances with: the people the constellation joins them to with a
- * line, strongest first. The wall's own backbone over everyone here, with the
- * same budget for all; the wall's narrower moments (the playing song's
- * requester keeping one line, a crew alone in the middle) would make
- * someone's partners on their phone come and go with every song.
+ * Who someone dances with: their partner in the room's pairs (dancePairs),
+ * the same one the wall shows them with.
  *
  * @param {{edges?: Array<{a: string, b: string, weight: number}>} | null} taste
  * @param {string} me
@@ -337,10 +343,7 @@ export function dancingPairs(taste, onWall, requester, crewCentred, limit = DANC
 export function partnersOf(taste, me, here) {
   if (!me || !here.has(me)) return [];
 
-  const edges = (taste?.edges ?? []).filter((edge) => here.has(edge.a) && here.has(edge.b));
-
-  return backbone(edges, BACKBONE_PER_PERSON)
+  return dancePairs(taste, here)
     .filter((edge) => edge.a === me || edge.b === me)
-    .sort((x, y) => y.weight - x.weight || edgeKey(x.a, x.b).localeCompare(edgeKey(y.a, y.b)))
     .map((edge) => (edge.a === me ? edge.b : edge.a));
 }
