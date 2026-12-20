@@ -3,6 +3,7 @@
   import { i18n, t } from './i18n.svelte.js';
   import { linkify, unlink } from './markup.js';
   import { isDirect, otherParty, sequenceOf } from './private.js';
+  import { dancing } from './dancing.svelte.js';
   import Avatar from './Avatar.svelte';
   import TagChips from './TagChips.svelte';
   import botPicture from './bot.png';
@@ -121,7 +122,9 @@
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onclick={() => (menuOpen = !menuOpen)}>{message.senderName}</button
-        >
+        >{#if dancing.with(message.senderId)}<span class="dancing" title={t('dancing.mark')} aria-label={t('dancing.mark')}
+            >💃</span
+          >{/if}
         {#if menuOpen}
           <span class="menu" role="menu">
             <span class="profile">
@@ -391,6 +394,12 @@
 </article>
 
 <style>
+  /* Someone you dance with (dancing.svelte.js): a mark after their name. */
+  .dancing {
+    margin-left: 0.25rem;
+    font-size: 0.85em;
+  }
+
   .msg {
     background: var(--panel);
     border: 1px solid var(--line);

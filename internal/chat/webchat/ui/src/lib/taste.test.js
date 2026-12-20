@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardParts, awardText, badgesOf, centredCrew, newLikes, pairSong, crewMembership, dancingPairs, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
+import { activityOf, awardParts, awardText, badgesOf, centredCrew, newLikes, pairSong, crewMembership, dancingPairs, partnersOf, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -208,4 +208,20 @@ test('a pair’s song is the one fewest others stood behind', () => {
   const hash = (text) => [...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 0) >>> 0;
   assert.equal(pairSong(['hit', 'niche', 'mid'], songs, 'a|b', hash), 'niche');
   assert.equal(pairSong([], songs, 'a|b', hash), null);
+});
+
+test('partners are the people the wall joins someone to, strongest first', () => {
+  const taste = {
+    edges: [
+      { a: 'ana', b: 'ben', weight: 1 },
+      { a: 'cat', b: 'ana', weight: 3 },
+      { a: 'ben', b: 'cat', weight: 2 },
+      { a: 'ana', b: 'gone', weight: 9 },
+    ],
+  };
+  const here = new Set(['ana', 'ben', 'cat']);
+
+  assert.deepEqual(partnersOf(taste, 'ana', here), ['cat', 'ben'], 'whoever left is nobody to dance with');
+  assert.deepEqual(partnersOf(taste, 'dan', here), [], 'someone not here dances with nobody');
+  assert.deepEqual(partnersOf(null, 'ana', here), []);
 });

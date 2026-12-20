@@ -321,3 +321,26 @@ export function dancingPairs(taste, onWall, requester, crewCentred, limit = DANC
     .slice(0, limit)
     .map((edge) => ({ kind: 'dancing', userIds: [edge.a, edge.b], count: Math.round(edge.weight) }));
 }
+
+/**
+ * Who someone dances with: the people the constellation joins them to with a
+ * line, strongest first. The wall's own backbone over everyone here, with the
+ * same budget for all; the wall's narrower moments (the playing song's
+ * requester keeping one line, a crew alone in the middle) would make
+ * someone's partners on their phone come and go with every song.
+ *
+ * @param {{edges?: Array<{a: string, b: string, weight: number}>} | null} taste
+ * @param {string} me
+ * @param {Set<string>} here who is in the room
+ * @returns {string[]} user IDs
+ */
+export function partnersOf(taste, me, here) {
+  if (!me || !here.has(me)) return [];
+
+  const edges = (taste?.edges ?? []).filter((edge) => here.has(edge.a) && here.has(edge.b));
+
+  return backbone(edges, BACKBONE_PER_PERSON)
+    .filter((edge) => edge.a === me || edge.b === me)
+    .sort((x, y) => y.weight - x.weight || edgeKey(x.a, x.b).localeCompare(edgeKey(y.a, y.b)))
+    .map((edge) => (edge.a === me ? edge.b : edge.a));
+}

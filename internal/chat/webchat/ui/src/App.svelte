@@ -1,4 +1,5 @@
 <script>
+  import DancingWith from './lib/DancingWith.svelte';
   import Composer from './lib/Composer.svelte';
   import LanguagePicker from './lib/LanguagePicker.svelte';
   import EmojiPicker from './lib/EmojiPicker.svelte';
@@ -572,6 +573,7 @@
 
     <p class="typing" aria-live="polite">{typingLabel}</p>
 
+    <DancingWith />
     <Composer />
   </div>
 
