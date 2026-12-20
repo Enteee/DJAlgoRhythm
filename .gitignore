@@ -119,3 +119,6 @@ node_modules/
 internal/chat/webchat/ui/node_modules/
 internal/chat/webchat/public/*
 !internal/chat/webchat/public/.gitkeep
+
+# make bench-screen output
+/bench-out/

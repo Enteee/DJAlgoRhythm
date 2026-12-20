@@ -122,7 +122,7 @@
 </script>
 
 {#key look}
-  <canvas bind:this={canvas} aria-hidden="true"></canvas>
+  <canvas bind:this={canvas} aria-hidden="true" data-background></canvas>
 {/key}
 
 <style>

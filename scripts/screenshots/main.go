@@ -43,12 +43,13 @@ func main() {
 	photos := flag.Bool("photos", true, "take the screenshots (false: only stage the room, needs no Chromium)")
 	addr := flag.String("addr", "127.0.0.1:0", "address the room listens on")
 	inviteFile := flag.String("invite-file", "", "write the guest and admin links to this file as JSON")
+	guests := flag.Int("guests", 0, "made-up guests who join besides the named ones, for measuring the big screen")
 	flag.Parse()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	opts := options{out: *out, serve: *serve, photos: *photos, addr: *addr, inviteFile: *inviteFile}
+	opts := options{out: *out, serve: *serve, photos: *photos, addr: *addr, inviteFile: *inviteFile, guests: *guests}
 	if err := run(ctx, opts); err != nil {
 		log.Fatal(err)
 	}
@@ -61,6 +62,7 @@ type options struct {
 	photos     bool
 	addr       string
 	inviteFile string
+	guests     int
 }
 
 func run(ctx context.Context, opts options) error {
@@ -78,6 +80,7 @@ func run(ctx context.Context, opts options) error {
 	base := "http://" + listener.Addr().String()
 
 	party := newParty(covers.URL)
+	party.crowdSize = opts.guests
 
 	frontend, err := webchat.NewFrontend(&webchat.Config{
 		PublicURL:     base,

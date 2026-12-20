@@ -38,9 +38,14 @@ type party struct {
 	// for a room that is staged to look around in (the dev room), not
 	// photographed: the screenshots must come out the same every time.
 	newLinks bool
+	// crowdSize is how many made-up guests join besides the named ones
+	// (-guests), for measuring the big screen with a big party.
+	crowdSize int
 
 	mu  sync.Mutex
 	ids map[string]string // message text, or "reply:<title>", to its ID
+	// crowd is the crowd's songs, once its guests are in (crowd.go).
+	crowd []crowdSong
 }
 
 func newParty(covers string) *party {
@@ -159,6 +164,12 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 		guests[name] = g
 	}
 	stageProfiles(ctx, guests)
+
+	if p.crowdSize > 0 {
+		if err := p.stageCrowd(ctx, guestLink, p.crowdSize); err != nil {
+			return err
+		}
+	}
 
 	script := []struct{ who, text string }{
 		{"Lena", "who's ready?? 🎉"},
@@ -389,9 +400,12 @@ const newLinkEvery = 20 * time.Second
 // publishTaste builds the taste map of songs as of now, names its crews,
 // and sends it.
 func (p *party) publishTaste(frontend *webchat.Frontend, songs []core.TasteSong) {
-	view := core.TasteViewOf(songs, time.Now())
+	now := time.Now()
+	view := core.TasteViewOf(append(songs, p.crowdTaste(now)...), now)
 
 	for i := range view.Crews {
+		view.Crews[i].Name = p.crowdCrewName(view.Crews[i].Members)
+
 		for name, crewName := range tasteNames {
 			for _, member := range view.Crews[i].Members {
 				if member == p.idOf("user:"+name) {

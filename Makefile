@@ -1,5 +1,5 @@
 # DJAlgoRhythm Makefile
-.PHONY: help build build-all screenshots test test-ui clean lint fmt vet staticcheck check check-env-example check-help-sync update-env-example run dev snapshot-release docker-run deps audit security lint-config goreleaser-check test-ci audit-sarif release
+.PHONY: help build build-all screenshots bench-screen test test-ui clean lint fmt vet staticcheck check check-env-example check-help-sync update-env-example run dev snapshot-release docker-run deps audit security lint-config goreleaser-check test-ci audit-sarif release
 
 # Variables
 BINARY_NAME := djalgorhythm
@@ -37,6 +37,9 @@ build-frontend: ## Build the web chat UI bundle into the embedded asset director
 
 screenshots: build-frontend ## Regenerate the README screenshots in docs/screenshots (needs chromium)
 	go run -tags screenshots ./scripts/screenshots
+
+bench-screen: build-frontend ## Measure the big screen with a staged crowd (GUESTS=120, LOOKS=a,b; needs chromium)
+	scripts/bench-screen/run.sh
 
 # NOTE: the UI bundle is built by GoReleaser's before-hook rather than as a
 # prerequisite here, so that `make build` and `goreleaser release` go through
