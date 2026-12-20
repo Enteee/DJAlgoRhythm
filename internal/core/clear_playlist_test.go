@@ -42,8 +42,10 @@ func TestClearingThePlaylistStartsAfreshFromOneSong(t *testing.T) {
 		t.Errorf("playlist replaced with %v, want exactly the new song", spotify.replacedWith)
 	}
 
-	if !slices.Equal(spotify.playedFrom, []int{0}) {
-		t.Errorf("played from %v, want the playlist's start", spotify.playedFrom)
+	// By its own URI: "the playlist from 0" was read against the player's old
+	// copy of the playlist and restarted the playing song instead.
+	if !slices.Equal(spotify.played, []string{"fresh"}) {
+		t.Errorf("played %v, want the new song itself", spotify.played)
 	}
 
 	if len(dispatcher.pending.snapshot()) != 0 {
@@ -134,7 +136,7 @@ func TestClearingIsRefusedWithoutChangingAnything(t *testing.T) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
 
-			if len(spotify.replacedWith) != 0 || len(spotify.playedFrom) != 0 {
+			if len(spotify.replacedWith) != 0 || len(spotify.played) != 0 {
 				t.Error("the playlist or playback changed on a refusal")
 			}
 

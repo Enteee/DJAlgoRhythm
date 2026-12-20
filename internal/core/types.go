@@ -169,9 +169,9 @@ type SpotifyClient interface {
 	RecommendTrackFor(ctx context.Context, seeds []Track, exclude map[string]bool) (trackID, searchQuery, newTrackMood string, err error)
 	// ReplacePlaylist makes the playlist hold exactly the one track.
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
-	// PlayPlaylistFrom starts the playlist at a position. It returns
-	// ErrNoActiveDevice when there is nothing to control.
-	PlayPlaylistFrom(ctx context.Context, playlistID string, position int) error
+	// PlayTrack plays the track now. It returns ErrNoActiveDevice when there
+	// is nothing to control.
+	PlayTrack(ctx context.Context, trackID string) error
 }
 
 // LLMProvider defines the interface for interacting with Large Language Model providers.

@@ -73,9 +73,9 @@ type spotifyStub struct {
 	// replacedWith records ReplacePlaylist calls, and replaceErr fails them.
 	replacedWith []string
 	replaceErr   error
-	// playedFrom records PlayPlaylistFrom positions, and playErr fails them.
-	playedFrom []int
-	playErr    error
+	// played records PlayTrack calls, and playErr fails them.
+	played  []string
+	playErr error
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
@@ -181,12 +181,12 @@ func (s *spotifyStub) ReplacePlaylist(_ context.Context, _, trackID string) erro
 	return nil
 }
 
-func (s *spotifyStub) PlayPlaylistFrom(_ context.Context, _ string, position int) error {
+func (s *spotifyStub) PlayTrack(_ context.Context, trackID string) error {
 	if s.playErr != nil {
 		return s.playErr
 	}
 
-	s.playedFrom = append(s.playedFrom, position)
+	s.played = append(s.played, trackID)
 
 	return nil
 }

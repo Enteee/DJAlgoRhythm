@@ -37,10 +37,8 @@ func (d *Dispatcher) ClearPlaylist(ctx context.Context) error {
 
 	d.announceFreshStart(ctx, track, mood)
 
-	if err := d.spotify.PlayPlaylistFrom(ctx, d.config.Spotify.PlaylistID, 0); err != nil {
-		// The playlist already holds the new song, so the room is not lost: the
-		// player reaches it when the playing track ends.
-		return fmt.Errorf("cleared the playlist but could not start it: %w", err)
+	if err := d.spotify.PlayTrack(ctx, track.ID); err != nil {
+		return fmt.Errorf("cleared the playlist but could not play its new song: %w", err)
 	}
 
 	d.reanchorShadowQueue(track.ID)

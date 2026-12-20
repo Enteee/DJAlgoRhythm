@@ -554,10 +554,15 @@ func (c *Client) ReplacePlaylist(ctx context.Context, playlistID, trackID string
 	return nil
 }
 
-// PlayPlaylistFrom starts playing the playlist at the given position, so
-// playback goes on following the playlist from there. It returns
+// PlayTrack plays the track now, by its own URI. It returns
 // core.ErrNoActiveDevice when there is nothing to control.
-func (c *Client) PlayPlaylistFrom(ctx context.Context, playlistID string, position int) error {
+//
+// Not "the playlist from position 0": right after the playlist is replaced,
+// the player still holds its old copy and resolves the position against that,
+// so it restarted the playing song instead. A track URI cannot be misread, and
+// it leaves no old playlist context for the player to drift back into; what
+// follows comes from the queue, as it always does.
+func (c *Client) PlayTrack(ctx context.Context, trackID string) error {
 	if c.client == nil {
 		return errors.New("client not authenticated")
 	}
@@ -571,18 +576,12 @@ func (c *Client) PlayPlaylistFrom(ctx context.Context, playlistID string, positi
 		return core.ErrNoActiveDevice
 	}
 
-	playlist := spotify.URI("spotify:playlist:" + playlistID)
-	opts := &spotify.PlayOptions{
-		PlaybackContext: &playlist,
-		PlaybackOffset:  &spotify.PlaybackOffset{Position: &position},
-	}
+	opts := &spotify.PlayOptions{URIs: []spotify.URI{spotify.URI("spotify:track:" + trackID)}}
 	if err := c.client.PlayOpt(ctx, opts); err != nil {
-		return fmt.Errorf("failed to start the playlist: %w", err)
+		return fmt.Errorf("failed to play the track: %w", err)
 	}
 
-	c.logger.Info("Started the playlist",
-		zap.String("playlistID", playlistID),
-		zap.Int("position", position))
+	c.logger.Info("Playing a track now", zap.String("trackID", trackID))
 
 	return nil
 }
