@@ -34,8 +34,6 @@
    * Phones keep the whole history.
    */
   const FEED_SHOW_MS = 60_000;
-  /** How often the wall looks for messages that have had their minute. */
-  const FEED_TICK_MS = 1000;
   const FEED_FADE_MS = 800;
   /** A new message rises into place this fast, and the others glide up for it. */
   const FEED_ARRIVE_MS = 400;
@@ -56,14 +54,17 @@
   // screen everyone can read would be the wrong audience.
   const publicMessages = $derived(room.messages.filter((m) => !m.private));
   let now = $state(Date.now());
-  $effect(() => {
-    const timer = setInterval(() => (now = Date.now()), FEED_TICK_MS);
-
-    return () => clearInterval(timer);
-  });
   // By the server's clock, which on the appliance is this box's: a reload
   // does not bring back what has already had its minute.
   const messages = $derived(publicMessages.filter((m) => now - m.ts < FEED_SHOW_MS).slice(-FEED_LENGTH));
+  // Woken when the oldest message on the wall has had its minute, not every
+  // second: each new list made the feed measure all its messages to animate.
+  $effect(() => {
+    if (!messages.length) return undefined;
+    const oldest = Math.min(...messages.map((m) => m.ts));
+    const timer = setTimeout(() => (now = Date.now()), Math.max(50, oldest + FEED_SHOW_MS - Date.now()));
+    return () => clearTimeout(timer);
+  });
   // Read-only: promoting happens in the chat, never on the wall.
   const people = $derived(
     [...room.presence].sort((a, b) => {

@@ -93,11 +93,14 @@
     overflow: hidden;
   }
 
+  /* A layer of its own: it moves every frame, and repainting it in place
+     redrew the cover's blurred shadow above it each time. */
   .fill {
     height: 100%;
     background: var(--accent);
     transform-origin: left;
     border-radius: inherit;
+    will-change: transform;
   }
 
   .compact {

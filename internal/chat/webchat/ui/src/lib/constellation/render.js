@@ -12,7 +12,20 @@
 
 import { decode, GRID, PAPER, PENS, strokeLength, toPath, WIDTHS } from '../drawing.js';
 import { markOf } from '../mark.js';
-import { boxGradientLine, easeOut, layoutRuns, toCss } from './paint.js';
+import { boxGradientLine, easeOut, toCss } from './paint.js';
+
+/** CSS strings of the colours drawn, made once per colour rather than per link per frame. */
+const cssStrings = new Map();
+function cssOf(color) {
+  const key = ((color[0] & 255) << 24) ^ ((color[1] & 255) << 16) ^ ((color[2] & 255) << 8) ^ Math.round(color[3] * 255);
+  let css = cssStrings.get(key);
+  if (!css) {
+    css = toCss(color);
+    if (cssStrings.size > 4096) cssStrings.clear();
+    cssStrings.set(key, css);
+  }
+  return css;
+}
 
 /** A new link's cover: this big (local px), this far above its title, this rounded. */
 const COVER_SIZE = 44;
@@ -24,7 +37,7 @@ const AVATAR_SIZES = [32, 64, 128, 256];
 const DRAW_PER_UNIT = 0.004;
 const DRAW_MAX = 3;
 /** How many sprites of each kind are kept before the oldest go. */
-const SPRITES_KEPT = 800;
+const SPRITES_KEPT = 2000;
 /** A name's halo, in local px, and its dark edge. */
 const HALO_WIDTH = 7;
 const HALO_ALPHA = 0.7;
@@ -32,7 +45,11 @@ const NAME_EDGE = 1.5;
 /** A badge or label emoji's size beside a name. */
 const EMOJI_SCALE = 0.7;
 
-/** A Map that forgets its oldest entries past a size. */
+/**
+ * A Map that forgets its oldest entries past a size. First in, first out:
+ * moving an entry on every use cost more, a few hundred times a frame, than
+ * remaking the odd sprite that goes too early.
+ */
 class SpriteCache {
   constructor(limit) {
     this.limit = limit;
@@ -41,12 +58,7 @@ class SpriteCache {
 
   get(key, make) {
     let value = this.map.get(key);
-    if (value) {
-      // Most recently used last.
-      this.map.delete(key);
-      this.map.set(key, value);
-      return value;
-    }
+    if (value) return value;
     value = make();
     this.map.set(key, value);
     if (this.map.size > this.limit) {
@@ -223,61 +235,70 @@ export function createPainter(canvas) {
   }
 
   /**
-   * A name as a bitmap: the halo in the crew's colour, the name in the
-   * person's mark with a dark edge, and the emoji before and after it in
-   * white, centred on the anchor (ax, ay) at the baseline.
+   * A name as a bitmap: the halo in the crew's colour and the name in the
+   * person's mark with a dark edge, anchored (ax, ay) at the start of the
+   * text on its baseline. The emoji beside it are sprites of their own
+   * (emojiSprite), so their turns every few seconds remake nothing here.
    */
-  function labelSprite(label, resolution) {
-    const key = `${label.key}|${resolution}`;
+  function nameSprite(label, resolution) {
+    const key = `${label.name}|${label.halo}|${label.weight}|${label.size}|${label.from}|${label.to}|${label.angle}|${resolution}`;
     return labels.get(key, () => {
-      const family = fontFamily();
-      const nameFont = (px) => `${label.weight} ${px}px ${family}`;
-      const runs = [];
-      if (label.before) runs.push({ text: `${label.before} `, size: label.size * EMOJI_SCALE, kind: 'emoji' });
-      runs.push({ text: label.name, size: label.size, kind: 'name' });
-      if (label.after) runs.push({ text: ` ${label.after}`, size: label.size * EMOJI_SCALE, kind: 'emoji' });
-      const layout = layoutRuns(runs, (text, size) => measure(nameFont(size), text));
-
+      const font = `${label.weight} ${label.size}px ${fontFamily()}`;
+      const textWidth = measure(font, label.name);
       const pad = HALO_WIDTH / 2 + 2;
       const ascent = label.size * 1.0;
       const descent = label.size * 0.35;
-      const width = layout.width + 2 * pad;
+      const width = textWidth + 2 * pad;
       const height = ascent + descent + 2 * pad;
       const sprite = surface(width * resolution, height * resolution);
       const s = sprite.getContext('2d');
       s.scale(resolution, resolution);
-      s.translate(width / 2, pad + ascent);
+      s.translate(pad, pad + ascent);
       s.textBaseline = 'alphabetic';
       s.lineJoin = 'round';
-
-      const name = layout.runs.find((run) => run.kind === 'name');
-      s.font = nameFont(label.size);
+      s.font = font;
       if (label.halo) {
         s.globalAlpha = HALO_ALPHA;
         s.strokeStyle = label.halo;
         s.lineWidth = HALO_WIDTH;
-        s.strokeText(name.text, name.x, 0);
+        s.strokeText(label.name, 0, 0);
         s.globalAlpha = 1;
       }
-      // The gradient fills the whole text's box, emoji and all, as the SVG's did.
-      const box = boxGradientLine(-layout.width / 2, -ascent * 0.92, layout.width, ascent * 0.92 + descent * 0.7, label.angle);
+      const box = boxGradientLine(0, -ascent * 0.92, textWidth, ascent * 0.92 + descent * 0.7, label.angle);
       const gradient = s.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
       gradient.addColorStop(0, label.from);
       gradient.addColorStop(1, label.to);
       s.strokeStyle = 'rgba(0, 0, 0, 0.7)';
       s.lineWidth = NAME_EDGE;
-      s.strokeText(name.text, name.x, 0);
+      s.strokeText(label.name, 0, 0);
       s.fillStyle = gradient;
-      s.fillText(name.text, name.x, 0);
+      s.fillText(label.name, 0, 0);
+      return { sprite: finish(sprite), ax: pad, ay: pad + ascent, width, height, textWidth };
+    });
+  }
 
+  /**
+   * An emoji run beside a name ("🎂 " before it, " ⭐" after it) in white,
+   * anchored at the start of the run on its baseline, with how far it
+   * advances.
+   */
+  function emojiSprite(text, size, weight, resolution) {
+    const key = `${text}|${size}|${weight}|${resolution}`;
+    return labels.get(key, () => {
+      const font = `${weight} ${size}px ${fontFamily()}`;
+      const advance = measure(font, text);
+      const pad = 2;
+      const ascent = size * 1.1;
+      const width = advance + 2 * pad;
+      const height = ascent + size * 0.4 + 2 * pad;
+      const sprite = surface(width * resolution, height * resolution);
+      const s = sprite.getContext('2d');
+      s.scale(resolution, resolution);
+      s.font = font;
       s.fillStyle = '#fff';
-      for (const run of layout.runs) {
-        if (run.kind !== 'emoji') continue;
-        s.font = nameFont(run.size);
-        s.fillText(run.text, run.x, 0);
-      }
-
-      return { sprite: finish(sprite), ax: width / 2, ay: pad + ascent, width, height, resolution };
+      s.textBaseline = 'alphabetic';
+      s.fillText(text, pad, pad + ascent);
+      return { sprite: finish(sprite), ax: pad, ay: pad + ascent, width, height, advance };
     });
   }
 
@@ -438,9 +459,20 @@ export function createPainter(canvas) {
     }
 
     if (person.label) {
-      const label = labelSprite(person.label, resolutionFor(person.scale, dpr));
-      ctx.globalAlpha = person.alpha * person.label.alpha;
-      ctx.drawImage(label.sprite, -label.ax, person.label.y - label.ay, label.width, label.height);
+      // The emoji, the name and the badge, centred together on the dot.
+      const { label } = person;
+      const resolution = resolutionFor(person.scale, dpr);
+      const emoji = label.size * EMOJI_SCALE;
+      const name = nameSprite(label, resolution);
+      const before = label.before ? emojiSprite(`${label.before} `, emoji, label.weight, resolution) : null;
+      const after = label.after ? emojiSprite(` ${label.after}`, emoji, label.weight, resolution) : null;
+      let x = -((before?.advance ?? 0) + name.textWidth + (after?.advance ?? 0)) / 2;
+      ctx.globalAlpha = person.alpha * label.alpha;
+      for (const run of [before, name, after]) {
+        if (!run) continue;
+        ctx.drawImage(run.sprite, x - run.ax, label.y - run.ay, run.width, run.height);
+        x += run.advance ?? run.textWidth;
+      }
     }
   }
 
@@ -477,7 +509,7 @@ export function createPainter(canvas) {
       for (const link of scene.links) {
         ctx.setTransform(dpr, 0, 0, dpr, inset * dpr, inset * dpr);
         ctx.globalAlpha = link.alpha;
-        ctx.strokeStyle = toCss(link.color);
+        ctx.strokeStyle = cssOf(link.color);
         ctx.lineWidth = link.width;
         ctx.beginPath();
         ctx.moveTo(link.x1, link.y1);

@@ -122,3 +122,5 @@ internal/chat/webchat/public/*
 
 # make bench-screen output
 /bench-out/
+# make check-env-example leaves this while it runs
+/.env.example.backup

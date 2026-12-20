@@ -36,6 +36,11 @@ let
     "--password-store=basic"
     "--autoplay-policy=no-user-gesture-required"
     "--check-for-update-interval=31536000"
+    # The big screen draws on canvases every frame; on the NUC's GPU, not in
+    # software, whatever Chromium's blocklist thinks of its driver.
+    "--ignore-gpu-blocklist"
+    "--enable-gpu-rasterization"
+    "--enable-zero-copy"
   ];
 
   # Opens one of the room's pages in the shared kiosk profile, which holds the

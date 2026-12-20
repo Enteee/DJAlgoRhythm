@@ -12,6 +12,8 @@ const RECONNECT_MAX_MS = 15000;
 const TYPING_ECHO_MS = 1500;
 const TYPING_CLEAR_MS = 2500;
 const NOTICE_CLEAR_MS = 4000;
+/** How many messages the room keeps; the server replays the last 200 on joining. */
+const MESSAGES_KEPT = 300;
 const HIGHLIGHT_MS = 2500;
 
 /** Roles that may answer admin-only prompts. */
@@ -20,10 +22,15 @@ const ADMIN_ROLES = new Set(['admin', 'owner']);
 class Room {
   /** @type {{id: string, name: string, role: string} | null} */
   self = $state(null);
+  // The big payloads are $state.raw: always replaced whole, never changed in
+  // place, so a presence or taste update with a hundred guests does not build
+  // a deep reactive copy of every one of them, on every page reading them.
   /** @type {Array<object>} */
-  messages = $state([]);
+  messages = $state.raw([]);
   /** @type {Array<{id: string, name: string, role: string}>} */
-  presence = $state([]);
+  presence = $state.raw([]);
+  /** Presence by user ID, for the many lookups by person. */
+  #byId = $derived(new Map(this.presence.map((user) => [user.id, user])));
   /** Whether this admin may manage WiFi devices here (appliance only). */
   deviceControl = $state(false);
   /** The WiFi's devices, while the Devices panel asks for them. */
@@ -58,7 +65,7 @@ class Room {
    *
    * @type {Array<object>}
    */
-  queue = $state([]);
+  queue = $state.raw([]);
   /**
    * The room's taste map for the big screen: who stood behind which songs,
    * the links and crews that makes, and the awards. A snapshot in hello and
@@ -66,7 +73,7 @@ class Room {
    *
    * @type {{songs: Array<object>, edges: Array<object>, crews: Array<object>, awards: Array<object>} | null}
    */
-  taste = $state(null);
+  taste = $state.raw(null);
   /**
    * The look an admin picked for the playing song, or null for the song's
    * own. Bound to the track it was picked for; the server drops it when the
@@ -159,7 +166,7 @@ class Room {
    *
    * @type {Record<string, object>}
    */
-  drawings = $state({});
+  drawings = $state.raw({});
   /**
    * Whether the profile card is open again from your chip in the bar; the
    * first time, before a name, it is how someone joins (App.svelte).
@@ -227,7 +234,7 @@ class Room {
 
   /** Someone in presence by ID, or undefined. */
   personOf(userId) {
-    return this.presence.find((user) => user.id === userId);
+    return this.#byId.get(userId);
   }
 
   /** The labels someone wears now, as codes. */
@@ -253,7 +260,8 @@ class Room {
 
   /** Whether userId has a page open right now (not away, not gone). */
   isHere(userId) {
-    return this.presence.some((user) => user.id === userId && !user.away);
+    const user = this.#byId.get(userId);
+    return !!user && !user.away;
   }
 
   /**
@@ -484,7 +492,10 @@ class Room {
     if (!message) return;
     const index = this.messages.findIndex((m) => m.id === message.id);
     if (index === -1) {
-      this.messages = [...this.messages, message];
+      // The newest MESSAGES_KEPT: over a long night the list otherwise grew
+      // without end, and every message copied it whole.
+      const kept = this.messages.length >= MESSAGES_KEPT ? this.messages.slice(-(MESSAGES_KEPT - 1)) : this.messages;
+      this.messages = [...kept, message];
     } else {
       this.messages = this.messages.with(index, message);
     }

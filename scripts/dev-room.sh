@@ -139,6 +139,9 @@ screen() {
 		--hide-crash-restore-bubble \
 		--password-store=basic \
 		--autoplay-policy=no-user-gesture-required \
+		--ignore-gpu-blocklist \
+		--enable-gpu-rasterization \
+		--enable-zero-copy \
 		--app="${ui_url}${path}&next=/chat/screen" &
 	browser=$!
 	wait "${browser}"

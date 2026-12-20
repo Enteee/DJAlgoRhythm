@@ -238,6 +238,9 @@ export function fragmentRenderer(canvas, { source, scale, spectrum = false, cove
       gl.deleteProgram(program);
       gl.deleteShader(vertex);
       gl.deleteShader(fragment);
+      // Every song gets a fresh canvas; without this the old contexts piled
+      // up until the browser dropped the oldest, a hitch now and then all night.
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }

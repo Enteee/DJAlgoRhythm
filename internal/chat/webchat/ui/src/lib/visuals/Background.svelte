@@ -21,6 +21,8 @@
   const FADE_RATE = 0.025;
   /** How fast a beat's flash dies away, per frame. */
   const PULSE_DECAY = 0.88;
+  /** The most pixels a look renders at scale 1: a full HD screen's. */
+  const MAX_PIXELS = 1920 * 1080;
 
   const reducedMotion =
     typeof window !== 'undefined' &&
@@ -60,8 +62,14 @@
     const renderer = LOOKS[look]?.(canvas) || blobRenderer(canvas);
     if (!renderer) return;
 
+    // At most a full HD screen's pixels times the look's own scale: a 4K
+    // wall costs what a 1080p one does, and the looks are soft enough that
+    // nobody sees the difference.
     const resize = () => {
-      const ratio = (window.devicePixelRatio || 1) * renderer.scale;
+      const density = window.devicePixelRatio || 1;
+      const pixels = window.innerWidth * window.innerHeight * density * density;
+      const cap = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, pixels)));
+      const ratio = density * cap * renderer.scale;
       canvas.width = Math.max(1, Math.round(window.innerWidth * ratio));
       canvas.height = Math.max(1, Math.round(window.innerHeight * ratio));
     };
