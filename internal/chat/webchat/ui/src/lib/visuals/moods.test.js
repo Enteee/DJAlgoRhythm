@@ -7,6 +7,7 @@ import { BEAT_FLOOR, drive, easeEnergy, swayed } from './energy.js';
 import { bokehRenderer } from './looks/bokeh.js';
 import { nightskyRenderer } from './looks/nightsky.js';
 import { silkRenderer } from './looks/silk.js';
+import { HIT_COOLDOWN, LIFE, shockwaves } from './looks/shockwave.js';
 
 test('every mood has at least ten looks, and every look serves a mood', () => {
   for (const mood of MOODS) assert.ok(looksFor(mood.code).length >= 10, `${mood.code}: ${looksFor(mood.code)}`);
@@ -128,4 +129,36 @@ test('the shader looks step aside where there is no WebGL', () => {
   for (const name of ['aurora', 'lava', 'ripples', 'ink', 'shockwave', 'discofloor']) {
     assert.equal(LOOKS[name](canvas), null, name);
   }
+});
+
+test('the shockwaves answer a modest rise in the bass, not a steady one', () => {
+  const frame = 1 / 60;
+  const started = (waves) => waves.ages.filter((age) => age < LIFE).length;
+
+  // A steady bass: once the average has caught up, no more rings.
+  const steady = shockwaves();
+  for (let i = 0; i < 120; i++) steady.step({ dt: frame, bass: 0.5, beat: false });
+  const settled = started(steady);
+  for (let i = 0; i < 120; i++) steady.step({ dt: frame, bass: 0.5, beat: false });
+  assert.equal(started(steady), 0, `a steady bass kept starting rings (${settled} at first)`);
+
+  // A pulsing bass, well short of a beat, sets one off on every rise.
+  const pulsing = shockwaves();
+  let rings = 0;
+  for (let i = 0; i < 240; i++) {
+    const before = pulsing.ages.filter((age) => age === 0).length;
+    pulsing.step({ dt: frame, bass: i % 30 < 4 ? 0.45 : 0.25, beat: false });
+    rings += pulsing.ages.filter((age) => age === 0).length > before ? 1 : 0;
+  }
+  assert.ok(rings >= 6, `only ${rings} rings for 8 bass hits`);
+
+  // However busy, never more often than the cooldown allows.
+  const busy = shockwaves();
+  let fired = 0;
+  for (let i = 0; i < 60; i++) {
+    const before = busy.ages.filter((age) => age === 0).length;
+    busy.step({ dt: frame, bass: 1, beat: true });
+    fired += busy.ages.filter((age) => age === 0).length > before ? 1 : 0;
+  }
+  assert.ok(fired <= Math.ceil(1 / HIT_COOLDOWN) + 1, `${fired} rings in a second`);
 });

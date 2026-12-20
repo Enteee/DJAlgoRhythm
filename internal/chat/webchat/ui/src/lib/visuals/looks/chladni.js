@@ -9,6 +9,7 @@
 import { fragmentRenderer } from '../gl.js';
 import { kickLevel } from '../kick.js';
 import { SHADER_SCALE } from '../renderers.js';
+import { surge } from '../energy.js';
 
 const SOURCE = `
 void main() {
@@ -18,12 +19,17 @@ void main() {
           - cos(mode.y * PI * p.x) * cos(mode.x * PI * p.y);
 
   // The sand trembles while the plate changes its mind.
-  float jitter = (noise(gl_FragCoord.xy * 0.7 + time * 40.0) - 0.5) * (0.04 + 0.25 * shake + 0.4 * kick);
-  float sand = 1.0 - smoothstep(0.0, 0.05 + 0.12 * bass + 0.07 * kick, abs(v + jitter));
+  // At full energy (wild) the sand jumps higher and the lines run thicker.
+  float jitter = (noise(gl_FragCoord.xy * 0.7 + time * 40.0) - 0.5)
+               * (0.04 + 0.25 * shake + (0.4 + 0.5 * wild) * kick);
+  float sand = 1.0 - smoothstep(0.0, 0.05 + (0.12 + 0.08 * wild) * bass + (0.07 + 0.08 * wild) * kick, abs(v + jitter));
   float grain = 0.55 + 0.45 * step(0.4, hash(floor(gl_FragCoord.xy)));
 
   vec3 colour = c1 * 0.05
-    + palette(length(uv) * 0.5 + time * 0.02) * sand * grain * (0.3 + 0.85 * bass + 1.0 * kick);
+    + palette(length(uv) * 0.5 + time * (0.02 + 0.25 * wild))
+      * sand * grain * (0.3 + 0.85 * bass + (1.0 + 1.2 * wild) * kick);
+  // A ring of light runs out from the middle on every kick.
+  colour += c2 * wild * kick * 0.25 * exp(-abs(length(uv) - (1.0 - kick) * 0.9) * 12.0);
   colour *= 1.0 - 0.6 * smoothstep(0.55, 1.25, length(uv));
   gl_FragColor = vec4(colour, 1.0);
 }
@@ -70,8 +76,9 @@ export function plateState() {
  * @param {ArrayLike<number>} spectrum 0-1 bands, low first
  * @param {number} dt seconds since last frame
  * @param {boolean} beat whether this frame is a beat
+ * @param {boolean} [eager] whether any beat may change the figure (full energy)
  */
-export function advancePlate(state, spectrum, dt, beat) {
+export function advancePlate(state, spectrum, dt, beat, eager = false) {
   const regions = MODES.length;
   const size = spectrum.length / regions;
   const blend = Math.min(1, dt / USUAL_SECONDS);
@@ -94,7 +101,8 @@ export function advancePlate(state, spectrum, dt, beat) {
   }
 
   const margin = beat ? BEAT_MARGIN : SWITCH_MARGIN;
-  if (excitement[best] > excitement[state.region] * margin || state.held >= MAX_HOLD) {
+  const changes = excitement[best] > excitement[state.region] * margin || (eager && beat);
+  if (changes || state.held >= MAX_HOLD) {
     state.region = best;
     state.held = 0;
   }
@@ -115,10 +123,13 @@ export function chladniRenderer(canvas) {
     scale: SHADER_SCALE,
     uniforms: {
       kick: { type: 'float', value: ({ pulse, dt }) => (kick = kickLevel(kick, pulse, dt)) },
+      wild: { type: 'float', value: ({ energy }) => surge(energy) },
       mode: {
         type: 'vec2',
-        value: ({ spectrum, dt, pulse }) => {
-          const next = advancePlate(plate, spectrum, dt, pulse >= 1);
+        value: ({ spectrum, dt, beat, energy }) => {
+          // The beat itself (the pulse is scaled by the mood); at full energy
+          // any beat may change the figure.
+          const next = advancePlate(plate, spectrum, dt, beat, surge(energy) > 0.5);
           if (next !== region) {
             region = next;
             shake = 1;

@@ -6,6 +6,8 @@
 
 import { BACKGROUND, along, ground, rgba, slice, vivid } from './canvas.js';
 import { fragmentRenderer } from './gl.js';
+import { kickLevel } from './kick.js';
+import { surge } from './energy.js';
 
 const BLOB_COUNT = 5;
 /** Blobs are blurred by nature, so half resolution looks the same. */
@@ -145,44 +147,63 @@ export function spectrumRenderer(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return null;
 
+  let kick = 0;
+  let spin = 0;
+
   return {
     scale: SPECTRUM_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, time, bass, pulse, spectrum }) {
+    draw({ palette, time, dt, bass, pulse, spectrum, energy }) {
       const { width, height } = canvas;
+      const wild = surge(energy);
+      kick = kickLevel(kick, pulse, dt);
+      // At full energy a kick throws the ring round as well as out.
+      spin += dt * (0.15 + wild * (0.5 + 3 * kick));
       const size = Math.min(width, height);
       const cx = width / 2;
       const cy = height / 2;
-      const inner = size * (0.24 + 0.03 * bass);
-      const reach = size * 0.2;
+      const inner = size * (0.24 + 0.03 * bass + wild * 0.07 * kick);
+      const reach = size * (0.2 + 0.22 * wild);
       const bands = spectrum.length;
       const step = Math.PI / bands;
-      const barWidth = Math.max(1, ((2 * Math.PI * inner) / (2 * bands)) * 0.6);
+      const barWidth = Math.max(1, ((2 * Math.PI * inner) / (2 * bands)) * (0.6 + 0.3 * wild));
 
       ground(context, width, height, palette, bass);
       context.globalCompositeOperation = 'lighter';
       context.lineCap = 'round';
 
-      // Two passes: a wide faint one for glow, a narrow bright one on top.
-      for (const [extra, alpha] of [
-        [barWidth * 2.5, 0.12],
-        [0, 0.55 + 0.1 * pulse],
-      ]) {
-        context.lineWidth = barWidth + extra;
+      // The flash of a hit, at full energy only.
+      if (wild > 0 && kick > 0.05) {
+        context.fillStyle = rgba(along(palette, 0.3), 0.18 * wild * kick);
+        context.fillRect(0, 0, width, height);
+      }
 
-        for (let i = 0; i < bands; i++) {
-          const length = reach * (0.04 + spectrum[i]);
-          context.strokeStyle = rgba(along(palette, i / bands), alpha);
+      // Two passes: a wide faint one for glow, a narrow bright one on top;
+      // at full energy a second ring beyond, its bars pointing inwards.
+      const rings = [[inner, 1]];
+      if (wild > 0) rings.push([inner + reach * 2.1, -wild]);
+      for (const [base, direction] of rings) {
+        for (const [extra, alpha] of [
+          [barWidth * 2.5, 0.12 + 0.1 * wild],
+          [0, 0.55 + 0.1 * pulse + 0.3 * wild * kick],
+        ]) {
+          context.lineWidth = barWidth + extra;
 
-          for (const side of [1, -1]) {
-            const angle = -Math.PI / 2 + side * (i + 0.5) * step + time * 0.15;
-            const cos = Math.cos(angle);
-            const sin = Math.sin(angle);
+          for (let i = 0; i < bands; i++) {
+            const length = reach * (0.04 + spectrum[i] * (1 + wild * kick)) * direction;
+            context.strokeStyle = rgba(along(palette, i / bands + wild * time * 0.1), alpha * Math.abs(direction));
 
+            // Both mirrored bars in one stroke: the strokes are the cost.
             context.beginPath();
-            context.moveTo(cx + cos * inner, cy + sin * inner);
-            context.lineTo(cx + cos * (inner + length), cy + sin * (inner + length));
+            for (const side of [1, -1]) {
+              const angle = -Math.PI / 2 + side * (i + 0.5) * step + spin * (direction > 0 ? 1 : -1);
+              const cos = Math.cos(angle);
+              const sin = Math.sin(angle);
+
+              context.moveTo(cx + cos * base, cy + sin * base);
+              context.lineTo(cx + cos * (base + length), cy + sin * (base + length));
+            }
             context.stroke();
           }
         }
@@ -262,15 +283,17 @@ export function particleRenderer(canvas) {
     scale: BLOB_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, time, bass, pulse, spectrum }) {
+    draw({ palette, time, bass, pulse, beat, spectrum }) {
       const { width, height } = canvas;
       const unit = Math.min(width, height) / 200;
       // The scene's clock already runs faster with busier music.
       const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.5, time - lastTime));
       lastTime = time;
 
-      if (pulse === 1) {
-        kick = 1;
+      // The beat itself: the pulse is scaled by the mood, so it only reaches
+      // 1 at full energy.
+      if (beat) {
+        kick = Math.max(pulse, 0.3);
         for (let i = 0; i < BURST && particles.length < PARTICLE_COUNT * 2; i++) {
           particles.push({ ...spawn(true), speed: 0.3 + Math.random() * 0.35, life: 1 });
         }
@@ -412,12 +435,12 @@ export function waterfallRenderer(canvas) {
     scale: BLOB_SCALE,
 
     /** @param {Scene} scene */
-    draw({ palette, dt, bass, pulse, spectrum }) {
+    draw({ palette, dt, bass, pulse, beat, spectrum }) {
       const { width, height } = canvas;
 
-      if (pulse === 1) {
-        flash = 1;
-        kick = 1;
+      if (beat) {
+        flash = Math.max(pulse, 0.3);
+        kick = flash;
       } else {
         kick *= KICK_DECAY;
       }

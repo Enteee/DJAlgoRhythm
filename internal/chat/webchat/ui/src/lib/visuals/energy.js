@@ -17,6 +17,22 @@ export const BEAT_FLOOR = 0.25;
 export const ENERGY_EASE_SECONDS = 3;
 
 /**
+ * How far past a party the room is: 0 up to Party's energy, rising to 1 at
+ * Full Energy. A look uses it for what only the wildest mood should get, on
+ * top of what drive() already does for every mood.
+ *
+ * @param {number | undefined} energy
+ */
+export function surge(energy = 0) {
+  const t = Math.min(1, Math.max(0, (energy - SURGE_FROM) / (1 - SURGE_FROM)));
+
+  return t * t * (3 - 2 * t);
+}
+
+/** The energy above which surge() starts: Party's (mood.js). */
+export const SURGE_FROM = 0.7;
+
+/**
  * The multipliers for an energy between 0 and 1.
  *
  * @param {number} energy
