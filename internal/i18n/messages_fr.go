@@ -91,6 +91,8 @@ var frenchMessages = map[string]string{
 	"bot.track_refused": "⚠️ Spotify n'a pas voulu jouer [%[2]s de %[1]s](%[3]s)" +
 		", il a donc quitté la file. Peut-être demander une autre version ?",
 	"bot.mood_changed": "%[1]s L’ambiance est maintenant : %[2]s. Le DJ IA et le grand écran suivent.",
+	"bot.social_off":   "🎧 Le DJ joue seul pour l’instant. Demandes, votes et chat sont en pause : profitez de la musique.",
+	"bot.social_on":    "🎉 La playlist sociale est de retour : demandez des chansons, votez et discutez à nouveau.",
 	"bot.playlist_cleared": "🧹 Nouveau départ ! La playlist est vidée. En ce moment : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"🎯 Ambiance : %[4]s\n\n" +
 		"Demandez vos chansons, le DJ IA continue à partir d'ici.",

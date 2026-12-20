@@ -91,6 +91,8 @@ var englishMessages = map[string]string{
 	"bot.track_refused": "⚠️ Spotify would not play [%[2]s - %[1]s](%[3]s)" +
 		", so it left the queue. Maybe ask for another version?",
 	"bot.mood_changed": "%[1]s The mood is now %[2]s. The AI DJ and the big screen follow.",
+	"bot.social_off":   "🎧 The DJ plays on its own for now. Requests, votes and chat are paused: just enjoy the music.",
+	"bot.social_on":    "🎉 The social playlist is back: ask for songs, vote and chat again.",
 	"bot.playlist_cleared": "🧹 Fresh start! The playlist is cleared. On now: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"🎯 Mood: %[4]s\n\n" +
 		"Request away, the AI DJ carries on from here.",

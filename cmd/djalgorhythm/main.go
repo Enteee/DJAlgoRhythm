@@ -84,31 +84,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is .env)")
 	rootCmd.PersistentFlags().String("log-level", "info", "log level (debug, info, warn, error)")
 	rootCmd.PersistentFlags().String("log-format", "text", "log format (json, text)")
-	rootCmd.PersistentFlags().String("public-url", "",
-		"Externally reachable base URL for web chat invite links (defaults to the LAN address)")
-	rootCmd.PersistentFlags().Int("webchat-history-size", core.DefaultWebchatHistoryLimit,
-		"Number of recent web chat messages replayed to joining clients")
-	rootCmd.PersistentFlags().String("webchat-session-secret", "",
-		"Secret signing web chat identity cookies (random each run when empty)")
-	rootCmd.PersistentFlags().Bool("webchat-open-join", false,
-		"Let anyone who opens /join without a token in as a guest (for captive portals)")
-	rootCmd.PersistentFlags().String("webchat-invite-file", "",
-		"Write the guest and admin invite links to this file as JSON at startup")
-	rootCmd.PersistentFlags().String("webchat-devices-socket", "",
-		"Unix socket of the appliance's network helper; enables the admins' Devices panel")
-	rootCmd.PersistentFlags().StringSlice("screen-languages", nil,
-		"Languages the /chat/screen big screen rotates through, comma-separated (default: all); "+
-			"admins can change them in the chat")
-	rootCmd.PersistentFlags().Bool("lyrics", true,
-		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat")
-	rootCmd.PersistentFlags().Bool("private-messages", true,
-		"Let guests send each other private messages in the chat; admins can switch it in the chat")
-	rootCmd.PersistentFlags().String("playback-state-file", "",
-		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
-	rootCmd.PersistentFlags().String("wifi-ssid", "",
-		"Party WiFi name, shown as a join QR code on the /chat/screen big-screen view")
-	rootCmd.PersistentFlags().String("wifi-psk", "",
-		"Party WiFi password for that QR code (visible to everyone in the room)")
+	registerWebchatFlags()
 	rootCmd.PersistentFlags().String("spotify-client-id", "", "Spotify client ID")
 	rootCmd.PersistentFlags().String("spotify-client-secret", "", "Spotify client secret")
 	rootCmd.PersistentFlags().String("spotify-playlist-id", "", "Spotify playlist ID")
@@ -165,6 +141,38 @@ func init() {
 	}
 }
 
+// registerWebchatFlags registers the web chat's and the big screen's flags,
+// apart from init to keep it readable.
+func registerWebchatFlags() {
+	rootCmd.PersistentFlags().String("public-url", "",
+		"Externally reachable base URL for web chat invite links (defaults to the LAN address)")
+	rootCmd.PersistentFlags().Int("webchat-history-size", core.DefaultWebchatHistoryLimit,
+		"Number of recent web chat messages replayed to joining clients")
+	rootCmd.PersistentFlags().String("webchat-session-secret", "",
+		"Secret signing web chat identity cookies (random each run when empty)")
+	rootCmd.PersistentFlags().Bool("webchat-open-join", false,
+		"Let anyone who opens /join without a token in as a guest (for captive portals)")
+	rootCmd.PersistentFlags().String("webchat-invite-file", "",
+		"Write the guest and admin invite links to this file as JSON at startup")
+	rootCmd.PersistentFlags().String("webchat-devices-socket", "",
+		"Unix socket of the appliance's network helper; enables the admins' Devices panel")
+	rootCmd.PersistentFlags().StringSlice("screen-languages", nil,
+		"Languages the /chat/screen big screen rotates through, comma-separated (default: all); "+
+			"admins can change them in the chat")
+	rootCmd.PersistentFlags().Bool("lyrics", true,
+		"Show time-synced lyrics from lrclib.net on the /chat/screen big-screen view; admins can switch it in the chat")
+	rootCmd.PersistentFlags().Bool("private-messages", true,
+		"Let guests send each other private messages in the chat; admins can switch it in the chat")
+	rootCmd.PersistentFlags().Bool("social-playlist", true,
+		"Let guests chat, request and vote; off, the DJ plays on its own and only admins chat; admins can switch it in the chat")
+	rootCmd.PersistentFlags().String("playback-state-file", "",
+		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
+	rootCmd.PersistentFlags().String("wifi-ssid", "",
+		"Party WiFi name, shown as a join QR code on the /chat/screen big-screen view")
+	rootCmd.PersistentFlags().String("wifi-psk", "",
+		"Party WiFi password for that QR code (visible to everyone in the room)")
+}
+
 func initConfig() {
 	// Load .env file explicitly using gotenv
 	envFile := ".env"
@@ -216,6 +224,7 @@ func configureChat(cfg *core.Config) {
 	cfg.Webchat.DevicesSocket = viper.GetString("webchat-devices-socket")
 	cfg.Webchat.Lyrics = viper.GetBool("lyrics")
 	cfg.Webchat.PrivateMessages = viper.GetBool("private-messages")
+	cfg.Webchat.SocialPlaylist = viper.GetBool("social-playlist")
 	cfg.Webchat.PlaybackStateFile = viper.GetString("playback-state-file")
 	cfg.Webchat.WifiSSID = viper.GetString("wifi-ssid")
 	cfg.Webchat.WifiPSK = viper.GetString("wifi-psk")
@@ -834,7 +843,7 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## CLI: --public-url, --webchat-history-size, --webchat-session-secret,\n")
 	content.WriteString("##      --webchat-open-join, --webchat-invite-file, --webchat-devices-socket,\n")
 	content.WriteString("##      --wifi-ssid, --wifi-psk, --lyrics, --private-messages,\n")
-	content.WriteString("##      --playback-state-file\n")
+	content.WriteString("##      --social-playlist, --playback-state-file\n")
 
 	content.WriteString("## Base URL that guests reach this server on; embedded in the invite QR code.\n")
 	content.WriteString("## Leave empty to auto-detect the LAN address. Set this when behind a proxy.\n")
@@ -860,6 +869,22 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## can read the password. The appliance's access point uses the same two.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-ssid"))
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("wifi-psk"))
+	generateWebchatSettings(content)
+	content.WriteString("## File the Spotify app's own playback position is written to, for lyrics in\n")
+	content.WriteString("## time. Empty uses the Web API's, which is coarser. Appliance only.\n")
+	fmt.Fprintf(content, "%s=\n", flagToEnvVar("playback-state-file"))
+
+	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
+
+	content.WriteString("## CLI: --now-playing-interval-secs\n")
+	fmt.Fprintf(content, "## How often the now-playing bar refreshes, in seconds (default: %s)\n", nowPlayingDefault)
+	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("now-playing-interval-secs"), nowPlayingDefault)
+	content.WriteString("\n")
+}
+
+// generateWebchatSettings writes the web chat's live settings' starting
+// values, apart from generateWebchatSection to keep each short.
+func generateWebchatSettings(content *strings.Builder) {
 	content.WriteString("## Languages the /chat/screen big screen rotates through, comma-separated, e.g.\n")
 	content.WriteString("## de-ch,fr,en. Empty: all of them. The starting set: admins can change it in\n")
 	content.WriteString("## the chat's Settings panel.\n")
@@ -871,16 +896,10 @@ func generateWebchatSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## Let guests send each other private messages in the chat. Admins never read\n")
 	content.WriteString("## them and can switch them off in the Settings panel. Default: true\n")
 	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("private-messages"))
-	content.WriteString("## File the Spotify app's own playback position is written to, for lyrics in\n")
-	content.WriteString("## time. Empty uses the Web API's, which is coarser. Appliance only.\n")
-	fmt.Fprintf(content, "%s=\n", flagToEnvVar("playback-state-file"))
-
-	nowPlayingDefault := getDefaultValueString(cmd, "now-playing-interval-secs")
-
-	content.WriteString("## CLI: --now-playing-interval-secs\n")
-	fmt.Fprintf(content, "## How often the now-playing bar refreshes, in seconds (default: %s)\n", nowPlayingDefault)
-	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("now-playing-interval-secs"), nowPlayingDefault)
-	content.WriteString("\n")
+	content.WriteString("## Let guests chat, request songs and vote. Off, the DJ plays on its own: guests\n")
+	content.WriteString("## only read along, only admins chat, and the big screen shows just the music.\n")
+	content.WriteString("## Admins can switch it in the Settings panel. Default: true\n")
+	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("social-playlist"))
 }
 
 func generateApprovalSection(content *strings.Builder, cmd *cobra.Command) {

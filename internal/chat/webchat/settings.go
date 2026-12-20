@@ -27,7 +27,12 @@ func (h *Hub) setSettings(ctx context.Context, userID string, settings *wireSett
 		return errNoQueueControl
 	}
 
-	err := control.UpdateSettings(ctx, fromWireSettings(settings))
+	next := fromWireSettings(settings)
+	if settings.SocialPlaylist == nil {
+		next.SocialPlaylist = h.isSocial()
+	}
+
+	err := control.UpdateSettings(ctx, next)
 	if errors.Is(err, core.ErrInvalidSettings) {
 		return errInvalidSettings
 	}
@@ -46,6 +51,7 @@ func (f *Frontend) UpdateSettings(settings core.RoomSettings) {
 	}
 
 	f.hub.setPrivateSettings(settings.PrivateMessages, settings.FloodLimitPerMinute)
+	f.hub.setSocial(settings.SocialPlaylist)
 	f.hub.publishSettings(toWireSettings(settings))
 }
 
@@ -59,6 +65,7 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		ScreenLanguages:   nonNil(s.ScreenLanguages),
 		PrivateMessages:   s.PrivateMessages,
 		Mood:              string(s.Mood),
+		SocialPlaylist:    &s.SocialPlaylist,
 	}
 }
 
@@ -72,5 +79,6 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		ScreenLanguages:     s.ScreenLanguages,
 		PrivateMessages:     s.PrivateMessages,
 		Mood:                core.Mood(s.Mood),
+		SocialPlaylist:      s.SocialPlaylist != nil && *s.SocialPlaylist,
 	}
 }

@@ -483,6 +483,10 @@ type wireSettings struct {
 	PrivateMessages bool `json:"privateMessages"`
 	// Mood is the room's mood: lounge, dinner, party, full-energy or cooldown.
 	Mood string `json:"mood"`
+	// SocialPlaylist lets guests chat, request and vote; off, the DJ plays on
+	// its own and only admins chat. A pointer so a client that does not know
+	// it (an older page) leaves it as it is instead of switching it off.
+	SocialPlaylist *bool `json:"socialPlaylist,omitempty"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

@@ -95,6 +95,8 @@ var walliserMessages = map[string]string{
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nit wellu spilu, drum isch's us dr Queue gfloogu. Villicht a anderi Version winschu?",
 	"bot.mood_changed": "%[1]s D Stimmig isch iez %[2]s. Dr KI-DJ und dr gross Bildschirm ziänt mit.",
+	"bot.social_off":   "🎧 Dr DJ spilt iez elei. Winsch, Abstimmu und Chat sind pausiert: gniässet eifach d Musig.",
+	"bot.social_on":    "🎉 D Social-Playlist isch zrugg: dir chännt wider Liäder winschu, abstimmu und chattu.",
 	"bot.playlist_cleared": "🧹 Niwstart! D Playlischta isch läär gmacht. Iez lauft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Winschet eppis, dr KI-DJ macht vo hiä üss wyter.",

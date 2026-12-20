@@ -45,6 +45,10 @@ type RoomSettings struct {
 	Lyrics bool
 	// PrivateMessages lets guests write to each other privately.
 	PrivateMessages bool
+	// SocialPlaylist lets guests take part: chat, request and vote, with the
+	// social side on the big screen. Off, the DJ plays on its own, guests
+	// only read along, and only administrators chat.
+	SocialPlaylist bool
 }
 
 // Equal reports whether two sets of settings are the same.
@@ -54,6 +58,7 @@ func (s RoomSettings) Equal(o RoomSettings) bool {
 		s.FloodLimitPerMinute == o.FloodLimitPerMinute &&
 		s.Lyrics == o.Lyrics &&
 		s.PrivateMessages == o.PrivateMessages &&
+		s.SocialPlaylist == o.SocialPlaylist &&
 		s.Mood == o.Mood &&
 		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
 }
@@ -140,6 +145,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 			FloodLimitPerMinute: DefaultFloodLimitPerMinute,
 			ScreenLanguages:     i18n.GetSupportedLanguages(),
 			PrivateMessages:     true,
+			SocialPlaylist:      true,
 			Mood:                DefaultMood,
 		}
 
@@ -164,6 +170,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		Lyrics:              d.config.Webchat.Lyrics,
 		ScreenLanguages:     languages,
 		PrivateMessages:     d.config.Webchat.PrivateMessages,
+		SocialPlaylist:      d.config.Webchat.SocialPlaylist,
 		Mood:                mood,
 	}
 }
@@ -210,6 +217,7 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 	d.settings.mu.Lock()
 	d.seedSettingsLocked()
 	previousMood := d.settings.current.Mood
+	previousSocial := d.settings.current.SocialPlaylist
 	if next.Mood == "" {
 		next.Mood = previousMood
 	}
@@ -227,6 +235,7 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 		zap.Int("floodLimitPerMinute", next.FloodLimitPerMinute),
 		zap.Bool("lyrics", next.Lyrics),
 		zap.Bool("privateMessages", next.PrivateMessages),
+		zap.Bool("socialPlaylist", next.SocialPlaylist),
 		zap.Strings("screenLanguages", next.ScreenLanguages),
 		zap.String("mood", string(next.Mood)))
 
@@ -236,6 +245,10 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 
 	if next.Mood != previousMood {
 		d.announceMood(ctx, next.Mood)
+	}
+
+	if next.SocialPlaylist != previousSocial {
+		d.announceSocial(ctx, next.SocialPlaylist)
 	}
 
 	return nil
@@ -256,5 +269,28 @@ func (d *Dispatcher) announceMood(ctx context.Context, mood Mood) {
 	message := i18n.T("bot.mood_changed", mood.Emoji(), i18n.T(mood.NameKey()))
 	if _, err := d.frontend.SendText(ctx, groupID, "", message); err != nil {
 		d.logger.Warn("Failed to announce the mood", zap.Error(err))
+	}
+}
+
+// announceSocial tells the room the social playlist was switched: off, so
+// guests who can only read along know why their message box went away; on,
+// so they know it is back.
+func (d *Dispatcher) announceSocial(ctx context.Context, on bool) {
+	if d.frontend == nil {
+		return
+	}
+
+	groupID := d.roomID()
+	if groupID == "" {
+		return
+	}
+
+	key := "bot.social_off"
+	if on {
+		key = "bot.social_on"
+	}
+
+	if _, err := d.frontend.SendText(ctx, groupID, "", i18n.T(key)); err != nil {
+		d.logger.Warn("Failed to announce the social playlist", zap.Error(err))
 	}
 }

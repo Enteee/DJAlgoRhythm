@@ -183,6 +183,10 @@ func (h *Hub) readLoop(ctx context.Context, socket *websocket.Conn, c *connectio
 // Spotify, so a client that disappears mid-request must not leave the call
 // running.
 func (h *Hub) handleAction(ctx context.Context, c *connection, action *clientAction) error {
+	if err := h.checkSocial(c.userID, action.Type); err != nil {
+		return err
+	}
+
 	switch action.Type {
 	case actionSend:
 		if action.To != "" {

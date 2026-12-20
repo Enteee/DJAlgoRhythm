@@ -3,8 +3,11 @@
   import { t } from './i18n.svelte.js';
 
   // readonly is the big screen's copy: the same list, with scores but without
-  // the buttons, the skip control or a close button.
-  let { onclose, readonly = false } = $props();
+  // the buttons, the skip control or a close button. social false (the big
+  // screen with the social playlist off) leaves out who asked and the scores:
+  // just the music. A guest who may not take part sees the scores without
+  // the vote buttons.
+  let { onclose, readonly = false, social = true } = $props();
 
   const entries = $derived(room.queue);
   const committedCount = $derived(entries.filter((entry) => entry.committed).length);
@@ -67,9 +70,9 @@
           <span class="artist">{entry.artist}</span>
           <span class="meta">
             {waitLabel(entry.playsInMs)}
-            {#if entry.requestedBy}
+            {#if entry.requestedBy && social}
               · {entry.requestedBy}
-            {:else if !entry.committed}
+            {:else if !entry.committed && social}
               · {t('queue.byBot')}
             {/if}
           </span>
@@ -82,12 +85,14 @@
           <span class="lock" title={t('queue.lockedTitle')}>
             {t('queue.locked')}
           </span>
-        {:else if readonly}
-          <span class="votes">
-            <span class="score" class:up={entry.score > 0} class:down={entry.score < 0}>
-              {entry.score ?? 0}
+        {:else if readonly || !room.canInteract}
+          {#if social}
+            <span class="votes">
+              <span class="score" class:up={entry.score > 0} class:down={entry.score < 0}>
+                {entry.score ?? 0}
+              </span>
             </span>
-          </span>
+          {/if}
         {:else}
           <span class="votes">
             <button

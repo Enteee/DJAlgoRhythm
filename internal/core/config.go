@@ -76,6 +76,9 @@ type WebchatConfig struct {
 	// PrivateMessages lets guests write to each other privately. Admins can
 	// switch it live.
 	PrivateMessages bool
+	// SocialPlaylist lets guests chat, request and vote; off, the DJ plays on
+	// its own and only admins chat. Admins can switch it live.
+	SocialPlaylist bool
 	// PlaybackStateFile is where the appliance's helper writes the Spotify
 	// app's playback position; empty falls back to the Web API's.
 	PlaybackStateFile string
@@ -203,6 +206,7 @@ func DefaultConfig() *Config {
 			HistoryLimit:    DefaultWebchatHistoryLimit,
 			Lyrics:          true,
 			PrivateMessages: true,
+			SocialPlaylist:  true,
 		},
 		Spotify: SpotifyConfig{
 			RedirectURL: "", // Will be dynamically generated based on server config

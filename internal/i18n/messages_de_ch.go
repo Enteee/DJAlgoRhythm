@@ -93,6 +93,8 @@ var swissGermanMessages = map[string]string{
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nid wöue spile, drum isch es us dr Queue gfloge. Viilech e angeri Version wünsche?",
 	"bot.mood_changed": "%[1]s D Stimmig isch itz %[2]s. Dr KI-DJ und dr gross Bildschirm zie mit.",
+	"bot.social_off":   "🎧 Dr DJ spiut itz elei. Wünsch, Abstimme und Chat si pausiert: gniesset eifach d Musig.",
+	"bot.social_on":    "🎉 D Social-Playlist isch zrügg: dir chöit wider Lieder wünsche, abstimme und chatte.",
 	"bot.playlist_cleared": "🧹 Nöistart! D Playlist isch läär gmacht. Itz louft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Wünschet öich öppis, dr KI-DJ macht vo hie us wyter.",

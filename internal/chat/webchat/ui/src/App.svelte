@@ -407,34 +407,38 @@
 
   <div class="spacer"></div>
 
-  <button
-    type="button"
-    class="chip help"
-    aria-label={t('bar.help')}
-    title={t('bar.help')}
-    onclick={() => room.showWelcome()}>?</button
-  >
+  {#if room.canInteract}
+    <button
+      type="button"
+      class="chip help"
+      aria-label={t('bar.help')}
+      title={t('bar.help')}
+      onclick={() => room.showWelcome()}>?</button
+    >
+  {/if}
 
   <LanguagePicker />
 
   <!-- You: your face, your name in your own mark (the gradient it is written
        in on the big screen, so you can find yourself there; it follows your
        ID, not your name). Opens your profile: name, drawing and labels. -->
-  <button
-    type="button"
-    class="chip me"
-    title={t('profile.edit')}
-    disabled={!room.self?.named}
-    onclick={() => (room.profileOpen = true)}
-  >
-    {#if room.self?.named}
-      <Avatar userId={room.self.id} name={room.self.name} drawing={room.drawings[room.self.id]} size="1.3rem" />
-    {/if}
-    <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
-      >{room.self?.name ?? t('bar.namePending')}</span
+  {#if room.canInteract}
+    <button
+      type="button"
+      class="chip me"
+      title={t('profile.edit')}
+      disabled={!room.self?.named}
+      onclick={() => (room.profileOpen = true)}
     >
-    {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
-  </button>
+      {#if room.self?.named}
+        <Avatar userId={room.self.id} name={room.self.name} drawing={room.drawings[room.self.id]} size="1.3rem" />
+      {/if}
+      <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
+        >{room.self?.name ?? t('bar.namePending')}</span
+      >
+      {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
+    </button>
+  {/if}
 
   <button
     type="button"
@@ -549,6 +553,7 @@
         {#each room.messages as message (message.id)}
           <Message
             {message}
+            readonly={!room.canInteract}
             pickerOpen={picker?.messageId === message.id}
             onpicker={togglePicker}
           />
@@ -585,10 +590,16 @@
       </div>
     {/if}
 
-    <p class="typing" aria-live="polite">{typingLabel}</p>
+    {#if room.canInteract}
+      <p class="typing" aria-live="polite">{typingLabel}</p>
 
-    <DancingWith />
-    <Composer />
+      <DancingWith />
+      <Composer />
+    {:else}
+      <!-- The social playlist is off: the DJ plays on its own and only admins
+           chat. Guests read along; this stands where they would write. -->
+      <p class="social-off" role="status">{t('chat.socialOff')}</p>
+    {/if}
   </div>
 
   {#if invitesOpen}
@@ -653,7 +664,9 @@
 {/if}
 
 <!-- Asked once per session, as soon as the room reports an unchosen name. -->
-{#if room.self && !room.self.named}
+{#if !room.canInteract}
+  <!-- Reading along needs no name, and the welcome explains requesting. -->
+{:else if room.self && !room.self.named}
   <!-- Joining is this card: the name (required), a drawing and labels. -->
   <ProfileCard first />
 {:else if room.profileOpen && room.self?.named}
@@ -1002,6 +1015,15 @@
     text-align: center;
     margin: auto;
     max-width: 24rem;
+  }
+
+  .social-off {
+    margin: 0;
+    padding: 0.75rem;
+    border-top: 1px solid var(--line);
+    color: var(--dim);
+    text-align: center;
+    font-size: 0.9em;
   }
 
   .typing {

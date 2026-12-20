@@ -90,6 +90,8 @@ var germanMessages = map[string]string{
 	"bot.track_refused": "⚠️ Spotify wollte [%[2]s von %[1]s](%[3]s)" +
 		" nicht spielen, darum ist es aus der Queue geflogen. Vielleicht eine andere Version wünschen?",
 	"bot.mood_changed": "%[1]s Die Stimmung ist jetzt %[2]s. Der KI-DJ und der grosse Bildschirm ziehen mit.",
+	"bot.social_off":   "🎧 Der DJ spielt jetzt allein. Wünsche, Abstimmungen und Chat ruhen: einfach die Musik geniessen.",
+	"bot.social_on":    "🎉 Die Social-Playlist ist zurück: wünscht euch wieder Songs, stimmt ab und chattet.",
 	"bot.playlist_cleared": "🧹 Neuanfang! Die Playlist ist geleert. Jetzt läuft: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmung: %[4]s\n\n" +
 		"Wünscht euch was, der KI-DJ macht von hier aus weiter.",

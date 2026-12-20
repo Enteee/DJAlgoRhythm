@@ -14,9 +14,11 @@ import (
 func wireParty() *wireSettings {
 	return &wireSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false,
-		ScreenLanguages: []string{"de-ch", "fr"}, Mood: "lounge",
+		ScreenLanguages: []string{"de-ch", "fr"}, Mood: "lounge", SocialPlaylist: boolPtr(true),
 	}
 }
+
+func boolPtr(v bool) *bool { return &v }
 
 func TestOnlyAdminsChangeTheSettings(t *testing.T) {
 	room := newTestRoom(t, nil)
@@ -54,7 +56,7 @@ func TestAnAdminsChangeReachesEveryone(t *testing.T) {
 
 	want := core.RoomSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false,
-		ScreenLanguages: []string{"de-ch", "fr"}, Mood: core.MoodLounge,
+		ScreenLanguages: []string{"de-ch", "fr"}, Mood: core.MoodLounge, SocialPlaylist: true,
 	}
 	control.mu.Lock()
 	reached := control.settings

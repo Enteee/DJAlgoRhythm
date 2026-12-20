@@ -241,6 +241,9 @@ type Hub struct {
 	private []*storedMessage
 	// privateOn is the live switch for private messages.
 	privateOn bool
+	// socialOn is the live social-playlist switch: off, only administrators
+	// may chat, react, vote or answer (social.go).
+	socialOn bool
 	// privateFlood limits private messages like the dispatcher limits the
 	// room's, following the same live flood limit.
 	privateFlood *flood.Floodgate
@@ -264,6 +267,7 @@ func NewHub(logger *zap.Logger, roomID string, historyLimit int, bot *chat.User,
 		votes:         flood.New(votesPerMinute),
 		presenceGrace: defaultPresenceGrace,
 		privateOn:     true,
+		socialOn:      true,
 		privateFlood:  flood.New(core.DefaultFloodLimitPerMinute),
 	}
 }

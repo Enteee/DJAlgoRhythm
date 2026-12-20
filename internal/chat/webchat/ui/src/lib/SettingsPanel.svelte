@@ -179,6 +179,21 @@
       <li>
         <label class="row">
           <span class="text">
+            <strong>{t('settings.social')}</strong>
+            <span class="hint">{t('settings.socialHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.socialPlaylist !== false}
+            onchange={(event) => change('socialPlaylist', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+
+      <li>
+        <label class="row">
+          <span class="text">
             <strong>{t('settings.privateMessages')}</strong>
             <span class="hint">{t('settings.privateMessagesHint')}</span>
           </span>

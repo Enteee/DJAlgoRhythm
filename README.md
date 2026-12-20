@@ -112,6 +112,7 @@ Flags:
       --server-port int                              HTTP server port (default 8080)
       --shadow-queue-maintenance-interval-mins int   Shadow queue maintenance interval in minutes (default 5)
       --shadow-queue-max-age-mins int                Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes (default 30)
+      --social-playlist                              Let guests chat, request and vote; off, the DJ plays on its own and only admins chat; admins can switch it in the chat (default true)
       --spotify-client-id string                     Spotify client ID
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)

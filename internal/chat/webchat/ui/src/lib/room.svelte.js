@@ -216,6 +216,19 @@ class Room {
     return unreadPrivate(this.messages, this.self?.id, this.privateSeen);
   }
 
+  /** Whether the social playlist is on: guests chat, request and vote. */
+  get socialOn() {
+    return this.settings?.socialPlaylist !== false;
+  }
+
+  /**
+   * Whether this person may take part: chat, react, vote and answer. With
+   * the social playlist off only admins may; everyone else reads along.
+   */
+  get canInteract() {
+    return this.isAdmin || this.socialOn;
+  }
+
   /** Whether private messages are switched on in this room. */
   get privateOn() {
     return this.settings?.privateMessages !== false;
@@ -230,6 +243,7 @@ class Room {
   canMessage(userId) {
     return (
       this.privateOn &&
+      this.canInteract &&
       !!this.self?.named &&
       !!userId &&
       userId !== this.self?.id &&
@@ -628,7 +642,7 @@ class Room {
 
   /** Reports whether the viewer may answer a question. */
   mayAnswer(question) {
-    if (!question || !this.self) return false;
+    if (!question || !this.self || !this.canInteract) return false;
     if (question.targetId && question.targetId !== this.self.id) return false;
     if (question.adminOnly && !this.isAdmin) return false;
     return true;

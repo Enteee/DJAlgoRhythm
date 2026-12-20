@@ -74,6 +74,10 @@
     }),
   );
   const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
+  // With the social playlist off the DJ plays on its own: the wall shows the
+  // music alone, without the chat, the codes to join it, the graph or the
+  // people, in one column in the middle.
+  const social = $derived(room.settings?.socialPlaylist !== false);
   // Where the chat is, for whoever closed the sign-in sheet or never saw one:
   // typed into a real browser on the WiFi, it opens the chat just the same.
   const chatAddress = $derived(typedAddress(room.invites?.guest));
@@ -168,11 +172,6 @@
 </script>
 
 <Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} energy={mood.energy} />
-<!-- The room's mood, which the admins set; it picks the looks and their energy. -->
-<p class="mood" title={t(moodKey(mood.code))}>
-  <span aria-hidden="true">{mood.emoji}</span>
-  {t(moodKey(mood.code))}
-</p>
 {#if cycling}
   <!-- A code name, for whoever is judging the looks; never on a real night. -->
   <p class="look-name">{look}</p>
@@ -180,7 +179,7 @@
 
 <!-- Who likes what, across the whole wall: in front of the visuals, behind
      every panel, so it never covers what someone has to read. -->
-{#if people.length > 0}
+{#if social && people.length > 0}
   <div class="taste" aria-hidden="true">
     <Constellation {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} {audio} playing={!!track || demo} palette={coverPalette} drawings={room.drawings} energy={mood.energy} />
   </div>
@@ -188,6 +187,13 @@
 
 <div class="screen" style:padding-bottom={lyricsHeight ? `calc(${lyricsHeight}px + 0.5rem)` : null}>
   <section class="now" aria-label={t('screen.nowPlaying')}>
+    <!-- The room's mood, which the admins set; it picks the looks and their
+         energy. In the cover's top-left corner, taking no room. -->
+    <p class="mood" title={t(moodKey(mood.code))}>
+      <span aria-hidden="true">{mood.emoji}</span>
+      {t(moodKey(mood.code))}
+    </p>
+
     <SpotifyBanner />
 
     {#if track}
@@ -199,7 +205,7 @@
             {:else}
               <div class="cover placeholder" aria-hidden="true">♪</div>
             {/if}
-            {#if requester}
+            {#if requester && social}
               <CoverProfile
                 userId={requester.id}
                 name={requester.name}
@@ -220,81 +226,89 @@
     {/if}
 
     <div class="queue">
-      <QueuePanel readonly />
+      <QueuePanel readonly {social} />
     </div>
-  </section>
 
-  <section class="feed" aria-label={t('screen.chat')} aria-live="polite">
-    <div class="messages" bind:this={feed}>
-      <!-- Holds the column at the bottom. An element of its own: the first
-           message used to carry that job (margin-top: auto), and kept it while
-           fading out, when Svelte takes a leaving element out of the flow, so
-           every other message flew to the top before it vanished. -->
-      <div class="spacer" aria-hidden="true"></div>
-      <!-- Only before anyone has said anything: once the room has talked, an
-           empty feed is a quiet minute, and the middle belongs to the
-           constellation. -->
-      {#if publicMessages.length === 0}
-        <p class="idle">{t('chat.empty')}</p>
-      {/if}
-      {#each messages as message (message.id)}
-        <!-- In and out, and the rest glide: anchored to the bottom, every new
-             message used to shove the older ones up in a single frame. Only
-             messages added after the page rendered arrive this way, so a
-             reload does not fade the whole history in. -->
-        <div
-          class="item"
-          in:fly={{ y: FEED_RISE_PX, duration: FEED_ARRIVE_MS * feedMotion }}
-          out:fade={{ duration: FEED_FADE_MS * feedMotion }}
-          animate:flip={{ duration: FEED_ARRIVE_MS * feedMotion }}
-        >
-          <Message {message} readonly />
-        </div>
-      {/each}
-    </div>
-  </section>
-
-  <aside class="codes">
-    <!-- With a WiFi of its own (the appliance), joining it is the way in: the
-         captive portal opens the chat, so a second code would only compete. -->
-    {#if room.invites?.guest && !wifiText}
-      <figure>
-        <Qr text={room.invites.guest} alt={t('invite.qrAltGuest')} />
-        <figcaption>
-          <strong>{t('screen.joinTitle')}</strong>
-          <span>{t('screen.joinHint')}</span>
-        </figcaption>
-      </figure>
-    {/if}
-
-    {#if wifiText}
-      <figure>
-        <Qr text={wifiText} alt={t('screen.wifiAlt', { ssid: room.wifi.ssid })} />
-        <figcaption>
-          <strong>{t('screen.wifiTitle')}</strong>
-          <dl class="creds">
-            <dt>{t('wifi.name')}</dt>
-            <dd>{room.wifi.ssid}</dd>
-            {#if room.wifi.psk}
-              <dt>{t('wifi.password')}</dt>
-              <dd class="mono">{room.wifi.psk}</dd>
-            {/if}
-            {#if chatAddress}
-              <dt>{t('screen.chatAddress')}</dt>
-              <dd class="mono">{chatAddress}</dd>
-            {/if}
-          </dl>
-        </figcaption>
-      </figure>
-    {/if}
-
-    {#if people.length > 0}
-      <!-- Who is here, and what the room has noticed about them. -->
-      <PeopleBadges {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} palette={coverPalette} />
-    {/if}
-
-    {#if !room.connected}
+    {#if !social && !room.connected}
       <p class="offline">{t('bar.reconnecting')}</p>
+      {/if}
+  </section>
+
+  <section class="feed" class:unseen={!social} aria-label={t('screen.chat')} aria-live="polite" aria-hidden={!social}>
+    {#if social}
+      <div class="messages" bind:this={feed}>
+        <!-- Holds the column at the bottom. An element of its own: the first
+             message used to carry that job (margin-top: auto), and kept it while
+             fading out, when Svelte takes a leaving element out of the flow, so
+             every other message flew to the top before it vanished. -->
+        <div class="spacer" aria-hidden="true"></div>
+        <!-- Only before anyone has said anything: once the room has talked, an
+             empty feed is a quiet minute, and the middle belongs to the
+             constellation. -->
+        {#if publicMessages.length === 0}
+          <p class="idle">{t('chat.empty')}</p>
+        {/if}
+        {#each messages as message (message.id)}
+          <!-- In and out, and the rest glide: anchored to the bottom, every new
+               message used to shove the older ones up in a single frame. Only
+               messages added after the page rendered arrive this way, so a
+               reload does not fade the whole history in. -->
+          <div
+            class="item"
+            in:fly={{ y: FEED_RISE_PX, duration: FEED_ARRIVE_MS * feedMotion }}
+            out:fade={{ duration: FEED_FADE_MS * feedMotion }}
+            animate:flip={{ duration: FEED_ARRIVE_MS * feedMotion }}
+          >
+            <Message {message} readonly />
+          </div>
+        {/each}
+      </div>
+  {/if}
+  </section>
+
+  <aside class="codes" class:unseen={!social} aria-hidden={!social}>
+    {#if social}
+      <!-- With a WiFi of its own (the appliance), joining it is the way in: the
+           captive portal opens the chat, so a second code would only compete. -->
+      {#if room.invites?.guest && !wifiText}
+        <figure>
+          <Qr text={room.invites.guest} alt={t('invite.qrAltGuest')} />
+          <figcaption>
+            <strong>{t('screen.joinTitle')}</strong>
+            <span>{t('screen.joinHint')}</span>
+          </figcaption>
+        </figure>
+      {/if}
+
+      {#if wifiText}
+        <figure>
+          <Qr text={wifiText} alt={t('screen.wifiAlt', { ssid: room.wifi.ssid })} />
+          <figcaption>
+            <strong>{t('screen.wifiTitle')}</strong>
+            <dl class="creds">
+              <dt>{t('wifi.name')}</dt>
+              <dd>{room.wifi.ssid}</dd>
+              {#if room.wifi.psk}
+                <dt>{t('wifi.password')}</dt>
+                <dd class="mono">{room.wifi.psk}</dd>
+              {/if}
+              {#if chatAddress}
+                <dt>{t('screen.chatAddress')}</dt>
+                <dd class="mono">{chatAddress}</dd>
+              {/if}
+            </dl>
+          </figcaption>
+        </figure>
+      {/if}
+
+      {#if people.length > 0}
+        <!-- Who is here, and what the room has noticed about them. -->
+        <PeopleBadges {people} taste={room.taste} playingTrackId={track?.trackId ?? ''} palette={coverPalette} />
+      {/if}
+
+      {#if !room.connected}
+        <p class="offline">{t('bar.reconnecting')}</p>
+      {/if}
     {/if}
   </aside>
 </div>
@@ -322,6 +336,12 @@
        their text keeps a calm backing. No backdrop-filter: at 4K it costs more
        than the whole background. */
     --veil: rgb(18 20 26 / 50%);
+  }
+
+  /* The social playlist off: the chat's and the codes' columns keep their
+     place, empty and unseen, so the cover and the queue do not move. */
+  .unseen {
+    visibility: hidden;
   }
 
   section,
@@ -557,16 +577,22 @@
   }
 
   /* The room's mood, at the top in the middle, over the open wall. */
+  /* In the cover's top-left corner, inside the artwork. */
+  .now {
+    position: relative;
+  }
+
   .mood {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 4;
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 2;
+    white-space: nowrap;
     margin: 0;
     padding: 0.25rem 1.1rem 0.25rem 0.8rem;
     border-radius: 999px;
-    background: rgb(0 0 0 / 50%);
+    /* Dark enough to read over a label's logo in the artwork's corner. */
+    background: rgb(0 0 0 / 68%);
     color: var(--fg);
     font-size: 1.5rem;
     font-weight: 600;

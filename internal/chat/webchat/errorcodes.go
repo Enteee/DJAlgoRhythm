@@ -31,6 +31,7 @@ const (
 	codeNothingPlaying     = "nothingPlaying"
 	codeInvalidSettings    = "invalidSettings"
 	codePrivateOff         = "privateOff"
+	codeSocialOff          = "socialOff"
 	codePrivateRefused     = "privateRefused"
 	codeOwnPrivate         = "ownPrivate"
 	codeTooFast            = "tooFast"
@@ -59,6 +60,7 @@ var errorCodes = map[error]string{
 	errNothingPlaying:     codeNothingPlaying,
 	errInvalidSettings:    codeInvalidSettings,
 	errPrivateOff:         codePrivateOff,
+	errSocialOff:          codeSocialOff,
 	errPrivateRefused:     codePrivateRefused,
 	errOwnPrivate:         codeOwnPrivate,
 	errTooFast:            codeTooFast,
