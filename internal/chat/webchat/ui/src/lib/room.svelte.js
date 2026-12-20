@@ -161,8 +161,8 @@ class Room {
    */
   drawings = $state({});
   /**
-   * Whether the profile card (drawing and labels) is open: once after
-   * someone's first name, and again from the ✏️ in the bar.
+   * Whether the profile card is open again from your chip in the bar; the
+   * first time, before a name, it is how someone joins (App.svelte).
    */
   profileOpen = $state(false);
   /** The person whose profile is open from the people list, or ''. */
@@ -449,9 +449,8 @@ class Room {
       this.look = event.look ?? null;
     }
     if (event.welcome) {
-      // Name, then the profile, then how it works.
+      // The profile card was the joining; how it works comes after.
       this.welcome = true;
-      this.profileOpen = true;
     }
     if (event.drawings) {
       this.drawings = { ...this.drawings, ...event.drawings };

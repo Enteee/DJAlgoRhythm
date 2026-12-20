@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -232,7 +234,7 @@ type crewNamer struct {
 	asked chan []Track
 }
 
-func (c *crewNamer) NameCrew(_ context.Context, tracks []Track) (string, error) {
+func (c *crewNamer) NameCrew(_ context.Context, tracks []Track, _ []string) (string, error) {
 	c.asked <- tracks
 
 	return "Disco Revival", nil
@@ -531,5 +533,218 @@ func TestADownvoteNeverMakesALink(t *testing.T) {
 
 	if graph := buildTasteGraph([]TasteSong{song}, now); len(graph.edges) != 0 {
 		t.Fatalf("a downvote linked %+v", graph.edges)
+	}
+}
+
+// renamingNamer hands out names in turn and remembers what it was told to
+// avoid; with fail set it refuses.
+type renamingNamer struct {
+	LLMProvider
+
+	mu      sync.Mutex
+	names   []string
+	avoided [][]string
+	fail    bool
+	asked   int
+}
+
+func (n *renamingNamer) NameCrew(_ context.Context, _ []Track, avoid []string) (string, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	n.asked++
+	n.avoided = append(n.avoided, avoid)
+
+	if n.fail {
+		return "", errNamerRefused
+	}
+
+	name := n.names[0]
+	n.names = n.names[1:]
+
+	return name, nil
+}
+
+func (n *renamingNamer) timesAsked() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	return n.asked
+}
+
+var errNamerRefused = errors.New("no name today")
+
+// settleAndWait settles groups as of now and waits for any naming call to
+// land, then returns the crews as they stand.
+func settleAndWait(t *testing.T, d *Dispatcher, groups [][]string, songs []TasteSong, now time.Time) []TasteCrew {
+	t.Helper()
+
+	d.settleCrews(context.Background(), groups, songs, now)
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		d.taste.mu.Lock()
+		busy := len(d.taste.naming) > 0
+		crews := slices.Clone(d.taste.crews)
+		d.taste.mu.Unlock()
+
+		if !busy {
+			return crews
+		}
+
+		time.Sleep(time.Millisecond)
+	}
+
+	t.Fatal("a naming call never finished")
+
+	return nil
+}
+
+func newNamingDispatcher(t *testing.T, names ...string) (*Dispatcher, *renamingNamer) {
+	t.Helper()
+
+	namer := &renamingNamer{names: names}
+	d := newQueueTestDispatcher(t, &spotifyStub{})
+	d.llm = namer
+
+	return d, namer
+}
+
+func TestAYoungNameStaysWhateverTheCrewDoes(t *testing.T) {
+	d, namer := newNamingDispatcher(t, "Alpha", "Beta")
+	start := time.Now()
+
+	settleAndWait(t, d, [][]string{{"a", "b", "c"}}, nil, start)
+	settleAndWait(t, d, [][]string{{"a", "b", "c", "d"}}, nil, start.Add(3*time.Minute))
+	crews := settleAndWait(t, d, [][]string{{"b", "c", "d", "e"}}, nil, start.Add(6*time.Minute))
+
+	if namer.timesAsked() != 1 || crews[0].Name != "Alpha" {
+		t.Fatalf("asked %d times, crew %+v: a name under ten minutes old must stay", namer.timesAsked(), crews[0])
+	}
+}
+
+func TestACrewWhosePeopleMovedOnIsRenamed(t *testing.T) {
+	d, namer := newNamingDispatcher(t, "Alpha", "Beta")
+	start := time.Now()
+
+	first := settleAndWait(t, d, [][]string{{"a", "b", "c"}}, nil, start)
+	settleAndWait(t, d, [][]string{{"a", "b", "c", "d"}}, nil, start.Add(3*time.Minute))
+	// Each step kept the crew (half its members overlap the last), but only
+	// two of the five are still the ones it was named for.
+	crews := settleAndWait(t, d, [][]string{{"b", "c", "d", "e"}}, nil, start.Add(11*time.Minute))
+
+	if crews[0].ID != first[0].ID {
+		t.Fatalf("the crew changed identity: %s then %s", first[0].ID, crews[0].ID)
+	}
+
+	if crews[0].Name != "Beta" {
+		t.Fatalf("crew %+v, want it renamed", crews[0])
+	}
+
+	if !slices.Contains(namer.avoided[1], "Alpha") {
+		t.Fatalf("the rename was not told to avoid the old name: %v", namer.avoided[1])
+	}
+}
+
+func TestACrewWhoseMusicMovedOnIsRenamed(t *testing.T) {
+	d, _ := newNamingDispatcher(t, "Alpha", "Beta")
+	start := time.Now()
+	members := []string{"a", "b", "c"}
+
+	before := []TasteSong{tasteOf("old1", start, "a", "b", "c"), tasteOf("old2", start, "a", "b")}
+	settleAndWait(t, d, [][]string{members}, before, start)
+
+	later := start.Add(11 * time.Minute)
+	after := []TasteSong{tasteOf("new1", later, "a", "b", "c"), tasteOf("new2", later, "b", "c")}
+	crews := settleAndWait(t, d, [][]string{members}, after, later)
+
+	if crews[0].Name != "Beta" {
+		t.Fatalf("crew %+v, want a new name for the same people sharing other songs", crews[0])
+	}
+}
+
+func TestAnOldNameIsRenewedEvenIfNothingChanged(t *testing.T) {
+	d, _ := newNamingDispatcher(t, "Alpha", "Beta")
+	start := time.Now()
+	group := [][]string{{"a", "b", "c"}}
+
+	settleAndWait(t, d, group, nil, start)
+
+	if crews := settleAndWait(t, d, group, nil, start.Add(20*time.Minute)); crews[0].Name != "Alpha" {
+		t.Fatalf("renamed at 20 minutes with nothing changed: %+v", crews[0])
+	}
+
+	if crews := settleAndWait(t, d, group, nil, start.Add(31*time.Minute)); crews[0].Name != "Beta" {
+		t.Fatalf("crew %+v, want its half-hour-old name renewed", crews[0])
+	}
+}
+
+func TestAFailedRenameKeepsTheOldNameAndWaitsToTryAgain(t *testing.T) {
+	d, namer := newNamingDispatcher(t, "Alpha")
+	start := time.Now()
+	group := [][]string{{"a", "b", "c"}}
+
+	settleAndWait(t, d, group, nil, start)
+
+	namer.mu.Lock()
+	namer.fail = true
+	namer.mu.Unlock()
+
+	if crews := settleAndWait(t, d, group, nil, start.Add(31*time.Minute)); crews[0].Name != "Alpha" {
+		t.Fatalf("a failed rename lost the name: %+v", crews[0])
+	}
+
+	settleAndWait(t, d, group, nil, start.Add(32*time.Minute))
+
+	if got := namer.timesAsked(); got != 2 {
+		t.Fatalf("asked %d times, want no second try within %v", got, crewNameRetry)
+	}
+}
+
+func TestARenameAvoidsTheOtherCrewsNamesAndItsFormerOnes(t *testing.T) {
+	d, namer := newNamingDispatcher(t, "N1", "N2", "N3", "N4", "N5", "N6")
+	start := time.Now()
+	groups := [][]string{{"a", "b", "c"}, {"x", "y", "z"}}
+
+	// Both crews are named, then both renamed at half an hour, then again.
+	first := settleAndWait(t, d, groups, nil, start)
+	second := settleAndWait(t, d, groups, nil, start.Add(31*time.Minute))
+	third := settleAndWait(t, d, groups, nil, start.Add(62*time.Minute))
+
+	// The third round's call for the first crew must have avoided both names
+	// on the wall then and the first crew's former name.
+	want := []string{second[0].Name, second[1].Name, first[0].Name}
+
+	for _, avoided := range namer.avoided[4:] {
+		if slices.Contains(avoided, first[0].Name) {
+			for _, name := range want {
+				if !slices.Contains(avoided, name) {
+					t.Fatalf("the first crew's rename avoided %v, want %v among them", avoided, want)
+				}
+			}
+
+			if third[0].Name == first[0].Name || third[0].Name == second[0].Name {
+				t.Fatalf("the first crew got an old name back: %s", third[0].Name)
+			}
+
+			return
+		}
+	}
+
+	t.Fatalf("no third-round call avoided the first crew's former name: %v", namer.avoided)
+}
+
+func TestADissolvedCrewIsForgotten(t *testing.T) {
+	d, _ := newNamingDispatcher(t, "Alpha")
+	start := time.Now()
+
+	settleAndWait(t, d, [][]string{{"a", "b", "c"}}, nil, start)
+	settleAndWait(t, d, nil, nil, start.Add(time.Minute))
+
+	d.taste.mu.Lock()
+	defer d.taste.mu.Unlock()
+
+	if len(d.taste.named) != 0 || len(d.taste.tried) != 0 {
+		t.Fatalf("named %v, tried %v: a crew that dissolved is still remembered", d.taste.named, d.taste.tried)
 	}
 }

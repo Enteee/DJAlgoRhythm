@@ -22,10 +22,14 @@
     backbone,
     BACKBONE_PER_PERSON,
     reachOf,
+    hash,
+    fitScale,
   } from './constellation.js';
   import { activityOf, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
   import { markOf } from './mark.js';
   import Avatar from './Avatar.svelte';
+  import { CYCLE_MS, oneAt } from './cycle.js';
+  import { known } from './tags.js';
   import { kickLevel } from './visuals/kick.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
@@ -57,9 +61,11 @@
   // the people list computes the same from the same inputs.
   const colors = $derived(crewColors((taste?.crews ?? []).map((crew) => crew.id), palette ?? FALLBACK_PALETTE));
   /** How much bigger the most active people's names get, at most. */
-  const NAME_GROWTH_MAX = 1.7;
+  const NAME_GROWTH_MAX = 1.35;
   /** How much a name grows per doubling of the songs someone stood behind or voted on. */
-  const NAME_GROWTH = 0.25;
+  const NAME_GROWTH = 0.15;
+  /** A name's size before it grows, in rem. */
+  const NAME_SIZE = 0.85;
   const activity = $derived(activityOf(taste));
   /**
    * How big someone's name is: 1 for nobody, 1.25 for one song, 1.5 for three,
@@ -307,6 +313,11 @@
   /** How bright the links are: following the mids while music plays, as they were otherwise. */
   const linkOpacity = $derived(listening ? 0.35 + 0.65 * Math.min(1, mid * 1.5) : 1);
 
+  // Everyone's dot, drawing and name at the size the room per person allows:
+  // a big wall with a few guests draws them large, a crowd small enough not
+  // to pile up (fitScale).
+  const fit = $derived(fitScale(width, height, people.length));
+
   /** A dot's radius: its size, plus the bass and the kick, twice as much for the playing song's people. */
   function radiusOf(glows) {
     const music = BASS_SWELL * bass + KICK_SWELL * kick;
@@ -317,9 +328,22 @@
   // says what they mean.
   const badges = $derived(badgesOf(people, awards, glowing));
 
-  /** A dot's name with its badges after it. */
-  function labelOf(person) {
-    return [person.name, ...(badges.get(person.id) ?? []).map((badge) => BADGES[badge])].join(' ');
+  /** Counts up every CYCLE_MS: someone's emoji show one at a time. */
+  let cycleStep = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (cycleStep += 1), CYCLE_MS);
+    return () => clearInterval(timer);
+  });
+
+  /** The one badge the room gave someone, after their name, in turn. */
+  function badgeText(person) {
+    const badge = oneAt(badges.get(person.id) ?? [], cycleStep, hash(person.id));
+    return badge ? BADGES[badge] : '';
+  }
+
+  /** The one profile label someone picked, before their name, in turn. */
+  function labelText(person) {
+    return oneAt(known(person.tags), cycleStep, hash(person.id))?.emoji ?? '';
   }
   const labelled = $derived.by(() => {
     if (people.length <= LABEL_LIMIT) return online;
@@ -590,7 +614,9 @@
         {/each}
       </defs>
 
-      {#each crewLabels as { crew, centre } (crew.id)}
+      <!-- Keyed by the name too: a renamed crew's old name fades out as the
+           new one fades in, in the crew's colour, at the same place. -->
+      {#each crewLabels as { crew, centre } (`${crew.id}:${crew.name}`)}
         <text class="crew" x={centre.x} y={centre.y} fill={colorOf(crew.id)} transition:fade>{crew.name}</text>
       {/each}
 
@@ -649,13 +675,14 @@
           {@const drawn = !!drawings[person.id]}
           {@const r = radiusOf(glowing.has(person.id)) + (drawn ? AVATAR_GROWTH : 0)}
           <!-- Scaled and faded by its depth: dot, glow and name shrink and dim
-               together towards the back. -->
+               together towards the back; and all of it by the room each
+               person has on the wall. -->
           <g
             class="person"
             class:glow={glowing.has(person.id)}
             class:admin={ADMIN_ROLES.has(person.role)}
             class:away={person.away}
-            transform="translate({node.x} {node.y}) scale({node.depth})"
+            transform="translate({node.x} {node.y}) scale({node.depth * fit})"
             style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
           >
             <circle {r} fill={colorOf(crewOf.get(person.id))} />
@@ -670,18 +697,27 @@
             {/if}
             {#if labelled.has(person.id)}
               {@const scale = nameScale(person.id)}
-              {@const y = 14 + 12 * scale + (drawn ? AVATAR_GROWTH : 0)}
+              {@const y = 12 + 10 * scale + (drawn ? AVATAR_GROWTH : 0)}
+              {@const after = badgeText(person)}
+              {@const before = labelText(person)}
               <!-- Twice: a wide halo in their crew's colour underneath, and on
                    top the letters in their own mark with a thin dark edge, so
                    the gradient stays readable on the glow. As big as they have
                    been busy. -->
               {#if crewOf.has(person.id)}
-                <text class="halo" {y} style:font-size="{1.05 * scale}rem" style:stroke={colorOf(crewOf.get(person.id))}
-                  >{labelOf(person)}</text
+                <text class="halo" {y} style:font-size="{NAME_SIZE * scale}rem" style:stroke={colorOf(crewOf.get(person.id))}
+                  >{#if before}<tspan class="badges" visibility="hidden">{before} </tspan>{/if}{person.name}{#if after}<tspan
+                      class="badges"
+                      visibility="hidden"> {after}</tspan
+                    >{/if}</text
                 >
               {/if}
-              <text class="name" {y} style:font-size="{1.05 * scale}rem" style:fill="url(#mark-{person.id})"
-                >{labelOf(person)}</text
+              <!-- The badges smaller than the name and without its edge, so a
+                   row of emoji never outweighs the name it belongs to. -->
+              <text class="name" {y} style:font-size="{NAME_SIZE * scale}rem" style:fill="url(#mark-{person.id})"
+                >{#if before}<tspan class="badges">{before} </tspan>{/if}{person.name}{#if after}<tspan class="badges">
+                    {after}</tspan
+                  >{/if}</text
               >
             {/if}
           </g>
@@ -808,6 +844,12 @@
   .person text.name {
     stroke: rgb(0 0 0 / 70%);
     stroke-width: 1.5px;
+  }
+
+  .person text .badges {
+    font-size: 0.7em;
+    stroke: none;
+    fill: #fff;
   }
 
   /* A new song's colours come in over two seconds, as the background's do. */

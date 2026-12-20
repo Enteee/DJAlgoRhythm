@@ -315,7 +315,10 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   cover and 👎 at the break, and one that only weakens it makes it shudder (`dislikes()`,
   constellation.js); a dislike alone never draws a line. A new link flashes with its song's title
   and cover; taste songs keep their cover URL (queuedb schema 5) and are announced to the cover
-  proxy. Votes are recorded
+  proxy. Crew names move on: a name is renewed when its crew's members or shared songs drift
+  from those it was given for, or after 30 minutes, never within 10 (`renameDue`, taste.go), and
+  every naming call is told the names on the wall and the crew's former ones to avoid. Votes are
+  recorded
   when a request leaves for Spotify, so an admin's removal leaves no trace. Presence keeps someone
   whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
   wall and the people lists show them dimmed, links and all, instead of blinking them out; the

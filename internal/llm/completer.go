@@ -356,10 +356,15 @@ func (c *chatClient) ExtractSongQuery(ctx context.Context, userText string) (str
 const maxCrewNameLength = 32
 
 // NameCrew gives a group of guests a short name from the songs they share.
+// The names in avoid are taken (on the wall, or the crew's former ones), and
+// the model is told so: without it, it kept answering with the prompt's own
+// examples and renamed crews got their old names back.
 //
 // Unlike the other calls this one has no fallback: an unnamed crew is simply
-// shown without a label, which is what the error tells the caller to do.
-func (c *chatClient) NameCrew(ctx context.Context, tracks []core.Track) (string, error) {
+// shown without a label, or keeps the name it had, which is what the error
+// tells the caller to do. A reply that is one of the avoided names is such
+// an error too.
+func (c *chatClient) NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error) {
 	if len(tracks) == 0 {
 		return "", errors.New("no songs to name a crew after")
 	}
@@ -370,6 +375,10 @@ func (c *chatClient) NameCrew(ctx context.Context, tracks []core.Track) (string,
 
 	for i := range tracks {
 		fmt.Fprintf(&songs, "- %s by %s\n", tracks[i].Title, tracks[i].Artist)
+	}
+
+	if len(avoid) > 0 {
+		fmt.Fprintf(&songs, "\nNames already taken, do not use them or anything close: %s\n", strings.Join(avoid, ", "))
 	}
 
 	reply, err := c.ask(ctx, completion{
@@ -384,6 +393,12 @@ func (c *chatClient) NameCrew(ctx context.Context, tracks []core.Track) (string,
 	name := cleanCrewName(reply)
 	if name == "" {
 		return "", errors.New("the model gave no crew name")
+	}
+
+	for _, taken := range avoid {
+		if strings.EqualFold(name, taken) {
+			return "", fmt.Errorf("the model gave a taken crew name: %q", name)
+		}
 	}
 
 	return name, nil

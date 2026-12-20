@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { backbone, BACKBONE_PER_PERSON, dislikes, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -364,4 +364,19 @@ test('either end may be the one who voted down', () => {
 
 test('the first map is not news', () => {
   assert.deepEqual(dislikes(null, mapOf([], [{ trackId: 'next', supporters: ['ana'], downvoters: ['ben'] }])), []);
+});
+
+test('people are drawn by the room each one has', () => {
+  // A full HD wall with a handful of guests: about life size.
+  const few = fitScale(1920, 1080, 8);
+  assert.ok(few > 0.9 && few <= FIT_MAX, `${few}`);
+  // The same wall with a crowd draws everyone smaller, down to the floor.
+  assert.ok(fitScale(1920, 1080, 30) < few);
+  assert.equal(fitScale(1920, 1080, 500), FIT_MIN);
+  // A bigger screen draws the same crowd bigger, up to the ceiling.
+  assert.ok(fitScale(3840, 2160, 30) > fitScale(1920, 1080, 30));
+  assert.equal(fitScale(3840, 2160, 1), FIT_MAX);
+  // Not measured yet, or nobody there: no change.
+  assert.equal(fitScale(0, 0, 5), 1);
+  assert.equal(fitScale(1920, 1080, 0), FIT_MAX);
 });

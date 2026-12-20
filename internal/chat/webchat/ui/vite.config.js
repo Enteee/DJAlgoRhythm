@@ -7,8 +7,24 @@ import { defineConfig } from 'vite';
 // emptyOutDir is off on purpose: ../public holds a committed .gitkeep that
 // //go:embed depends on, and Vite would delete it. `make build-frontend`
 // clears the stale build output instead.
+// /join lands on /chat, which the Go server serves but Vite, whose base is
+// /chat/, answers with "did you mean /chat/?". In dev, send it there.
+const chatSlash = {
+  name: 'chat-trailing-slash',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const url = req.url ?? '';
+      if (url !== '/chat' && !url.startsWith('/chat?')) return next();
+
+      res.statusCode = 302;
+      res.setHeader('Location', '/chat/' + url.slice('/chat'.length));
+      res.end();
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), chatSlash],
   base: '/chat/',
   build: {
     outDir: '../public',

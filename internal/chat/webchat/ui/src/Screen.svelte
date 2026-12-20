@@ -22,7 +22,7 @@
   import { chooseLook, LOOK_NAMES } from './lib/visuals/looks.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
-  import { wifiPayload } from './lib/wifi.js';
+  import { typedAddress, wifiPayload } from './lib/wifi.js';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
 
@@ -72,6 +72,9 @@
     }),
   );
   const wifiText = $derived(room.wifi?.ssid ? wifiPayload(room.wifi) : '');
+  // Where the chat is, for whoever closed the sign-in sheet or never saw one:
+  // typed into a real browser on the WiFi, it opens the chat just the same.
+  const chatAddress = $derived(typedAddress(room.invites?.guest));
   // Whose song is playing, if a guest asked for it: their profile goes over
   // the cover, the only place the screen credits them. The ID comes with the
   // track, or else from the taste map; the name from presence, or the track's
@@ -262,10 +265,13 @@
             <dd>{room.wifi.ssid}</dd>
             {#if room.wifi.psk}
               <dt>{t('wifi.password')}</dt>
-              <dd class="psk">{room.wifi.psk}</dd>
+              <dd class="mono">{room.wifi.psk}</dd>
+            {/if}
+            {#if chatAddress}
+              <dt>{t('screen.chatAddress')}</dt>
+              <dd class="mono">{chatAddress}</dd>
             {/if}
           </dl>
-          <span class="hint">{t('screen.wifiHint')}</span>
         </figcaption>
       </figure>
     {/if}
@@ -459,9 +465,16 @@
     color: var(--accent);
   }
 
-  /* Label above value, so nobody types the network name as the password. */
+  /* Label and value on one line, the labels lined up in their own column so
+     nobody types the network name as the password. */
   .creds {
-    margin: 0.4rem 0 0;
+    margin: 0.4rem auto 0;
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: baseline;
+    gap: 0.3rem 0.6rem;
+    text-align: left;
   }
 
   .creds dt {
@@ -469,24 +482,21 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--dim);
-    margin-top: 0.4rem;
+    text-align: right;
   }
 
+  /* Sized to the column, so a long address stays on its one line. */
   .creds dd {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: clamp(0.85rem, 3.4cqw, 1.15rem);
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
-  .psk {
+  .mono {
     font-family: ui-monospace, monospace;
-    word-break: break-all;
-  }
-
-  .hint {
-    margin-top: 0.4rem;
-    color: var(--dim);
-    font-size: 0.9rem;
+    overflow-wrap: normal;
+    word-break: keep-all;
   }
 
   .offline {

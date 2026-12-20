@@ -625,3 +625,24 @@ export function dislikes(previous, current) {
 
   return out;
 }
+
+/** The room one person gets on screen (px, √ of area per person) at which they are drawn at size 1. */
+export const FIT_SPACING = 340;
+/** How small and how large people get: a crowded wall stays readable, an empty one not cartoonish. */
+export const FIT_MIN = 0.45;
+export const FIT_MAX = 3;
+
+/**
+ * How big everyone's dot, drawing and name are drawn: by the room each
+ * person has, so a big screen with few guests draws them large and a small
+ * one with a crowd draws them small enough not to pile up.
+ *
+ * @param {number} width
+ * @param {number} height
+ * @param {number} count how many people are on the wall
+ */
+export function fitScale(width, height, count) {
+  if (!(width > 0) || !(height > 0)) return 1;
+  const spacing = Math.sqrt((width * height) / Math.max(1, count));
+  return Math.min(FIT_MAX, Math.max(FIT_MIN, spacing / FIT_SPACING));
+}

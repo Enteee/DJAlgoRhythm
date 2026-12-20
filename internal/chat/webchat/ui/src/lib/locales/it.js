@@ -39,7 +39,7 @@ export default {
   'screen.joinHint': 'Scansiona per entrare nella chat',
   'screen.wifiTitle': 'Entra nel WiFi',
   'screen.wifiAlt': 'Codice QR per la rete WiFi {ssid}',
-  'screen.wifiHint': 'Scansiona per connetterti. La chat si apre da sola, altrimenti tocca «Accedi alla rete».',
+  'screen.chatAddress': 'Chat',
   'wifi.name': 'Rete',
   'wifi.password': 'Password',
 
@@ -68,12 +68,8 @@ export default {
   'common.send': 'Invia',
   'common.cancel': 'Annulla',
 
-  'name.title': 'Come ti chiamiamo?',
-  'name.hint': 'Lo vedono tutti nella sala. Puoi cambiarlo dopo.',
   'name.placeholder': 'Il tuo nome',
   'name.label': 'Nome visualizzato',
-  'name.dialogLabel': 'Scegli un nome visualizzato',
-  'name.submit': 'Entra nella chat',
   'bar.help': 'Come funziona',
   'welcome.title': 'Ti diamo il benvenuto alla festa!',
   'welcome.askLabel': 'Chiedi una canzone',
@@ -252,7 +248,6 @@ export default {
   'error.tooFast': 'Piano — troppi messaggi.',
   // Profiles: drawings and labels.
   'profile.title': 'Fatti riconoscere',
-  'profile.hint': 'Disegnati e scegli qualche etichetta – tutti le vedono, anche sul grande schermo.',
   'profile.skip': 'Salta',
   'profile.done': 'Fatto',
   'profile.edit': 'Il mio profilo',

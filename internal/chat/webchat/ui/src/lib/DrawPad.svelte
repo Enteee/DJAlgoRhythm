@@ -159,7 +159,9 @@
   }
 
   .pad {
-    width: min(15rem, 70vw);
+    /* Shrinks on a short screen too, so the labels and buttons still fit. */
+    width: min(15rem, 70vw, 34dvh);
+    flex: none;
     aspect-ratio: 1;
     touch-action: none;
     user-select: none;

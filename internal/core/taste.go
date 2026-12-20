@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"reflect"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -24,7 +25,29 @@ const (
 	crewNameTimeout = 30 * time.Second
 	// crewNameSongs caps the songs described to the AI.
 	crewNameSongs = 8
+	// crewNameMinAge is how long a name stays up before anything may replace
+	// it, so a crew's label does not flicker as people come and go.
+	crewNameMinAge = 10 * time.Minute
+	// crewNameMaxAge is when a name is renewed whatever happened: a party
+	// moves on, and a name from the first hour should not see the last.
+	crewNameMaxAge = 30 * time.Minute
+	// crewRenameDrift is how much of what a name was based on (its members,
+	// its songs) must still be there for it to fit: below it, the crew has
+	// moved on and gets a new one.
+	crewRenameDrift = 0.5
+	// crewFormerNames is how many of its previous names a crew remembers, so
+	// a renamed crew does not get its old name back.
+	crewFormerNames = 3
 )
+
+// crewNaming is what a crew's name was based on when it was given.
+type crewNaming struct {
+	at      time.Time
+	members []string
+	tracks  []string
+	// former are the crew's previous names, newest first.
+	former []string
+}
 
 // tasteState is the dispatcher's taste ledger and what it last published.
 type tasteState struct {
@@ -39,9 +62,17 @@ type tasteState struct {
 	// each crew was last tried.
 	naming map[string]bool
 	tried  map[string]time.Time
+	// named is what each named crew's name was based on (renameDue).
+	named map[string]crewNaming
 
 	observer  func(*TasteView)
 	published *TasteView
+	// publishing serializes publishTaste from building the map to sending
+	// it. Two overlapping publishes could otherwise send in the wrong order:
+	// a crew's naming call republishes as soon as the name lands, and the
+	// map built just before it, still unnamed, could arrive last and
+	// overwrite it until the next tick.
+	publishing sync.Mutex
 }
 
 // SetTasteObserver registers a callback invoked whenever the taste map
@@ -158,7 +189,7 @@ func (d *Dispatcher) TasteSnapshot(ctx context.Context) *TasteView {
 	}
 
 	graph := buildTasteGraph(songs, now)
-	crews := d.settleCrews(ctx, findCrews(graph), songs)
+	crews := d.settleCrews(ctx, findCrews(graph), songs, now)
 
 	return &TasteView{
 		Songs:  songs,
@@ -169,8 +200,10 @@ func (d *Dispatcher) TasteSnapshot(ctx context.Context) *TasteView {
 }
 
 // settleCrews matches fresh groups to the crews already known, remembers the
-// result, and asks for names the crews do not have yet.
-func (d *Dispatcher) settleCrews(ctx context.Context, groups [][]string, songs []TasteSong) []TasteCrew {
+// result, and asks for names: for crews without one, and for crews whose
+// name no longer fits or has been up long enough (renameDue). A crew keeps
+// its old name until the new one arrives.
+func (d *Dispatcher) settleCrews(ctx context.Context, groups [][]string, songs []TasteSong, now time.Time) []TasteCrew {
 	d.taste.mu.Lock()
 	defer d.taste.mu.Unlock()
 
@@ -184,26 +217,171 @@ func (d *Dispatcher) settleCrews(ctx context.Context, groups [][]string, songs [
 	if d.taste.naming == nil {
 		d.taste.naming = make(map[string]bool)
 		d.taste.tried = make(map[string]time.Time)
+		d.taste.named = make(map[string]crewNaming)
 	}
 
-	now := time.Now()
+	d.forgetDissolvedCrewsLocked(crews)
 
 	for i := range crews {
 		crew := crews[i]
-		if d.llm == nil || crew.Name != "" || d.taste.naming[crew.ID] || now.Sub(d.taste.tried[crew.ID]) < crewNameRetry {
+		if d.llm == nil || d.taste.naming[crew.ID] || now.Sub(d.taste.tried[crew.ID]) < crewNameRetry {
 			continue
+		}
+
+		tracks := crewTracks(crew.Members, songs)
+
+		if _, known := d.taste.named[crew.ID]; crew.Name != "" && !known {
+			// Named, but not by this run's bookkeeping: its age starts now.
+			d.taste.named[crew.ID] = crewNaming{at: now, members: slices.Clone(crew.Members), tracks: idsOfTracks(tracks)}
+		}
+
+		reason := "unnamed"
+		if crew.Name != "" {
+			basis := d.taste.named[crew.ID]
+			if reason = renameDue(&crew, &basis, tracks, now); reason == "" {
+				continue
+			}
 		}
 
 		d.taste.naming[crew.ID] = true
 		d.taste.tried[crew.ID] = now
 
-		go d.nameCrew(context.WithoutCancel(ctx), crew.ID, crewTracks(crew.Members, songs))
+		go d.nameCrew(context.WithoutCancel(ctx), crew, tracks, d.avoidedNamesLocked(crew), reason)
 	}
 
 	out := make([]TasteCrew, len(crews))
 	copy(out, crews)
 
 	return out
+}
+
+// renameDue reports why a named crew should get a new name, or "" when its
+// name still fits: never before crewNameMinAge; then when its members or
+// the songs it shares have drifted from those the name was given for, or
+// once the name is crewNameMaxAge old.
+func renameDue(crew *TasteCrew, basis *crewNaming, tracks []Track, now time.Time) string {
+	age := now.Sub(basis.at)
+
+	switch {
+	case age < crewNameMinAge:
+		return ""
+	case age >= crewNameMaxAge:
+		return "old"
+	case jaccard(crew.Members, basis.members) < crewRenameDrift:
+		return "members"
+	case sharedFraction(tracks, basis.tracks) < crewRenameDrift:
+		return "songs"
+	}
+
+	return ""
+}
+
+// idsOfTracks lists tracks by ID.
+func idsOfTracks(tracks []Track) []string {
+	ids := make([]string, 0, len(tracks))
+	for i := range tracks {
+		ids = append(ids, tracks[i].ID)
+	}
+
+	return ids
+}
+
+// sharedFraction is how many of the songs a crew shares now were among the
+// songs its name was given for. A crew sharing nothing now has not drifted.
+func sharedFraction(now []Track, then []string) float64 {
+	if len(now) == 0 {
+		return 1
+	}
+
+	known := make(map[string]bool, len(then))
+	for _, id := range then {
+		known[id] = true
+	}
+
+	kept := 0
+
+	for i := range now {
+		if known[now[i].ID] {
+			kept++
+		}
+	}
+
+	return float64(kept) / float64(len(now))
+}
+
+// avoidedNamesLocked is what a naming call must not answer: every name on the
+// wall, and this crew's former ones, so crews do not share a name and a
+// renamed one does not get its old name back. Callers hold d.taste.mu.
+func (d *Dispatcher) avoidedNamesLocked(crew TasteCrew) []string {
+	var avoid []string
+
+	for i := range d.taste.crews {
+		if name := d.taste.crews[i].Name; name != "" && !slices.Contains(avoid, name) {
+			avoid = append(avoid, name)
+		}
+	}
+
+	for _, name := range d.taste.named[crew.ID].former {
+		if !slices.Contains(avoid, name) {
+			avoid = append(avoid, name)
+		}
+	}
+
+	return avoid
+}
+
+// forgetDissolvedCrewsLocked drops what is remembered about crews that no
+// longer exist, so the bookkeeping does not grow over a night. Callers hold
+// d.taste.mu.
+func (d *Dispatcher) forgetDissolvedCrewsLocked(crews []TasteCrew) {
+	alive := make(map[string]bool, len(crews))
+	for i := range crews {
+		alive[crews[i].ID] = true
+	}
+
+	for id := range d.taste.named {
+		if !alive[id] {
+			delete(d.taste.named, id)
+		}
+	}
+
+	for id := range d.taste.tried {
+		if !alive[id] && !d.taste.naming[id] {
+			delete(d.taste.tried, id)
+		}
+	}
+}
+
+// applyCrewNameLocked gives a crew its new name and records what the name is
+// based on, its former name moving into the crew's memory. It reports the
+// name the crew had and whether the crew still exists. Callers hold
+// d.taste.mu.
+func (d *Dispatcher) applyCrewNameLocked(crewID, name string, tracks []Track) (previous string, applied bool) {
+	for i := range d.taste.crews {
+		if d.taste.crews[i].ID != crewID {
+			continue
+		}
+
+		previous = d.taste.crews[i].Name
+		d.taste.crews[i].Name = name
+
+		former := d.taste.named[crewID].former
+		if previous != "" {
+			former = append([]string{previous}, former...)
+		}
+
+		if len(former) > crewFormerNames {
+			former = former[:crewFormerNames]
+		}
+
+		d.taste.named[crewID] = crewNaming{
+			at: time.Now(), members: slices.Clone(d.taste.crews[i].Members), tracks: idsOfTracks(tracks), former: former,
+		}
+
+		return previous, true
+	}
+
+	return "", false
 }
 
 // crewTracks returns the songs at least two of the members stood behind,
@@ -233,33 +411,34 @@ func crewTracks(members []string, songs []TasteSong) []Track {
 	return tracks
 }
 
-// nameCrew asks the AI for a crew's name and republishes once it has one.
-// A failure leaves the crew unnamed, which the screen shows as no label.
-func (d *Dispatcher) nameCrew(ctx context.Context, crewID string, tracks []Track) {
+// nameCrew asks the AI for a crew's name, avoiding the names in avoid, and
+// republishes once it has one. On success it records what the name was
+// based on, so renameDue can tell when it no longer fits; on failure the
+// crew keeps whatever name it had.
+func (d *Dispatcher) nameCrew(ctx context.Context, crew TasteCrew, tracks []Track, avoid []string, reason string) {
 	callCtx, cancel := context.WithTimeout(ctx, crewNameTimeout)
 	defer cancel()
 
-	name, err := d.llm.NameCrew(callCtx, tracks)
+	name, err := d.llm.NameCrew(callCtx, tracks, avoid)
 
 	d.taste.mu.Lock()
-	delete(d.taste.naming, crewID)
+	delete(d.taste.naming, crew.ID)
 
-	named := false
-
+	named, previous := false, ""
 	if err == nil && name != "" {
-		for i := range d.taste.crews {
-			if d.taste.crews[i].ID == crewID {
-				d.taste.crews[i].Name = name
-				named = true
-			}
-		}
+		previous, named = d.applyCrewNameLocked(crew.ID, name, tracks)
 	}
 	d.taste.mu.Unlock()
 
 	if err != nil {
-		d.logger.Debug("Could not name a crew", zap.String("crew", crewID), zap.Error(err))
+		d.logger.Debug("Could not name a crew", zap.String("crew", crew.ID), zap.String("reason", reason), zap.Error(err))
 
 		return
+	}
+
+	if named && previous != "" {
+		d.logger.Info("Renamed a crew",
+			zap.String("crew", crew.ID), zap.String("from", previous), zap.String("to", name), zap.String("reason", reason))
 	}
 
 	if named {
@@ -271,6 +450,9 @@ func (d *Dispatcher) nameCrew(ctx context.Context, crewID string, tracks []Track
 // on every queue publication, which includes the playback tick, so an
 // unchanged map is not sent again.
 func (d *Dispatcher) publishTaste(ctx context.Context) {
+	d.taste.publishing.Lock()
+	defer d.taste.publishing.Unlock()
+
 	d.taste.mu.Lock()
 	hasObserver := d.taste.observer != nil
 	d.taste.mu.Unlock()

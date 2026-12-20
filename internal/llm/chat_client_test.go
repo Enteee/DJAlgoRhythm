@@ -698,3 +698,38 @@ func TestProbeAsksSomethingReal(t *testing.T) {
 		t.Error("the probe sent nothing to classify, which is answered without a call")
 	}
 }
+
+func TestNameCrewTellsTheModelWhichNamesAreTaken(t *testing.T) {
+	client, backend := withReply("Velvet Hour")
+	tracks := []core.Track{{Title: "Le Freak", Artist: "Chic"}}
+
+	name, err := client.NameCrew(context.Background(), tracks, []string{"Disco Revival", "Bass Brigade"})
+	if err != nil || name != "Velvet Hour" {
+		t.Fatalf("NameCrew = %q, %v; want the model's name", name, err)
+	}
+
+	if user := backend.asked[0].user; !strings.Contains(user, "Disco Revival") || !strings.Contains(user, "Bass Brigade") {
+		t.Fatalf("the model was not told the taken names:\n%s", user)
+	}
+}
+
+func TestNameCrewRefusesATakenName(t *testing.T) {
+	client, _ := withReply("disco revival")
+	tracks := []core.Track{{Title: "Le Freak", Artist: "Chic"}}
+
+	if name, err := client.NameCrew(context.Background(), tracks, []string{"Disco Revival"}); err == nil {
+		t.Fatalf("NameCrew = %q, want an error for a name that is taken", name)
+	}
+}
+
+func TestNameCrewWithNothingTakenSaysNothingAboutIt(t *testing.T) {
+	client, backend := withReply("Velvet Hour")
+
+	if _, err := client.NameCrew(context.Background(), []core.Track{{Title: "Le Freak", Artist: "Chic"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(backend.asked[0].user, "taken") {
+		t.Fatalf("with nothing taken the message still mentions it:\n%s", backend.asked[0].user)
+	}
+}

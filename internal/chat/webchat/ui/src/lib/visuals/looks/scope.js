@@ -4,16 +4,33 @@
 // afterglow of a phosphor screen. The figure spans the whole wall, each axis
 // stretched to its side. The bass grows it, and a kick blows it up, thickens
 // the trace and lights the glow round it.
+//
+// Kept a background: the taste constellation is drawn over it, across the
+// same middle of the wall. Drawn additively, with a long afterglow and full
+// brightness, the figure piled up into a bright mesh there and the graph's
+// names and links vanished in it; now the afterglow is short, the strokes
+// are laid over each other rather than added, and even a kick stays under
+// half brightness.
 import { BACKGROUND, rgba } from '../canvas.js';
 import { kickLevel } from '../kick.js';
 
 export const SCOPE_SCALE = 0.75;
 /** Samples per frame the scope draws. */
 export const SCOPE_SAMPLES = 1024;
+/** Every how many samples a point is drawn: half the strokes, the same figure. */
+const STRIDE = 2;
 /** How far apart the two coordinates of a point are, in samples. */
 const DELAY = 48;
 /** How much of the last frame survives: the phosphor's afterglow. */
-const AFTERGLOW = 0.82;
+const AFTERGLOW = 0.6;
+/**
+ * The trace's opacity: the bright line at rest and the most the music may
+ * light it, and the soft glow round it likewise. Low on purpose, see above.
+ */
+const LINE_ALPHA = 0.22;
+const LINE_ALPHA_MAX = 0.5;
+const GLOW_ALPHA = 0.03;
+const GLOW_ALPHA_MAX = 0.14;
 /**
  * The figure's reach from the middle, as a share of each side of the screen
  * (0.5 touches the edge), at rest and the most the music may grow it.
@@ -75,12 +92,14 @@ export function scopeRenderer(canvas) {
       context.fillRect(0, 0, width, height);
       first = false;
 
-      const points = figurePoints(waveform, DELAY, width, height, 1 + 0.35 * bass + 0.3 * kick);
-      context.globalCompositeOperation = 'lighter';
+      // Every STRIDE-th point of the figure: half the strokes, the same shape.
+      const points = figurePoints(waveform, DELAY, width, height, 1 + 0.35 * bass + 0.3 * kick).filter(
+        (_, i) => i % STRIDE === 0,
+      );
       context.lineJoin = 'round';
       const unit = Math.min(width, height) / 600;
-      trace(points, palette[1], 0.06 + 0.2 * bass + 0.3 * kick, 9 * unit * (1 + 1.5 * kick));
-      trace(points, palette[0], Math.min(1, 0.35 + 0.5 * bass + 0.5 * kick), 1.6 * unit * (1 + kick));
+      trace(points, palette[1], Math.min(GLOW_ALPHA_MAX, GLOW_ALPHA + 0.06 * bass + 0.08 * kick), 6 * unit * (1 + kick));
+      trace(points, palette[0], Math.min(LINE_ALPHA_MAX, LINE_ALPHA + 0.15 * bass + 0.2 * kick), 1.4 * unit * (1 + 0.6 * kick));
     },
 
     destroy() {},

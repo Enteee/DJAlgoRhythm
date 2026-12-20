@@ -56,7 +56,7 @@ export default {
   'screen.joinHint': 'Scanne, de bisch im Chat',
   'screen.wifiTitle': 'Ids WLAN',
   'screen.wifiAlt': 'QR-Code fürs WLAN {ssid}',
-  'screen.wifiHint': 'Scanne und verbinde. Dr Chat geit vo säuber uf, süsch uf „Im Netzwärk aamäude“ tippe.',
+  'screen.chatAddress': 'Chat',
   'wifi.name': 'Netzwärk',
   'wifi.password': 'Passwort',
 
@@ -85,12 +85,8 @@ export default {
   'common.send': 'Schicke',
   'common.cancel': 'Abbräche',
 
-  'name.title': 'Wie söue mir dir säge?',
-  'name.hint': 'Aui im Ruum gseh das. Du chasch es speter no ändere.',
   'name.placeholder': 'Di Name',
   'name.label': 'Name im Chat',
-  'name.dialogLabel': 'Name wähle',
-  'name.submit': 'Id Chat cho',
   'bar.help': 'So geit’s',
   'welcome.title': 'Wiukomme a dr Party!',
   'welcome.askLabel': 'Wünsch dir es Lied',
@@ -269,7 +265,6 @@ export default {
   'error.tooFast': 'Nume nid gsprängt – z viu Nachrichte.',
   // Profiles: drawings and labels.
   'profile.title': 'Mach di erkennbar',
-  'profile.hint': 'Zeichne di säuber und nimm es paar Label – aui gseh se, o uf em grosse Biudschirm.',
   'profile.skip': 'Überspringe',
   'profile.done': 'Fertig',
   'profile.edit': 'Mis Profil',

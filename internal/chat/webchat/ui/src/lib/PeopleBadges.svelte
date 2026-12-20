@@ -5,7 +5,9 @@
   // downvoter). The awards ticker underneath says the same in words, so it
   // doubles as the legend. Read-only, like all of the wall.
   import { fade } from 'svelte/transition';
-  import TagChips from './TagChips.svelte';
+  import { hash } from './constellation.js';
+  import { CYCLE_MS, oneAt } from './cycle.js';
+  import { known } from './tags.js';
   import { t } from './i18n.svelte.js';
   import { crewColor, crewColors } from './constellation.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
@@ -57,24 +59,35 @@
     return () => clearInterval(timer);
   });
   const award = $derived(awards.length ? awards[awardIndex % awards.length] : null);
+
+  // Someone's emoji one at a time, like the constellation: the label they
+  // picked before their name, a badge the room gave them after it.
+  let cycleStep = $state(0);
+  $effect(() => {
+    const timer = setInterval(() => (cycleStep += 1), CYCLE_MS);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <section class="people" aria-label={t('screen.online', { count: here })}>
   <strong>{t('screen.online', { count: here })}</strong>
   <ul>
     {#each shown as person (person.id)}
+      {@const label = oneAt(known(person.tags), cycleStep, hash(person.id))}
+      {@const badge = oneAt(badges.get(person.id) ?? [], cycleStep, hash(person.id))}
       <li class:admin={ADMIN_ROLES.has(person.role)} class:away={person.away}>
         {#if crewOf.has(person.id)}
           <span class="crew" style:background={colors.get(crewOf.get(person.id)) ?? crewColor(crewOf.get(person.id))} aria-hidden="true"></span>
         {/if}
+        {#if label}
+          <span class="badge" title={t(`tag.${label.code}`)} aria-label={t(`tag.${label.code}`)}>{label.emoji}</span>
+        {/if}
         <span class="name">{person.name}</span>
-        <!-- Their own labels first, then what the room noticed about them. -->
-        <TagChips codes={person.tags ?? []} />
-        {#each badges.get(person.id) ?? [] as badge (badge)}
+        {#if badge}
           <span class="badge" title={t(`screen.badge.${badge}`)} aria-label={t(`screen.badge.${badge}`)}
             >{BADGES[badge]}</span
           >
-        {/each}
+        {/if}
       </li>
     {/each}
     {#if people.length > PEOPLE_SHOWN}

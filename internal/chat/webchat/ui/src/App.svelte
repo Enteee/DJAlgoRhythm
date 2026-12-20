@@ -4,7 +4,6 @@
   import EmojiPicker from './lib/EmojiPicker.svelte';
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
-  import NamePrompt from './lib/NamePrompt.svelte';
   import WelcomeCard from './lib/WelcomeCard.svelte';
   import ProfileCard from './lib/ProfileCard.svelte';
   import Avatar from './lib/Avatar.svelte';
@@ -639,9 +638,9 @@
 
 <!-- Asked once per session, as soon as the room reports an unchosen name. -->
 {#if room.self && !room.self.named}
-  <NamePrompt />
+  <!-- Joining is this card: the name (required), a drawing and labels. -->
+  <ProfileCard first />
 {:else if room.profileOpen && room.self?.named}
-  <!-- Name, then the profile, then how it works. -->
   <ProfileCard />
 {:else if room.welcome && room.self?.named}
   <!-- After the name, never before it: name, then how it works, then the chat. -->

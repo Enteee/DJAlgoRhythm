@@ -42,7 +42,7 @@ type Client interface {
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
-	NameCrew(ctx context.Context, tracks []core.Track) (string, error)
+	NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error)
 }
 
 // NewProvider creates a new LLM provider based on the configuration.
@@ -112,9 +112,10 @@ func (p *Provider) ExtractSongQuery(ctx context.Context, userText string) (strin
 	return p.client.ExtractSongQuery(ctx, userText)
 }
 
-// NameCrew gives a group of guests a short name from the songs they share.
-func (p *Provider) NameCrew(ctx context.Context, tracks []core.Track) (string, error) {
-	return p.client.NameCrew(ctx, tracks)
+// NameCrew gives a group of guests a short name from the songs they share,
+// other than any name in avoid.
+func (p *Provider) NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error) {
+	return p.client.NameCrew(ctx, tracks, avoid)
 }
 
 // parseTrackRanking parses LLM ranking response and returns tracks in ranked order.

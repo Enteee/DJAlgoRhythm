@@ -50,7 +50,7 @@ export default {
   'screen.joinHint': 'Scannu, de bisch im Chat',
   'screen.wifiTitle': 'Ins WLAN',
   'screen.wifiAlt': 'QR-Code fir ds WLAN {ssid}',
-  'screen.wifiHint': 'Scannu und verbindu. Dr Chat geit vo sälber uf, süscht uf „Im Netzwärch amäldu“ tippu.',
+  'screen.chatAddress': 'Chat',
   'wifi.name': 'Netzwärch',
   'wifi.password': 'Passwort',
 
@@ -79,12 +79,8 @@ export default {
   'common.send': 'Schicku',
   'common.cancel': 'Abbrächu',
 
-  'name.title': 'Wiä selle wiär diär sägu?',
-  'name.hint': 'Alli im Ruum gseent das. Dü chasch’s spääter no änderu.',
   'name.placeholder': 'Dii Namu',
   'name.label': 'Namu im Chat',
-  'name.dialogLabel': 'Namu wälu',
-  'name.submit': 'In dä Chat chu',
   'name.admin': 'Dü bisch iber dä Admin-Link cho.',
 
   'emoji.dialogLabel': 'Reaktion wälu',
@@ -264,7 +260,6 @@ export default {
   'error.tooFast': 'Langsam – z vill Nachrichtä.',
   // Profiles: drawings and labels.
   'profile.title': 'Mach di erkennbar',
-  'profile.hint': 'Zeichne di sälber und nimm äs paar Label – alli gsehnt schi, äü uf em grossu Bildschirm.',
   'profile.skip': 'Iberspringu',
   'profile.done': 'Fertig',
   'profile.edit': 'Mii Profil',

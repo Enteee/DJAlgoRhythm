@@ -4,7 +4,7 @@
 
 /** Emoji for each badge, in the order they appear after a name. */
 export const BADGES = {
-  admin: '👑',
+  admin: '🛡️',
   playing: '🎶',
   trendsetter: '⭐',
   twins: '👯',

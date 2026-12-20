@@ -20,3 +20,25 @@ export function wifiPayload(wifi) {
 
   return `WIFI:T:WPA;S:${escape(wifi.ssid)};P:${escape(wifi.psk)};;`;
 }
+
+/**
+ * The chat's address as someone would type it into a browser, from the guest
+ * link: no scheme, no trailing slash. Empty when the link carries a token (a
+ * room without open join), which nobody can be expected to type.
+ *
+ * @param {string | undefined} guestLink
+ * @returns {string}
+ */
+export function typedAddress(guestLink) {
+  if (!guestLink) return '';
+
+  let url;
+  try {
+    url = new URL(guestLink);
+  } catch {
+    return '';
+  }
+  if (url.search || url.hash) return '';
+
+  return (url.host + url.pathname).replace(/\/+$/, '');
+}

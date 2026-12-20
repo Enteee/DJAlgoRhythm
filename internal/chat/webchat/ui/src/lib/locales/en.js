@@ -54,7 +54,7 @@ export default {
   'screen.joinHint': 'Scan to join the chat',
   'screen.wifiTitle': 'Join the WiFi',
   'screen.wifiAlt': 'QR code for the WiFi network {ssid}',
-  'screen.wifiHint': 'Scan to join. The chat opens by itself, or tap “Sign in to network”.',
+  'screen.chatAddress': 'Chat',
   'wifi.name': 'Network',
   'wifi.password': 'Password',
 
@@ -88,12 +88,8 @@ export default {
   'common.cancel': 'Cancel',
 
   // Choosing a name, the first screen every guest sees.
-  'name.title': 'What should we call you?',
-  'name.hint': 'Everyone in the room sees this. You can change it later.',
   'name.placeholder': 'Your name',
   'name.label': 'Display name',
-  'name.dialogLabel': 'Choose a display name',
-  'name.submit': 'Join the chat',
   'bar.help': 'How it works',
   'welcome.title': 'Welcome to the party!',
   'welcome.askLabel': 'Ask for a song',
@@ -277,7 +273,6 @@ export default {
   'error.tooFast': 'Slow down – too many messages.',
   // Profiles: drawings and labels.
   'profile.title': 'Make yourself recognisable',
-  'profile.hint': 'Draw yourself and pick a few labels – everyone sees them, the big screen too.',
   'profile.skip': 'Skip',
   'profile.done': 'Done',
   'profile.edit': 'My profile',
