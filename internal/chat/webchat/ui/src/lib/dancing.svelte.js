@@ -7,9 +7,7 @@ import { partnersOf } from './taste.js';
 
 class Dancing {
   /** Partner user IDs, strongest line first. */
-  ids = $derived(
-    partnersOf(room.taste, room.self?.id ?? '', new Set(room.presence.map((user) => user.id))),
-  );
+  ids = $derived(partnersOf(room.taste, room.self?.id ?? '', new Set(room.presence.map((user) => user.id))));
 
   /** The partners as people, in the same order, for chips. */
   people = $derived.by(() => {
