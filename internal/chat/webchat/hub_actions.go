@@ -854,6 +854,8 @@ func queueActionError(err error) error {
 		return errQueueEntryGone
 	case errors.Is(err, core.ErrNoActiveDevice):
 		return errNoPlayback
+	case errors.Is(err, core.ErrUnplayable):
+		return errUnplayable
 	case errors.Is(err, core.ErrInvalidVote):
 		return err
 	default:

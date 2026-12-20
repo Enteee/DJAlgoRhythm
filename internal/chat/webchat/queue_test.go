@@ -727,3 +727,17 @@ func TestClearingThePlaylistExplainsARefusal(t *testing.T) {
 		})
 	}
 }
+
+func TestPlayingNextAnUnplayableSongIsExplained(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.playNextErr = core.ErrUnplayable
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionPlayNext, EntryID: "q1"})
+
+	event := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Code != codeUnplayable {
+		t.Errorf("play next on an unplayable song reported %q, want %q", event.Code, codeUnplayable)
+	}
+}

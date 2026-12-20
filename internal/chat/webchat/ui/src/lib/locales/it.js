@@ -138,6 +138,7 @@ export default {
   'error.unsupportedLanguage': 'Quella lingua non è disponibile.',
   'error.queueActionFailed': 'Non è stato possibile cambiare la coda. Riprova.',
   'error.nothingToGoOn': 'Non suona niente e la playlist è vuota: il DJ IA non ha nulla da cui partire.',
+  'error.unplayable': 'Questa canzone non è disponibile in questo paese, quindi è stata saltata.',
   'error.copyFailed': 'Copia non riuscita; seleziona il link e copialo a mano.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} persona qui', other: '{count} persone qui' },

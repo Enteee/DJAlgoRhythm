@@ -142,6 +142,7 @@ export default {
   'error.unsupportedLanguage': "Cette langue n'est pas disponible.",
   'error.queueActionFailed': "La file n'a pas pu être modifiée. Réessaie.",
   'error.nothingToGoOn': 'Rien ne passe et la playlist est vide : le DJ IA n’a rien sur quoi s’appuyer.',
+  'error.unplayable': 'Cette chanson n’est pas disponible dans ce pays, elle a été laissée de côté.',
   'error.copyFailed': 'La copie a échoué ; sélectionne le lien et copie-le à la main.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} personne ici', other: '{count} personnes ici' },

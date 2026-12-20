@@ -141,6 +141,7 @@ export default {
   'error.unsupportedLanguage': 'Diese Sprache gibt es nicht.',
   'error.queueActionFailed': 'Die Queue liess sich nicht ändern. Versuch es nochmal.',
   'error.nothingToGoOn': 'Es läuft nichts und die Playlist ist leer, der KI-DJ hat also keinen Anhaltspunkt.',
+  'error.unplayable': 'Dieser Song kann in diesem Land nicht abgespielt werden, er wurde ausgelassen.',
   'error.copyFailed': 'Kopieren hat nicht funktioniert; markier den Link und kopier ihn selbst.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Leute da' },

@@ -127,9 +127,10 @@ func judgeShadowHead(item *ShadowQueueItem, currentTrackID string) shadowHeadVer
 // past, or been overtaken by something started by hand in the Spotify app. Only
 // the last of those leaves it genuinely queued, and it is by far the rarest;
 // dropping it costs one extra track in an append-only queue, where keeping it
-// costs the room every further push. Spotify's own queue endpoint cannot settle
-// the question, because it also lists the playing context — our playlist — so
-// finding the track there is no evidence that it is still waiting.
+// costs the room every further push. This is now only the fallback: whenever
+// Spotify's queue can be read, syncShadowQueue (spotify_queue.go) rebuilds the
+// shadow queue from it, telling its queue from the playlist playing on after
+// it, so a track Spotify still holds is kept however the player moved.
 func (d *Dispatcher) reconcileShadowQueue(currentTrackID string) int {
 	if currentTrackID == "" {
 		// Playback is unavailable, so there is nothing to measure against.
@@ -208,6 +209,17 @@ func (d *Dispatcher) queueToSpotifyLocked(ctx context.Context, track *Track, sou
 			zap.Error(anchorErr))
 
 		anchor = ""
+	}
+
+	// Spotify takes an unplayable track into its queue without a word and then
+	// stops dead when it comes up, so it is never handed over.
+	if ok, err := d.spotify.IsPlayable(ctx, track.ID); err == nil && !ok {
+		d.logger.Warn("Not queueing a track the account cannot play",
+			zap.String("trackID", track.ID),
+			zap.String("artist", track.Artist),
+			zap.String("title", track.Title))
+
+		return ErrUnplayable
 	}
 
 	if err := d.spotify.AddToQueue(ctx, track.ID); err != nil {
@@ -463,9 +475,17 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 		currentTrackID = ""
 	}
 
-	// Drop what the player has moved past, and drop anything that has outstayed
-	// any plausible welcome in Spotify's queue.
-	drained := d.reconcileShadowQueue(currentTrackID)
+	// Follow Spotify's own queue when it can be read; otherwise drop what the
+	// player has moved past by our anchors. Either way drop anything that has
+	// outstayed any plausible welcome in Spotify's queue.
+	drained := 0
+	if changed, read := d.syncShadowQueue(ctx); read {
+		if changed {
+			drained = 1
+		}
+	} else {
+		drained = d.reconcileShadowQueue(currentTrackID)
+	}
 	drained += d.removeOldShadowQueueItems()
 
 	// Let the playlist come round again for a venue that leaves this running for

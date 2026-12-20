@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -478,7 +479,12 @@ func (d *Dispatcher) refusals() *pushFailures {
 // same way. It must be called with pushMutex held.
 func (d *Dispatcher) pushCandidateLocked(ctx context.Context, track *Track, source, playing string) error {
 	if err := d.queueToSpotifyLocked(ctx, track, source); err != nil {
-		d.noteRefusalLocked(ctx, track, source, playing)
+		if errors.Is(err, ErrUnplayable) {
+			// No point trying again at the next song: it will never play here.
+			d.giveUpOnTrackLocked(ctx, track, source)
+		} else {
+			d.noteRefusalLocked(ctx, track, source, playing)
+		}
 
 		return err
 	}
@@ -551,6 +557,12 @@ func (d *Dispatcher) giveUpOnTrackLocked(ctx context.Context, track *Track, sour
 // ownsWhatPlaysNext reports whether we have already handed Spotify the track
 // that plays after this one.
 func (d *Dispatcher) ownsWhatPlaysNext(ctx context.Context) bool {
+	// Spotify's own queue settles it when it can be read: it also knows the
+	// songs a restart made us forget, which play before anything we add.
+	if _, read := d.syncShadowQueueLocked(ctx); read {
+		return d.GetShadowQueueSize() > 0
+	}
+
 	if d.GetShadowQueueSize() == 0 {
 		return false
 	}

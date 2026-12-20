@@ -166,6 +166,7 @@ export default {
   'error.unsupportedLanguage': 'That language is not available.',
   'error.queueActionFailed': 'Could not change the queue. Try again.',
   'error.nothingToGoOn': 'Nothing is playing and the playlist is empty, so the AI DJ has nothing to go on.',
+  'error.unplayable': 'This song can\'t be played in this country, so it was left out.',
   'error.copyFailed': 'Could not copy; select the link and copy it manually.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} person here', other: '{count} people here' },

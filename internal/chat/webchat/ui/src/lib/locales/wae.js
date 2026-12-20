@@ -150,6 +150,7 @@ export default {
   'error.unsupportedLanguage': 'Diä Spraach gits nit.',
   'error.queueActionFailed': 'D Queue het sich nit la änderu. Probier’s nomal.',
   'error.nothingToGoOn': 'Äs lauft nix und d Playlischta isch läär, dr KI-DJ het also nix zum dra aknipfu.',
+  'error.unplayable': 'Das Liäd cha in dem Land nit gspilt wärdu, drum isch\'s üssgla wordu.',
   'error.copyFailed': 'Kopieru het nit funktioniert; markier dä Link und kopier nä sälber.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Liit da' },

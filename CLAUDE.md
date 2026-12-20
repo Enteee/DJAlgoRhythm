@@ -284,7 +284,13 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 
 ### Key Components
 
-- **Shadow Queue** (`internal/core/shadow_queue.go`) - Tracks queued songs for reliable state management
+- **Shadow Queue** (`internal/core/shadow_queue.go`) - Tracks queued songs for reliable state management.
+  It follows Spotify's own queue (`syncShadowQueue`, `spotify_queue.go`) on startup, after a skip, on
+  the maintenance tick and before every push: Spotify lists its queue and then the playing context
+  with no marker, so `spotifysQueue` cuts off the run of consecutive playlist tracks at the end, and
+  songs a restart made us forget are adopted (source `spotify`) instead of being pushed over. A skip
+  waits for Spotify to report the new track (`awaitTrackChange`) before reconciling. The anchors
+  (`judgeShadowHead`) are only the fallback when the queue cannot be read
 - **Queue Manager** (`internal/core/queue_manager.go`) - Maintains continuous playback by managing queue ahead duration
 - **Approval Handler** (`internal/core/approval_handler.go`) - Manages user confirmations via reactions/buttons
 - **Flood Protection** (`internal/flood/`) - Anti-spam protection with sliding window rate limiting

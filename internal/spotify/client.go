@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/zmb3/spotify/v2"
@@ -85,6 +86,32 @@ type Client struct {
 	llm            core.LLMProvider // LLM provider for search query generation
 	targetPlaylist string           // Playlist ID we're managing
 	authz          *authorization   // Logging in; client is set once it completes
+	// marketless is set once Spotify refuses a lookup in the account's market
+	// for lack of a scope (a token from before user-read-private was asked
+	// for): lookups then go without it, and unplayable songs are not filtered.
+	marketless atomic.Bool
+}
+
+// errInsufficientScope is how Spotify words a request the token is not
+// allowed to make.
+const errInsufficientScope = "Insufficient client scope"
+
+// inMarket runs a lookup in the account's own market, so tracks say whether
+// they can be played here, and again without the market when the token may
+// not ask for it.
+func (c *Client) inMarket(lookup func(opts ...spotify.RequestOption) error) error {
+	if !c.marketless.Load() {
+		err := lookup(spotify.Market(spotify.MarketFromToken))
+		if err == nil || !strings.Contains(err.Error(), errInsufficientScope) {
+			return err
+		}
+
+		c.marketless.Store(true)
+		c.logger.Warn("The Spotify login cannot look songs up in its market; " +
+			"songs it cannot play are not filtered until it logs in again")
+	}
+
+	return lookup()
 }
 
 // TokenData holds OAuth2 token information for Spotify authentication.
@@ -108,6 +135,8 @@ func NewClient(config *core.SpotifyConfig, logger *zap.Logger, llm core.LLMProvi
 			// the call fails until the owner authorizes again; the seeding
 			// treats that as "no history" rather than as fatal.
 			spotifyauth.ScopeUserReadRecentlyPlayed,
+			// The account's country, so lookups say which songs it can play.
+			spotifyauth.ScopeUserReadPrivate,
 		),
 		spotifyauth.WithClientID(config.ClientID),
 		spotifyauth.WithClientSecret(config.ClientSecret),
@@ -134,13 +163,23 @@ func (c *Client) searchWithFiltering(ctx context.Context, query string,
 
 	normalizedQuery := c.normalizer.NormalizeTitle(query)
 
-	results, err := c.client.Search(ctx, normalizedQuery, searchType)
+	// In the account's own market, so every track says whether it can be
+	// played here at all.
+	var results *spotify.SearchResult
+	err := c.inMarket(func(opts ...spotify.RequestOption) error {
+		var searchErr error
+		results, searchErr = c.client.Search(ctx, normalizedQuery, searchType, opts...)
+		return searchErr
+	})
 	if err != nil {
 		return nil, fmt.Errorf("search failed: %w", err)
 	}
 
 	// Filter empty results for all search types (searchType is a bitfield)
 	c.filterEmptyTracks(results)
+	if results.Tracks != nil {
+		results.Tracks.Tracks = playableOnly(results.Tracks.Tracks)
+	}
 	c.filterEmptyPlaylists(results)
 	c.filterEmptyArtists(results)
 	c.filterEmptyAlbums(results)
@@ -148,6 +187,24 @@ func (c *Client) searchWithFiltering(ctx context.Context, query string,
 	c.filterEmptyEpisodes(results)
 
 	return results, nil
+}
+
+// playable reports whether the account can play a track. Spotify says so only
+// when asked in a market; a track it said nothing about counts as playable.
+func playable(track *spotify.FullTrack) bool {
+	return track.IsPlayable == nil || *track.IsPlayable
+}
+
+// playableOnly drops the tracks the account cannot play.
+func playableOnly(tracks []spotify.FullTrack) []spotify.FullTrack {
+	out := tracks[:0]
+	for i := range tracks {
+		if playable(&tracks[i]) {
+			out = append(out, tracks[i])
+		}
+	}
+
+	return out
 }
 
 // filterEmptyEntities is a generic function to filter entities with empty essential fields.
@@ -426,6 +483,27 @@ func (c *Client) GetTrack(ctx context.Context, trackID string) (*core.Track, err
 	return &coreTrack, nil
 }
 
+// IsPlayable reports whether the account can play the track in its own
+// country. It answers true when it cannot tell: without the scope to ask in
+// the account's market, or when the lookup fails.
+func (c *Client) IsPlayable(ctx context.Context, trackID string) (bool, error) {
+	if c.client == nil {
+		return true, errors.New("client not authenticated")
+	}
+
+	var track *spotify.FullTrack
+	err := c.inMarket(func(opts ...spotify.RequestOption) error {
+		var lookupErr error
+		track, lookupErr = c.client.GetTrack(ctx, spotify.ID(trackID), opts...)
+		return lookupErr
+	})
+	if err != nil {
+		return true, fmt.Errorf("failed to look the track up: %w", err)
+	}
+
+	return playable(track), nil
+}
+
 // AddToPlaylist appends a track to the specified playlist.
 //
 // Everything is appended. There used to be an AddToPlaylistAtPosition beside
@@ -584,6 +662,43 @@ func (c *Client) PlayTrack(ctx context.Context, trackID string) error {
 	c.logger.Info("Playing a track now", zap.String("trackID", trackID))
 
 	return nil
+}
+
+// GetQueue reads what Spotify will play: the playing track's ID, the tracks
+// its listing says come next, and the playing context's URI ("" when playback
+// was started from a list of tracks, as a fresh start does).
+//
+// The listing is Spotify's queue followed by the rest of the playing context;
+// it does not say where one ends and the other begins, so the caller has to.
+func (c *Client) GetQueue(ctx context.Context) (current string, upcoming []core.Track, contextURI string, err error) {
+	if c.client == nil {
+		return "", nil, "", errors.New("client not authenticated")
+	}
+
+	queue, err := c.client.GetQueue(ctx)
+	if err != nil {
+		return "", nil, "", fmt.Errorf("failed to read the queue: %w", err)
+	}
+
+	state, err := c.client.PlayerState(ctx)
+	if err != nil {
+		return "", nil, "", fmt.Errorf("failed to read the player: %w", err)
+	}
+
+	if state != nil && state.PlaybackContext.URI != "" {
+		contextURI = string(state.PlaybackContext.URI)
+	}
+
+	upcoming = make([]core.Track, 0, len(queue.Items))
+	for i := range queue.Items {
+		if queue.Items[i].ID == "" {
+			// A podcast episode or a local file: nothing we could have queued.
+			continue
+		}
+		upcoming = append(upcoming, c.convertSpotifyTrack(&queue.Items[i]))
+	}
+
+	return string(queue.CurrentlyPlaying.ID), upcoming, contextURI, nil
 }
 
 // GetCurrentTrackID gets the currently playing track ID. It returns
@@ -1067,8 +1182,15 @@ func (c *Client) fetchTracksFromPages(
 			return tracks, ctx.Err()
 		}
 
-		items, err := c.client.GetPlaylistItems(ctx, spotifyPlaylistID,
-			spotify.Limit(pageSize), spotify.Offset(page*pageSize))
+		// In the account's own market: a track the account cannot play stops
+		// the player dead when it comes up ("this content is not available").
+		var items *spotify.PlaylistItemPage
+		err := c.inMarket(func(opts ...spotify.RequestOption) error {
+			var pageErr error
+			items, pageErr = c.client.GetPlaylistItems(ctx, spotifyPlaylistID,
+				append([]spotify.RequestOption{spotify.Limit(pageSize), spotify.Offset(page * pageSize)}, opts...)...)
+			return pageErr
+		})
 		if err != nil {
 			c.logger.Debug("Sampler page fetch failed",
 				zap.String("playlistID", playlistID),
@@ -1078,16 +1200,8 @@ func (c *Client) fetchTracksFromPages(
 		}
 
 		for _, offset := range offsets {
-			if offset < 0 || offset >= len(items.Items) {
-				continue
-			}
-			item := items.Items[offset]
-			if item.Track.Track == nil {
-				continue
-			}
-
-			track := c.convertSpotifyTrack(item.Track.Track)
-			if _, excluded := excludeIDs[track.ID]; excluded {
+			track, ok := c.sampleAt(items.Items, offset, excludeIDs)
+			if !ok {
 				continue
 			}
 
@@ -1099,6 +1213,26 @@ func (c *Client) fetchTracksFromPages(
 	}
 
 	return tracks, nil
+}
+
+// sampleAt is the track at offset on a page of playlist items, unless there
+// is none, the account cannot play it, or it is excluded.
+func (c *Client) sampleAt(items []spotify.PlaylistItem, offset int, excludeIDs map[string]struct{}) (core.Track, bool) {
+	if offset < 0 || offset >= len(items) {
+		return core.Track{}, false
+	}
+
+	item := items[offset]
+	if item.Track.Track == nil || !playable(item.Track.Track) {
+		return core.Track{}, false
+	}
+
+	track := c.convertSpotifyTrack(item.Track.Track)
+	if _, excluded := excludeIDs[track.ID]; excluded {
+		return core.Track{}, false
+	}
+
+	return track, true
 }
 
 // resolveShortURL resolves shortened Spotify URLs to their final destination.

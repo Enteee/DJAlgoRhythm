@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -247,27 +248,37 @@ func (d *Dispatcher) SkipCurrentTrack(ctx context.Context) error {
 		d.logger.Warn("Skipping with nothing lined up: the room may fall quiet")
 	}
 
+	// What it moves on from, so the reconciliation after it can wait until
+	// Spotify really has.
+	skipped, _ := d.spotify.GetCurrentTrackID(ctx)
+
 	if err := d.spotify.SkipCurrentTrack(ctx); err != nil {
 		return err
 	}
 
 	// Reconcile immediately rather than waiting for the maintenance tick, so
 	// the room's now-playing and queue follow the skip at once.
-	d.reconcileAfterSkip(ctx)
+	d.reconcileAfterSkip(ctx, skipped)
 
 	return nil
 }
 
 // reconcileAfterSkip brings the shadow queue and the published state back in
-// line with what Spotify is now playing.
-func (d *Dispatcher) reconcileAfterSkip(ctx context.Context) {
-	currentTrackID, err := d.spotify.GetCurrentTrackID(ctx)
-	if err != nil {
-		// Spotify can take a moment to report the new track; the regular
-		// maintenance tick will catch up.
-		d.logger.Debug("Could not read the track after skipping", zap.Error(err))
-	} else {
-		d.reconcileShadowQueue(currentTrackID)
+// line with what Spotify is now playing. skipped is the track it moved on
+// from ("" when unknown): Spotify reports it for a moment after the skip, and
+// reconciling against that left the new song in the room's queue as up next
+// until the maintenance tick.
+func (d *Dispatcher) reconcileAfterSkip(ctx context.Context, skipped string) {
+	currentTrackID := d.awaitTrackChange(ctx, skipped)
+
+	// Spotify's own queue when it can be read; our anchors when it cannot.
+	if _, read := d.syncShadowQueue(ctx); !read {
+		if currentTrackID == "" {
+			// The regular maintenance tick will catch up.
+			d.logger.Debug("Could not read the track after skipping")
+		} else {
+			d.reconcileShadowQueue(currentTrackID)
+		}
 	}
 
 	// A skip changes when the next push is due, and the loop may be part-way
@@ -454,24 +465,53 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 	// this song is passed over, and a refusal counts against the track.
 	playing, _ := d.spotify.GetCurrentTrackID(ctx)
 
-	next := d.firstUnrefused(candidates, playing)
-	if next == nil {
-		d.logger.Warn("Every candidate was refused during this song: skipping with nothing lined up")
+	// A track the account cannot play is given up on and the next one tried,
+	// down to the autodj, so a skip never lands on silence because of one.
+	for range maxUnplayableTries {
+		next := d.firstUnrefused(candidates, playing)
+		if next == nil {
+			d.logger.Warn("Every candidate was refused during this song: skipping with nothing lined up")
 
-		return false
+			return false
+		}
+
+		// Recorded as used up on success, exactly as the loop's own push does.
+		// Without that the walk would offer the same song again later.
+		err := d.pushCandidateLocked(ctx, next, source, playing)
+		if err == nil {
+			return true
+		}
+
+		if !errors.Is(err, ErrUnplayable) {
+			d.logger.Warn("Could not queue the next track before skipping",
+				zap.String("trackID", next.ID),
+				zap.Error(err))
+
+			return false
+		}
+
+		candidates = withoutTrack(candidates, next.ID)
+		if len(candidates) == 0 {
+			return d.queueRecommendationLocked(ctx)
+		}
 	}
 
-	// Recorded as used up on success, exactly as the loop's own push does.
-	// Without that the walk would offer the same song again later.
-	if err := d.pushCandidateLocked(ctx, next, source, playing); err != nil {
-		d.logger.Warn("Could not queue the next track before skipping",
-			zap.String("trackID", next.ID),
-			zap.Error(err))
+	return false
+}
 
-		return false
+// maxUnplayableTries bounds how many unplayable tracks one push passes over.
+const maxUnplayableTries = 5
+
+// withoutTrack is the tracks without the one given.
+func withoutTrack(tracks []Track, trackID string) []Track {
+	out := make([]Track, 0, len(tracks))
+	for i := range tracks {
+		if tracks[i].ID != trackID {
+			out = append(out, tracks[i])
+		}
 	}
 
-	return true
+	return out
 }
 
 // releaseRequest lets a track be asked for again, because the request for it
@@ -541,6 +581,40 @@ func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) err
 	return nil
 }
 
+// queueOneRecommendationLocked asks the autodj for one track and hands it to
+// Spotify. A track the account cannot play comes back as ErrUnplayable,
+// recorded so it is not picked again.
+func (d *Dispatcher) queueOneRecommendationLocked(ctx context.Context) (*Track, error) {
+	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
+	if err != nil {
+		d.logger.Warn("Could not find a track to fill the gap after a skip", zap.Error(err))
+
+		return nil, err
+	}
+
+	track, err := d.spotify.GetTrack(ctx, trackID)
+	if err != nil {
+		d.logger.Warn("Could not read the details of a recommended track",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+
+		return nil, err
+	}
+
+	if err := d.queueToSpotifyLocked(ctx, track, sourceAutodj); err != nil {
+		if errors.Is(err, ErrUnplayable) {
+			d.committed.commit(trackID, commitReasonRefused, false)
+		}
+		d.logger.Warn("Could not queue a recommended track before skipping",
+			zap.String("trackID", trackID),
+			zap.Error(err))
+
+		return nil, err
+	}
+
+	return track, nil
+}
+
 // queueRecommendationLocked asks for a track to fill a gap and hands it over.
 // It must be called with pushMutex held.
 //
@@ -551,29 +625,22 @@ func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) err
 // administrator to approve the track that replaces the one they just skipped
 // would be a round trip to confirm their own decision.
 func (d *Dispatcher) queueRecommendationLocked(ctx context.Context) bool {
-	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
-	if err != nil {
-		d.logger.Warn("Could not find a track to fill the gap after a skip", zap.Error(err))
-
+	// A pick the account cannot play is passed over for another.
+	var track *Track
+	for range maxUnplayableTries {
+		picked, err := d.queueOneRecommendationLocked(ctx)
+		if err == nil {
+			track = picked
+			break
+		}
+		if !errors.Is(err, ErrUnplayable) {
+			return false
+		}
+	}
+	if track == nil {
 		return false
 	}
-
-	track, err := d.spotify.GetTrack(ctx, trackID)
-	if err != nil {
-		d.logger.Warn("Could not read the details of a recommended track",
-			zap.String("trackID", trackID),
-			zap.Error(err))
-
-		return false
-	}
-
-	if err := d.queueToSpotifyLocked(ctx, track, sourceAutodj); err != nil {
-		d.logger.Warn("Could not queue a recommended track before skipping",
-			zap.String("trackID", trackID),
-			zap.Error(err))
-
-		return false
-	}
+	trackID := track.ID
 
 	// Not walked: this did not come from the playlist, so it must not move the
 	// cursor past anything still waiting there.

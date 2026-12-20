@@ -39,6 +39,11 @@ var ErrNothingPlaying = errors.New("no track currently playing")
 // playback commands such as skip cannot be delivered.
 var ErrNoActiveDevice = errors.New("no active Spotify device")
 
+// ErrUnplayable reports a track the account cannot play where it is ("this
+// content is not available"): handed to Spotify's queue, it stops the player
+// dead when it comes up, so it is never handed over.
+var ErrUnplayable = errors.New("track not playable for this account")
+
 // ErrNothingToGoOn reports that a fresh start has nothing to take its first
 // song's mood from: nothing is playing and the playlist is empty.
 var ErrNothingToGoOn = errors.New("nothing playing and nothing in the playlist to go on")
@@ -173,6 +178,14 @@ type SpotifyClient interface {
 	) (trackID, searchQuery, newTrackMood string, err error)
 	// ReplacePlaylist makes the playlist hold exactly the one track.
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
+	// GetQueue reads what Spotify will play: the playing track, its listing of
+	// what comes next (its queue, then the rest of the playing context) and
+	// the context's URI, "" for playback started from a list of tracks.
+	GetQueue(ctx context.Context) (current string, upcoming []Track, contextURI string, err error)
+	// IsPlayable reports whether the account can play the track where it is.
+	// It answers true when it cannot tell, so a check that fails never
+	// silences the room.
+	IsPlayable(ctx context.Context, trackID string) (bool, error)
 	// PlayTrack plays the track now. It returns ErrNoActiveDevice when there
 	// is nothing to control.
 	PlayTrack(ctx context.Context, trackID string) error

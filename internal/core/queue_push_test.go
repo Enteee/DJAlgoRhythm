@@ -166,7 +166,7 @@ func TestASkipReAimsTheLoop(t *testing.T) {
 	spotify := &spotifyStub{currentTrackID: "after-skip", activeDevice: true}
 	dispatcher := newPushTestDispatcher(t, spotify)
 
-	dispatcher.reconcileAfterSkip(context.Background())
+	dispatcher.reconcileAfterSkip(context.Background(), "")
 
 	select {
 	case <-dispatcher.queueManagementWakeup:

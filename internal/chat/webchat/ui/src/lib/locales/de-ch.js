@@ -155,6 +155,7 @@ export default {
   'error.unsupportedLanguage': 'Die Sprach gits nid.',
   'error.queueActionFailed': 'D Queue het sech nid la ändere. Probiers nomau.',
   'error.nothingToGoOn': 'Es louft nüt und d Playlist isch läär, dr KI-DJ het auso nüt zum dranne aknüpfe.',
+  'error.unplayable': 'Das Lied cha i däm Land nid gspiut wärde, drum isch es usgla worde.',
   'error.copyFailed': 'Kopiere het nid funktioniert; markier e Link und kopier ne säuber.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Lüt da' },

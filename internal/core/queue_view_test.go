@@ -32,6 +32,8 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 		queueManagementFlows:  make(map[string]*QueueManagementFlow),
 		trackMessages:         newTrackMessageCache(),
 		votesBeforeQueued:     newBufferedVoteCache(),
+		// A stub that never moves on must not hold a skip for seconds.
+		trackChangePoll: time.Millisecond,
 	}
 }
 

@@ -37,12 +37,14 @@ func (d *Dispatcher) ClearPlaylist(ctx context.Context) error {
 
 	d.announceFreshStart(ctx, track, mood)
 
+	replaced, _ := d.spotify.GetCurrentTrackID(ctx)
+
 	if err := d.spotify.PlayTrack(ctx, track.ID); err != nil {
 		return fmt.Errorf("cleared the playlist but could not play its new song: %w", err)
 	}
 
 	d.reanchorShadowQueue(track.ID)
-	d.reconcileAfterSkip(ctx)
+	d.reconcileAfterSkip(ctx, replaced)
 
 	return nil
 }

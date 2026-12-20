@@ -75,6 +75,20 @@ type spotifyStub struct {
 	// replacedWith records ReplacePlaylist calls, and replaceErr fails them.
 	replacedWith []string
 	replaceErr   error
+	// spotifyQueue answers GetQueue when set: what Spotify lists after the
+	// playing track, and the context it plays. Unset, GetQueue fails, which is
+	// the fallback to our own record.
+	spotifyQueue   []Track
+	spotifyContext string
+	queueRead      bool
+	// currentAfter answers GetCurrentTrackID in turn, the last one for good:
+	// how Spotify keeps reporting the old track for a moment after a skip.
+	currentAfter []string
+
+	// unplayable lists the tracks the account cannot play; every other track
+	// can be.
+	unplayable map[string]bool
+
 	// played records PlayTrack calls, and playErr fails them.
 	played  []string
 	playErr error
@@ -87,7 +101,22 @@ func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Dura
 }
 
 func (s *spotifyStub) GetCurrentTrackID(_ context.Context) (string, error) {
+	if len(s.currentAfter) > 0 {
+		s.currentTrackID = s.currentAfter[0]
+		if len(s.currentAfter) > 1 {
+			s.currentAfter = s.currentAfter[1:]
+		}
+	}
+
 	return s.currentTrackID, s.currentTrackErr
+}
+
+func (s *spotifyStub) GetQueue(_ context.Context) (current string, upcoming []Track, contextURI string, err error) {
+	if !s.queueRead {
+		return "", nil, "", errStubNotProgrammed
+	}
+
+	return s.currentTrackID, s.spotifyQueue, s.spotifyContext, nil
 }
 
 func (s *spotifyStub) SkipCurrentTrack(_ context.Context) error {
@@ -171,6 +200,10 @@ func (s *spotifyStub) RecommendTrackFor(
 	}
 
 	return s.recommend, "a fresh start", "fresh", nil
+}
+
+func (s *spotifyStub) IsPlayable(_ context.Context, trackID string) (bool, error) {
+	return !s.unplayable[trackID], nil
 }
 
 func (s *spotifyStub) ReplacePlaylist(_ context.Context, _, trackID string) error {

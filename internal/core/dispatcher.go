@@ -108,6 +108,10 @@ type Dispatcher struct {
 	// extra track that nobody can take back.
 	pushMutex sync.Mutex
 
+	// trackChangePoll is how often a skip asks whether Spotify has moved on
+	// (awaitTrackChange); zero means trackChangePoll. Tests shorten it.
+	trackChangePoll time.Duration
+
 	// Queue management wake-up channel for event-driven queue filling
 	queueManagementWakeup chan struct{} // buffered channel to wake up queue manager when playlist changes
 }

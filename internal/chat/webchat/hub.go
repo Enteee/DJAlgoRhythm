@@ -60,6 +60,8 @@ var (
 	// errNothingToGoOn refuses a fresh start with nothing playing and an
 	// empty playlist: the AI DJ has no mood to start from.
 	errNothingToGoOn = errors.New("webchat: nothing playing and the playlist is empty")
+	// errUnplayable refuses a track the Spotify account cannot play here.
+	errUnplayable = errors.New("webchat: this song cannot be played in this country")
 )
 
 // hubUser is a participant's mutable room state.
