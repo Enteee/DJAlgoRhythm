@@ -23,12 +23,12 @@ var profiles = map[string]struct {
 	figure figure
 	tags   []string
 }{
-	"Lena":  {figure{pen: 0, bodyPen: 2, armsUp: true, hair: true, smile: true}, []string{"birthday", "hi", "de", "en"}},
-	"Jonas": {figure{pen: 1, bodyPen: 5, smile: true}, []string{"dj", "music"}},
-	"Mia":   {figure{pen: 6, bodyPen: 0, armsUp: true, hair: true, smile: true}, []string{"single", "fr"}},
+	"Lena":  {figure{pen: 0, bodyPen: 2, armsUp: true, hair: true, smile: true}, []string{"she", "birthday", "hi", "de", "en"}},
+	"Jonas": {figure{pen: 1, bodyPen: 5, smile: true}, []string{"he", "dj", "music"}},
+	"Mia":   {figure{pen: 6, bodyPen: 0, armsUp: true, hair: true, smile: true}, []string{"she", "single", "fr"}},
 	"Noah":  {figure{pen: 4, bodyPen: 1}, []string{"driver", "music"}},
 	"Elif":  {figure{pen: 0, bodyPen: 6, hair: true, smile: true}, []string{"bridesmaid", "hi", "de", "it"}},
-	"Zoe":   {figure{pen: 3, bodyPen: 0, armsUp: true, smile: true}, []string{"photo", "it"}},
+	"Zoe":   {figure{pen: 3, bodyPen: 0, armsUp: true, smile: true}, []string{"they", "photo", "it"}},
 }
 
 // stageProfiles has the guests draw themselves and pick their labels.
