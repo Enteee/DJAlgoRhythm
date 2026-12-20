@@ -200,6 +200,17 @@
   const LABEL_ROTATE_MS = 8000;
   /** How long a name takes to fade in or out. */
   const LABEL_FADE_MS = 400;
+  // Performance. The wall turns slowly, so 30 frames a second look the same
+  // as 60 and cost half; the layout takes two steps per drawn frame, so it
+  // still moves at its own pace. Who has a name, and the back-to-front order
+  // the people are drawn in, are worked out four times a second: done every
+  // frame, they rebuilt the label set and reordered the page as the wall
+  // turned, which with a hundred guests cost more than everything else.
+  const FRAME_MS = 1000 / 30;
+  const STEPS_PER_FRAME = 2;
+  const SLOW_MS = 250;
+  /** Above this many people the wall draws less: drawings only for the named, no halo, no glow filters, no fades. */
+  const CROWD = 40;
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
   /** One slow turn of the whole map, so the wall never looks frozen. */
@@ -227,13 +238,16 @@
   const songs = $derived(new Map((taste?.songs ?? []).map((song) => [song.trackId, song])));
   const allEdges = $derived((taste?.edges ?? []).filter((edge) => online.has(edge.a) && online.has(edge.b)));
   // What is drawn and pulled on: a backbone of those (constellation.js), so a
-  // big party is not a hairball. The playing song's links and new ones that
-  // are flashing are always in it.
+  // big party is not a hairball. The requester's links to the playing song's
+  // other supporters, and new links while they flash, are always in it; the
+  // supporters' links among themselves only within the budget.
   const edges = $derived(
     backbone(
       allEdges,
       BACKBONE_PER_PERSON,
-      (edge) => (glowing.has(edge.a) && glowing.has(edge.b)) || flashes.has(edgeKey(edge.a, edge.b)),
+      (edge) =>
+        (glowing.has(edge.a) && glowing.has(edge.b) && (edge.a === requester || edge.b === requester)) ||
+        flashes.has(edgeKey(edge.a, edge.b)),
     ),
   );
   // Only members tied by links to enough of their crew who are here wear it
@@ -388,10 +402,12 @@
     for (const award of awards) for (const id of award.userIds) out.add(id);
 
     const rest = people.filter((person) => !out.has(person.id));
-    const now = clock;
+    const now = slowClock;
+    // Where everyone is now, without following every frame (SLOW_MS).
+    const where = untrack(() => at);
 
     const near = Math.ceil(Math.max(0, labelBudget - out.size) / 2);
-    const byNearness = [...rest].sort((a, b) => (at.get(b.id)?.depth ?? 0) - (at.get(a.id)?.depth ?? 0));
+    const byNearness = [...rest].sort((a, b) => (where.get(b.id)?.depth ?? 0) - (where.get(a.id)?.depth ?? 0));
     for (const person of byNearness.slice(0, near)) heldUntil.set(person.id, now + LABEL_HOLD_MS);
     for (const person of rest) {
       if ((heldUntil.get(person.id) ?? 0) > now) out.add(person.id);
@@ -449,9 +465,17 @@
     if (running) return;
     running = true;
 
-    const tick = () => {
+    let lastStep = 0;
+    const tick = (now) => {
+      // In step with the turn's frames, at the same angle the drawing uses.
+      if (now - lastStep < FRAME_MS - 1) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      lastStep = now;
       const nodes = [...sim.values()];
-      const moved = step(nodes, edges, width, height, angle);
+      let moved = 0;
+      for (let k = 0; k < STEPS_PER_FRAME; k++) moved = step(nodes, edges, width, height, angle);
       frame++;
 
       // The playing song's requester and group follow the camera as the map
@@ -582,15 +606,22 @@
   let angle = $state(0);
   /** The turn loop's frame time, for the animations drawn per frame (the snap). */
   let clock = $state(performance.now());
+  /** The clock, moved on only every SLOW_MS: for what need not follow every frame. */
+  let slowClock = $state(performance.now());
   $effect(() => {
     if (reducedMotion) return;
 
     const resting = (2 * Math.PI) / TURN_MS;
     const nudge = (TURN_KICK * 2 * Math.PI) / 60_000;
     let last = performance.now();
+    let lastSlow = 0;
     let request = 0;
     const turn = (now) => {
+      request = requestAnimationFrame(turn);
       const dt = now - last;
+      // A frame of its own only every FRAME_MS: the angle moves by however
+      // long it was, so the turn keeps its speed.
+      if (dt < FRAME_MS - 1) return;
       last = now;
 
       // kick, mid and bass stay 0 while the graph is not listening.
@@ -598,7 +629,10 @@
       const speed = resting * (1 + TURN_ENERGY * energy) + nudge * kick;
       angle = (angle + speed * dt) % (2 * Math.PI);
       clock = now;
-      request = requestAnimationFrame(turn);
+      if (now - lastSlow >= SLOW_MS) {
+        lastSlow = now;
+        slowClock = now;
+      }
     };
     request = requestAnimationFrame(turn);
 
@@ -638,7 +672,14 @@
     return Math.max(own, REQUESTER_MIN_SCALE, biggest * REQUESTER_LEAD);
   });
   // Back to front, so the near side is drawn over the far one.
-  const byDepth = $derived([...people].sort((a, b) => (at.get(a.id)?.depth ?? 0) - (at.get(b.id)?.depth ?? 0)));
+  // Re-sorted only every SLOW_MS (and when people come or go): sorting every
+  // frame reordered the page whenever two people passed each other.
+  const byDepth = $derived.by(() => {
+    void slowClock;
+    const where = untrack(() => at);
+    return [...people].sort((a, b) => (where.get(a.id)?.depth ?? 0) - (where.get(b.id)?.depth ?? 0));
+  });
+  const crowded = $derived(people.length > CROWD);
 
   /**
    * How visible something at this depth is: whole on the near side, fading
@@ -682,7 +723,7 @@
 
 <div class="sky" bind:clientWidth={width} bind:clientHeight={height}>
   {#if width && height}
-    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true" class:listening>
+    <svg viewBox="0 0 {width} {height}" {width} {height} role="img" aria-hidden="true" class:listening class:crowded>
       <!-- Everyone's own mark (lib/mark.js), the gradient their name is
            written in, here and on their phone: how someone finds themselves.
            CSS angles start at the top and SVG's at the left, hence the -90. -->
@@ -772,9 +813,10 @@
             style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
           >
             <circle {r} fill={colorOf(crewOf.get(person.id))} />
-            {#if drawn}
+            {#if drawn && (!crowded || labelled.has(person.id))}
               <!-- Their own drawing on the dot, ringed in their crew's colour;
-                   it draws itself in when it first appears or changes. -->
+                   it draws itself in when it first appears or changes. In a
+                   crowd only the named wear theirs. -->
               {#key drawings[person.id]}
                 <g transform="translate({-(r - 2)} {-(r - 2)})">
                   <Avatar userId={person.id} name={person.name} drawing={drawings[person.id]} px={2 * (r - 2)} animate />
@@ -787,12 +829,12 @@
               {@const after = badgeText(person)}
               {@const before = labelText(person)}
               <!-- Names come and go in a crowd (labelled), so they fade. -->
-              <g class="label" transition:fade={{ duration: reducedMotion ? 0 : LABEL_FADE_MS }}>
+              <g class="label" transition:fade={{ duration: reducedMotion || crowded ? 0 : LABEL_FADE_MS }}>
               <!-- Twice: a wide halo in their crew's colour underneath, and on
                    top the letters in their own mark with a thin dark edge, so
                    the gradient stays readable on the glow. As big as they have
                    been busy. -->
-              {#if crewOf.has(person.id)}
+              {#if crewOf.has(person.id) && !crowded}
                 <text class="halo" {y} style:font-size="{NAME_SIZE * scale}rem" style:stroke={colorOf(crewOf.get(person.id))}
                   >{#if before}<tspan class="badges" visibility="hidden">{before} </tspan>{/if}{person.name}{#if after}<tspan
                       class="badges"

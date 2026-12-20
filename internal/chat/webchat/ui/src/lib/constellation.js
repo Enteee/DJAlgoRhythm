@@ -708,18 +708,21 @@ export function projected(node, angle, width, height, zoom = 1, reach = extentOf
   };
 }
 
-/** How many links each person keeps in the drawn backbone, beyond the ones that keep them connected. */
-export const BACKBONE_PER_PERSON = 4;
+/** How many links each person may have in the drawn backbone. */
+export const BACKBONE_PER_PERSON = 2;
 
 /**
  * The links worth drawing: a backbone that keeps the graph readable however
  * big the party gets. Every song links all its supporters, so twenty fans of
  * one song make 190 links, and the strong ones drown.
  *
- * First the strongest links that keep everyone connected (a maximum spanning
- * forest: nobody with a link becomes an island, and separate groups stay
- * separate); then the strongest of the rest while both ends have fewer than
- * perPerson; and every link `keep` asks for, whatever the budget. Ties go by
+ * First every link `keep` asks for, whatever the budget. Then, while both
+ * ends have fewer than perPerson links, the strongest links that join what
+ * is not yet joined (a maximum spanning forest, so the few lines there are
+ * hold groups together rather than close loops), then the strongest of the
+ * rest. Nobody goes over the budget for the forest: with four each, someone
+ * everyone was tied to drew a fan of lines, and the wall was a hairball. A
+ * person whose every link leads to someone already full shows none. Ties go by
  * key, so the result does not flicker between equal links or depend on the
  * input's order. Returned in the input's order, for stable drawing.
  *
@@ -760,17 +763,23 @@ export function backbone(edges, perPerson, keep = () => false) {
     degree.set(edge.b, (degree.get(edge.b) ?? 0) + 1);
   };
 
+  const room = (edge) => (degree.get(edge.a) ?? 0) < perPerson && (degree.get(edge.b) ?? 0) < perPerson;
+  const join = (edge) => parent.set(find(edge.a), find(edge.b));
+
   for (const edge of sorted) {
-    const ra = find(edge.a);
-    const rb = find(edge.b);
-    if (ra === rb) continue;
-    parent.set(ra, rb);
+    if (!keep(edge)) continue;
+    take(edge);
+    join(edge);
+  }
+
+  for (const edge of sorted) {
+    if (kept.has(edge) || !room(edge) || find(edge.a) === find(edge.b)) continue;
+    join(edge);
     take(edge);
   }
 
   for (const edge of sorted) {
-    if (kept.has(edge)) continue;
-    if (keep(edge) || ((degree.get(edge.a) ?? 0) < perPerson && (degree.get(edge.b) ?? 0) < perPerson)) take(edge);
+    if (!kept.has(edge) && room(edge)) take(edge);
   }
 
   return edges.filter((edge) => kept.has(edge));

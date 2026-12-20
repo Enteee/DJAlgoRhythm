@@ -309,10 +309,10 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   a quarter of an hour after its song played, and crews follow the night. A waiting request links
   at full strength. A downvote takes its song's strength off the downvoter's links to its
   supporters (never makes one) and earns the downvoter badge. The night's awards and activity keep
-  the 12-hour window. The screen draws a backbone of the links (`backbone()`, constellation.js), not
-  all of them, and shows a crew only on members tied by links to enough present crew-mates
-  (`crewMembership()`, taste.js). A downvote that cuts a visible link snaps it red, with the song's
-  cover and 👎 at the break, and one that only weakens it makes it shudder (`dislikes()`,
+  the 12-hour window. The screen draws a backbone of the links (`backbone()`, constellation.js): at
+  most two per person, except the requester's to the playing song's supporters, and shows a crew
+  only on members tied by links to enough present crew-mates (`crewMembership()`, taste.js). A downvote that cuts a
+  visible link snaps it red, with the song's cover and 👎 at the break, and one that only weakens it makes it shudder (`dislikes()`,
   constellation.js); a dislike alone never draws a line. A new link flashes with its song's title
   and cover; taste songs keep their cover URL (queuedb schema 5) and are announced to the cover
   proxy. Crew names move on: a name is renewed when its crew's members or shared songs drift

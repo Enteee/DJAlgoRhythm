@@ -307,15 +307,25 @@ function seeded(seed) {
   };
 }
 
-test('the backbone keeps every group connected', () => {
+test('nobody has more lines than the budget', () => {
   const random = seeded(7);
   for (let round = 0; round < 20; round++) {
     const ids = Array.from({ length: 25 }, (_, i) => `p${i}`);
     const edges = web(ids)
       .filter(() => random() < 0.25)
       .map((edge) => ({ ...edge, weight: 1 + Math.floor(random() * 4) }));
-    assert.deepEqual(components(backbone(edges, BACKBONE_PER_PERSON)), components(edges), `round ${round}`);
+    const kept = backbone(edges, BACKBONE_PER_PERSON);
+    for (const id of ids) {
+      const lines = kept.filter((edge) => edge.a === id || edge.b === id).length;
+      assert.ok(lines <= BACKBONE_PER_PERSON, `round ${round}: ${id} has ${lines} lines`);
+    }
   }
+});
+
+test('a hub tied to everyone draws no more lines than anyone else', () => {
+  const edges = Array.from({ length: 10 }, (_, i) => ({ a: 'hub', b: `p${i}`, weight: 3 }));
+  const kept = backbone(edges, BACKBONE_PER_PERSON);
+  assert.equal(kept.length, BACKBONE_PER_PERSON);
 });
 
 test('a song twenty people stood behind no longer makes a hairball', () => {
@@ -323,7 +333,7 @@ test('a song twenty people stood behind no longer makes a hairball', () => {
   const all = web(ids);
   const kept = backbone(all, BACKBONE_PER_PERSON);
   assert.equal(all.length, 190);
-  assert.ok(kept.length <= 19 + (20 * BACKBONE_PER_PERSON) / 2, `${kept.length} links kept`);
+  assert.ok(kept.length <= (20 * BACKBONE_PER_PERSON) / 2, `${kept.length} links kept`);
   for (const id of ids) assert.ok(kept.some((edge) => edge.a === id || edge.b === id), `${id} lost every link`);
 });
 
@@ -357,7 +367,7 @@ test('a small graph comes back whole', () => {
     { a: 'cleo', b: 'ana', weight: 1 },
     { a: 'cleo', b: 'dan', weight: 1 },
   ];
-  assert.deepEqual(backbone(edges, BACKBONE_PER_PERSON), edges);
+  assert.deepEqual(backbone(edges, 3), edges);
 });
 
 test('the backbone does not depend on the order the links arrive in', () => {
