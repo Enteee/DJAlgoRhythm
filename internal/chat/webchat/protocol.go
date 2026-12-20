@@ -177,13 +177,16 @@ type wireLyricLine struct {
 	Text string `json:"text"`
 }
 
-// wirePlayback is a moment of playback. Clients count on from when it
-// arrives, which on the box itself is within milliseconds of when it was
-// measured.
+// wirePlayback is a moment of playback. Clients count on from when it was
+// read (SampledAtMs), not from when they got round to handling it: a busy
+// screen handles a message late, and a hello hands over the last one, which
+// can be seconds old already.
 type wirePlayback struct {
 	TrackID    string `json:"trackId"`
 	PositionMs int64  `json:"positionMs"`
 	Playing    bool   `json:"playing"`
+	// SampledAtMs is when PositionMs was read, in Unix milliseconds.
+	SampledAtMs int64 `json:"sampledAtMs"`
 }
 
 // wireQuestion is a prompt awaiting an answer.

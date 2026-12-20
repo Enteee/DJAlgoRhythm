@@ -246,6 +246,7 @@ func (t *lyricsTracker) poll(ctx context.Context) {
 	if news {
 		t.hub.publishPlayback(&wirePlayback{
 			TrackID: state.TrackID, PositionMs: state.Position.Milliseconds(), Playing: state.Playing,
+			SampledAtMs: now.UnixMilli(),
 		})
 	}
 }

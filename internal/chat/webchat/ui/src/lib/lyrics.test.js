@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { align, currentLine, positionAt, presenceCurve, STEP_MS, verdict } from './lyrics.js';
+import { align, currentLine, positionAt, presenceCurve, receivedAtFor, STEP_MS, verdict } from './lyrics.js';
 
 /** Verses of five lines three seconds apart, then an eight-second break. */
 function verses(startMs, count, { lineMs = 3000, perVerse = 5, breakMs = 8000 } = {}) {
@@ -45,6 +45,23 @@ test('the position counts on while playing and holds while paused', () => {
   assert.equal(positionAt({ positionMs: 1000, playing: true, receivedAt: 500 }, 800), 1300);
   assert.equal(positionAt({ positionMs: 1000, playing: false, receivedAt: 500 }, 800), 1000);
   assert.equal(positionAt(null, 800), null);
+});
+
+test('a position counts on from when it was read, not from when it was handled', () => {
+  const wall = 1_800_000_000_000;
+
+  // Read just now: as if stamped on arrival.
+  assert.equal(receivedAtFor(wall, wall, 50000), 50000);
+
+  // Read 3 s ago (a busy page, or a hello's last position): 3 s further on.
+  const late = receivedAtFor(wall - 3000, wall, 50000);
+  assert.equal(late, 47000);
+  assert.equal(positionAt({ positionMs: 20000, playing: true, receivedAt: late }, 50000), 23000);
+
+  // No stamp (an older server), or a clock that is off: now, as before.
+  assert.equal(receivedAtFor(undefined, wall, 50000), 50000);
+  assert.equal(receivedAtFor(wall + 2000, wall, 50000), 50000, 'from the future');
+  assert.equal(receivedAtFor(wall - 60000, wall, 50000), 50000, 'a minute old');
 });
 
 test('the current line lights up slightly early and a long pause counts down', () => {

@@ -41,6 +41,34 @@ export const MIN_LINES = 4;
 export const MIN_GAP_MS = 4000;
 
 /**
+ * The oldest a position stamp is believed to be. An honest one is at most a
+ * heartbeat (5 s) and a poll old, plus however long a busy page took to get
+ * to it; anything older, or from the future, is a clock that is off.
+ */
+export const MAX_SAMPLE_AGE_MS = 10000;
+
+/**
+ * When a position was read, in performance.now() terms: the server stamps it
+ * (sampledAtMs, Unix ms), so a page that handles the message late, or a hello
+ * handing over a position read seconds ago, still counts on from the right
+ * moment. Without a stamp, or with one a clock that is off would give, it is
+ * now, as if read on arrival.
+ *
+ * @param {number | undefined} sampledAtMs
+ * @param {number} wallNow Date.now()
+ * @param {number} perfNow performance.now()
+ * @returns {number}
+ */
+export function receivedAtFor(sampledAtMs, wallNow = Date.now(), perfNow = performance.now()) {
+  if (!sampledAtMs) return perfNow;
+
+  const age = wallNow - sampledAtMs;
+  if (age < 0 || age > MAX_SAMPLE_AGE_MS) return perfNow;
+
+  return perfNow - age;
+}
+
+/**
  * Where playback is now, counting on from the last position the server sent.
  *
  * @param {{positionMs: number, playing: boolean, receivedAt: number} | null} playback

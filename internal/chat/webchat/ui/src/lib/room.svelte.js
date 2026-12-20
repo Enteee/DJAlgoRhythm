@@ -6,6 +6,7 @@
 
 import { i18n } from './i18n.svelte.js';
 import { loadSeen, nextSeen, saveSeen, unreadPrivate } from './private.js';
+import { receivedAtFor } from './lyrics.js';
 
 const RECONNECT_DELAY_MS = 1500;
 const RECONNECT_MAX_MS = 15000;
@@ -61,10 +62,11 @@ class Room {
    */
   lyrics = $state(null);
   /**
-   * The last playback position the server sent, stamped with when it
-   * arrived; lib/lyrics.js counts on from there.
+   * The last playback position the server sent, stamped (receivedAt, in
+   * performance.now() terms) with when the server read it; lib/lyrics.js
+   * counts on from there.
    *
-   * @type {{trackId: string, positionMs: number, playing: boolean, receivedAt: number} | null}
+   * @type {{trackId: string, positionMs: number, playing: boolean, sampledAtMs?: number, receivedAt: number} | null}
    */
   playback = $state(null);
   /**
@@ -573,7 +575,7 @@ class Room {
 
   /** Stamps a position with its arrival, which is what counting on needs. */
   #applyPlayback(playback) {
-    this.playback = playback ? { ...playback, receivedAt: performance.now() } : null;
+    this.playback = playback ? { ...playback, receivedAt: receivedAtFor(playback.sampledAtMs) } : null;
   }
 
   /**

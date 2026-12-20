@@ -75,6 +75,29 @@ func TestLyricsAndPositionReachTheScreen(t *testing.T) {
 	}
 }
 
+func TestAPositionCarriesWhenItWasRead(t *testing.T) {
+	source := &movableSource{state: playback.State{TrackID: "sung", Position: 20 * time.Second, Playing: false}}
+	room := newTestRoom(t, &Config{Lyrics: fakeFinder{}, Playback: source})
+	screen := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	before := time.Now().UnixMilli()
+	room.frontend.UpdateNowPlaying(&core.NowPlaying{TrackID: "sung", Title: "Sung", Duration: 3 * time.Minute})
+	first := expectPosition(t, screen, 20000)
+
+	// Stamped with when it was read, so a client that handles it late still
+	// counts on from the right moment.
+	if after := time.Now().UnixMilli(); first.SampledAtMs < before || first.SampledAtMs > after {
+		t.Errorf("sampled at %d, want between %d and %d", first.SampledAtMs, before, after)
+	}
+
+	// Someone joining later gets the last position with the time it was read,
+	// not a fresh stamp: it may be seconds old by then.
+	late := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	if late.hello.Playback == nil || late.hello.Playback.SampledAtMs != first.SampledAtMs {
+		t.Errorf("hello playback %+v, want the one sampled at %d", late.hello.Playback, first.SampledAtMs)
+	}
+}
+
 // awaitLyricsAndPosition reads until both have arrived. The position goes
 // out as soon as the track changes, the lyrics once found: either may be first.
 func awaitLyricsAndPosition(t *testing.T, c *client) (found *wireLyrics, position *wirePlayback) {
@@ -94,13 +117,15 @@ func awaitLyricsAndPosition(t *testing.T, c *client) (found *wireLyrics, positio
 	return found, position
 }
 
-func expectPosition(t *testing.T, c *client, wantMs int64) {
+func expectPosition(t *testing.T, c *client, wantMs int64) *wirePlayback {
 	t.Helper()
 
 	got := c.await(t, func(e *serverEvent) bool { return e.Type == eventPlayback }).Playback
 	if got.TrackID != "sung" || got.PositionMs != wantMs {
 		t.Fatalf("playback = %+v, want sung at %d ms", got, wantMs)
 	}
+
+	return got
 }
 
 func TestATrackWithoutLyricsClearsTheOldOnes(t *testing.T) {
