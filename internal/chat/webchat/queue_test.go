@@ -36,6 +36,36 @@ type recordingControl struct {
 	removeErr   error
 	playNextErr error
 	skipErr     error
+
+	clears   int
+	clearErr error
+	// clearGate, when set, holds ClearPlaylist until it is closed, the way the
+	// AI DJ's pick takes seconds.
+	clearGate chan struct{}
+}
+
+func (c *recordingControl) ClearPlaylist(_ context.Context) error {
+	if c.clearGate != nil {
+		<-c.clearGate
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.clearErr != nil {
+		return c.clearErr
+	}
+
+	c.clears++
+
+	return nil
+}
+
+func (c *recordingControl) clearCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.clears
 }
 
 func (c *recordingControl) VoteQueueEntry(_ context.Context, entryID, userID string, direction int) error {
@@ -634,5 +664,66 @@ func TestAFailedQueueActionKeepsItsCauseForTheLog(t *testing.T) {
 
 	if event := errorEvent(err); event.Reason != errQueueActionFailed.Error() {
 		t.Fatalf("the room was told %q, want only %q", event.Reason, errQueueActionFailed)
+	}
+}
+
+func TestOnlyAdminsMayClearThePlaylist(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	guest.send(t, &clientAction{Type: actionClearPlaylist})
+
+	event := guest.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+	if event.Reason != errAdminOnly.Error() {
+		t.Errorf("a guest's clear was refused with %q, want %q", event.Reason, errAdminOnly)
+	}
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionClearPlaylist})
+	waitFor(t, func() bool { return control.clearCount() == 1 }, "the admin's clear to reach playback")
+}
+
+// TestClearingThePlaylistDoesNotHoldTheConnection: the AI DJ's pick takes
+// seconds, and the admin's chat must keep working meanwhile.
+func TestClearingThePlaylistDoesNotHoldTheConnection(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.clearGate = make(chan struct{})
+	defer close(control.clearGate)
+
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	admin.send(t, &clientAction{Type: actionClearPlaylist})
+	admin.send(t, &clientAction{Type: actionSkipTrack})
+
+	waitFor(t, func() bool {
+		_, _, skips := control.snapshot()
+
+		return skips == 1
+	}, "the skip to go through while the clear is still working")
+}
+
+func TestClearingThePlaylistExplainsARefusal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want error
+	}{
+		"nothing to go on": {core.ErrNothingToGoOn, errNothingToGoOn},
+		"no device":        {core.ErrNoActiveDevice, errNoPlayback},
+		"upstream failure": {errors.New("502 from api.spotify.com"), errQueueActionFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			room := newTestRoom(t, nil)
+			control := withControl(room)
+			control.clearErr = tc.err
+
+			admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+			admin.send(t, &clientAction{Type: actionClearPlaylist})
+
+			event := admin.await(t, func(e *serverEvent) bool { return e.Type == eventError })
+			if event.Reason != tc.want.Error() {
+				t.Errorf("reported %q, want %q", event.Reason, tc.want)
+			}
+		})
 	}
 }

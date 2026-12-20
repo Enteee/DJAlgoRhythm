@@ -87,6 +87,9 @@ var swissGermanMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nid wöue spile, drum isch es us dr Queue gfloge. Viilech e angeri Version wünsche?",
+	"bot.playlist_cleared": "🧹 Nöistart! D Playlist isch läär gmacht. Itz louft: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"🎯 Stimmig: %[4]s\n\n" +
+		"Wünschet öich öppis, dr KI-DJ macht vo hie us wyter.",
 	"bot.queue_management": "🤖 D Playlist geit uf ds Ändi zue! Drzuegtah: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom nöie Lied: %[5]s\n\n" +
 		"Wünschet no öppis, dass d Musig wyter louft!",

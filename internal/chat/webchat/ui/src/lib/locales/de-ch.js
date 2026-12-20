@@ -154,6 +154,7 @@ export default {
   'error.noPlayback': 'Kes aktivs Spotify-Grät zum Stüüre.',
   'error.unsupportedLanguage': 'Die Sprach gits nid.',
   'error.queueActionFailed': 'D Queue het sech nid la ändere. Probiers nomau.',
+  'error.nothingToGoOn': 'Es louft nüt und d Playlist isch läär, dr KI-DJ het auso nüt zum dranne aknüpfe.',
   'error.copyFailed': 'Kopiere het nid funktioniert; markier e Link und kopier ne säuber.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Lüt da' },
@@ -239,6 +240,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} pro Minute', other: '{count} pro Minute' },
   'settings.untilRestart': 'Änderige gäute bis zum nächschte Nöistart vo dr Box; när gäute wider ihri Start-Ystellige.',
+  'settings.clearPlaylist': 'Playlist läre',
+  'settings.clearPlaylistHint':
+    'Leert d Playlist und d Queue. Dr KI-DJ suecht es Lied us, wo zu däm passt, wo grad louft, und das louft grad; aues Wytere geit vo dert us wyter.',
+  'settings.clearPlaylistConfirm': 'Nomau tippe, de wird aues gläärt',
+  'settings.clearing': 'Wird gläärt…',
   'error.invalidSettings': 'Die Ystellige si usserhaub vom Erloubte.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

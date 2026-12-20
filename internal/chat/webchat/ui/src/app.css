@@ -8,6 +8,10 @@
   --dim: #9aa3b2;
   --accent: #1db954;
   --accent-ink: #06250f;
+  /* Actions that cannot be undone. */
+  --danger: #ff5c5c;
+  --danger-ink: #2a0606;
+  --danger-bg: #2a1518;
   --own: #1b3326;
   /* Guests' private messages: their own tint, apart from the bot's private replies. */
   --private: #c9a7ff;

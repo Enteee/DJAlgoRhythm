@@ -91,6 +91,9 @@ func TestNoBotMessageShowsABareURL(t *testing.T) {
 		"bot.queue_replacement_auto": i18n.T("bot.queue_replacement_auto",
 			artist, title, track.URL, moodFixture, moodFixture),
 
+		// The fresh start after an administrator cleared the playlist.
+		"bot.playlist_cleared": i18n.T("bot.playlist_cleared", artist, title, track.URL, moodFixture),
+
 		// The admin prompt, and the sync warning's list of stuck tracks.
 		"admin.approval_prompt": i18n.T("admin.approval_prompt",
 			"ana", "Jorja Smith - Be Honest", track.URL, moodFixture),

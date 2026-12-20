@@ -12,6 +12,8 @@ const RECONNECT_MAX_MS = 15000;
 const TYPING_ECHO_MS = 1500;
 const TYPING_CLEAR_MS = 2500;
 const NOTICE_CLEAR_MS = 4000;
+/** How long "clearing the playlist" may show without an answer (server: 2 min). */
+const CLEARING_MAX_MS = 130000;
 /** How many messages the room keeps; the server replays the last 200 on joining. */
 const MESSAGES_KEPT = 300;
 const HIGHLIGHT_MS = 2500;
@@ -46,6 +48,12 @@ class Room {
    * @type {{title: string, artist: string, album?: string, requestedBy?: string, artPath?: string} | null}
    */
   nowPlaying = $state(null);
+  /**
+   * True from an admin's "clear playlist" until the new song plays or the
+   * server refuses: the AI DJ's pick takes a few seconds.
+   */
+  clearing = $state(false);
+  #clearingTimer = null;
   /**
    * The playing track's synced lyrics; lines is empty when it has none.
    *
@@ -368,6 +376,7 @@ class Room {
         this.#applyTyping(event.typing);
         break;
       case 'nowPlaying':
+        if (this.clearing && event.nowPlaying?.trackId !== this.nowPlaying?.trackId) this.#doneClearing();
         this.nowPlaying = event.nowPlaying ?? null;
         break;
       case 'queue':
@@ -399,6 +408,7 @@ class Room {
         this.devices = event.devices ?? [];
         break;
       case 'error':
+        this.#doneClearing();
         this.flash(`error.${event.code || 'generic'}`);
         break;
       default:
@@ -783,6 +793,21 @@ class Room {
   /** Skips the playing track. Administrators only. */
   skipTrack() {
     this.#send({ type: 'skipTrack' });
+  }
+  /**
+   * Empties the playlist and the room's queue and starts again from one song
+   * the AI DJ picks to fit what is playing. Administrators only.
+   */
+  clearPlaylist() {
+    this.clearing = true;
+    clearTimeout(this.#clearingTimer);
+    // A backstop: the server answers with a new song or a refusal well before.
+    this.#clearingTimer = setTimeout(() => (this.clearing = false), CLEARING_MAX_MS);
+    this.#send({ type: 'clearPlaylist' });
+  }
+  #doneClearing() {
+    this.clearing = false;
+    clearTimeout(this.#clearingTimer);
   }
   /**
    * Picks the big screen's look for the playing song; an empty name goes back

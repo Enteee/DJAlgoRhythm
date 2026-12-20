@@ -37,6 +37,7 @@ const (
 	codeInvalidTags        = "invalidTags"
 	codeInvalidDrawing     = "invalidDrawing"
 	codeDrawingRemoved     = "drawingRemoved"
+	codeNothingToGoOn      = "nothingToGoOn"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -65,6 +66,7 @@ var errorCodes = map[error]string{
 	errDrawingRemoved:     codeDrawingRemoved,
 	errUnknownLanguage:    codeUnsupportedLang,
 	errQueueActionFailed:  codeQueueActionFailed,
+	errNothingToGoOn:      codeNothingToGoOn,
 	errUnknownUser:        codeUnknownUser,
 	errOwnRole:            codeOwnRole,
 	errLinkAdmin:          codeLinkAdmin,

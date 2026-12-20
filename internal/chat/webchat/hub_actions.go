@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"go.uber.org/zap"
+
 	"djalgorhythm/internal/chat"
 	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/i18n"
@@ -790,6 +792,52 @@ func (h *Hub) skipTrack(ctx context.Context, userID string) error {
 	}
 
 	return queueActionError(control.SkipCurrentTrack(ctx))
+}
+
+// clearPlaylistTimeout bounds a fresh start: an AI DJ pick and a few Spotify
+// calls.
+const clearPlaylistTimeout = 2 * time.Minute
+
+// clearPlaylist starts the night afresh on an administrator's behalf.
+//
+// It runs in the background: the AI DJ's pick takes seconds, and the
+// connection's read loop must not wait for it, nor a closed tab cancel it
+// halfway. A refusal reaches the admin who pressed the button; success reaches
+// everyone as the new song, the empty queue and the bot's message.
+func (h *Hub) clearPlaylist(ctx context.Context, c *connection) error {
+	control := h.queueControl()
+	if control == nil {
+		return errNoQueueControl
+	}
+
+	if !h.roleOf(c.userID).IsAdmin() {
+		return errAdminOnly
+	}
+
+	go func() {
+		clearCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), clearPlaylistTimeout)
+		defer cancel()
+
+		err := control.ClearPlaylist(clearCtx)
+		if errors.Is(err, core.ErrNothingToGoOn) {
+			err = errNothingToGoOn
+		} else {
+			err = queueActionError(err)
+		}
+
+		if err != nil {
+			h.logger.Warn("Could not clear the playlist",
+				zap.String("userID", c.userID),
+				zap.Error(err))
+			c.send(errorEvent(err))
+
+			return
+		}
+
+		h.logger.Info("An administrator cleared the playlist", zap.String("userID", c.userID))
+	}()
+
+	return nil
 }
 
 // queueActionError turns the dispatcher's errors into something worth showing

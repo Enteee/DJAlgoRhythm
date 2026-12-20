@@ -238,6 +238,22 @@ func (q *pendingQueue) remove(entryID string) (*PendingEntry, error) {
 	return nil, ErrUnknownQueueEntry
 }
 
+// clear drops every entry and returns them.
+func (q *pendingQueue) clear() []*PendingEntry {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	removed := q.entries
+	if len(removed) == 0 {
+		return nil
+	}
+
+	q.entries = nil
+	q.changedLocked()
+
+	return removed
+}
+
 // promote removes the first entry holding trackID. This is how an entry leaves
 // the list at the moment it is handed to Spotify and becomes immovable.
 //

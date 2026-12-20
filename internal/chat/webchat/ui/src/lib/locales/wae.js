@@ -149,6 +149,7 @@ export default {
   'error.noPlayback': 'Keis aktivs Spotify-Gerät zum Stiiru.',
   'error.unsupportedLanguage': 'Diä Spraach gits nit.',
   'error.queueActionFailed': 'D Queue het sich nit la änderu. Probier’s nomal.',
+  'error.nothingToGoOn': 'Äs lauft nix und d Playlischta isch läär, dr KI-DJ het also nix zum dra aknipfu.',
   'error.copyFailed': 'Kopieru het nit funktioniert; markier dä Link und kopier nä sälber.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Liit da' },
@@ -234,6 +235,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} pro Minuta', other: '{count} pro Minuta' },
   'settings.untilRestart': 'Änderige geltunt bis zum nägschtu Niwstart vo dr Box; de geltunt widr iri Start-Iistellige.',
+  'settings.clearPlaylist': 'Playlischta läären',
+  'settings.clearPlaylistHint':
+    'Läärt d Playlischta und d Queue. Dr KI-DJ süächt äs Liäd üss, wa zu dem passt, wa grad lauft, und das lauft grad; alls Wytere geit vo dert üss wyter.',
+  'settings.clearPlaylistConfirm': 'Nomal tippu, de wird alls gläärt',
+  'settings.clearing': 'Wird gläärt…',
   'error.invalidSettings': 'Diä Iistellige sind üsserhalb vom Erlaubtu.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

@@ -256,6 +256,8 @@ func (h *Hub) handleAdminPanelAction(ctx context.Context, c *connection, action 
 		return h.setLook(c.userID, action.Look)
 	case actionSetSettings:
 		return h.setSettings(ctx, c.userID, action.Settings)
+	case actionClearPlaylist:
+		return h.clearPlaylist(ctx, c)
 	default:
 		return errUnknownAction
 	}

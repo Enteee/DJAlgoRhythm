@@ -140,6 +140,7 @@ export default {
   'error.noPlayback': 'Kein aktives Spotify-Gerät zum Steuern.',
   'error.unsupportedLanguage': 'Diese Sprache gibt es nicht.',
   'error.queueActionFailed': 'Die Queue liess sich nicht ändern. Versuch es nochmal.',
+  'error.nothingToGoOn': 'Es läuft nichts und die Playlist ist leer, der KI-DJ hat also keinen Anhaltspunkt.',
   'error.copyFailed': 'Kopieren hat nicht funktioniert; markier den Link und kopier ihn selbst.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} Person da', other: '{count} Leute da' },
@@ -225,6 +226,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} pro Minute', other: '{count} pro Minute' },
   'settings.untilRestart': 'Änderungen gelten bis zum nächsten Neustart der Box; danach gelten wieder ihre Starteinstellungen.',
+  'settings.clearPlaylist': 'Playlist leeren',
+  'settings.clearPlaylistHint':
+    'Leert die Playlist und die Queue. Der KI-DJ wählt einen Song, der zum Laufenden passt, und der läuft sofort; alles Weitere geht von dort aus weiter.',
+  'settings.clearPlaylistConfirm': 'Nochmal tippen, um alles zu leeren',
+  'settings.clearing': 'Wird geleert…',
   'error.invalidSettings': 'Diese Einstellungen liegen ausserhalb des erlaubten Bereichs.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

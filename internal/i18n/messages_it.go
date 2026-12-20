@@ -80,6 +80,9 @@ var italianMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify non ha voluto riprodurre [%[2]s di %[1]s](%[3]s)" +
 		", quindi è uscito dalla coda. Magari chiedi un'altra versione?",
+	"bot.playlist_cleared": "🧹 Si ricomincia! La playlist è stata svuotata. Ora suona: [%[2]s di %[1]s](%[3]s)\n\n" +
+		"🎯 Atmosfera: %[4]s\n\n" +
+		"Richiedete pure, il DJ IA continua da qui.",
 	"bot.queue_management": "🤖 La playlist sta finendo! Aggiunto: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"💭 Atmosfera attuale: %[4]s\n🎯 Atmosfera del nuovo brano: %[5]s\n\n" +
 		"Chiedetene altri, così la musica continua!",

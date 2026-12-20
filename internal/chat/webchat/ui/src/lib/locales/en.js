@@ -165,6 +165,7 @@ export default {
   'error.noPlayback': 'No active Spotify device to control.',
   'error.unsupportedLanguage': 'That language is not available.',
   'error.queueActionFailed': 'Could not change the queue. Try again.',
+  'error.nothingToGoOn': 'Nothing is playing and the playlist is empty, so the AI DJ has nothing to go on.',
   'error.copyFailed': 'Could not copy; select the link and copy it manually.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} person here', other: '{count} people here' },
@@ -247,6 +248,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} a minute', other: '{count} a minute' },
   'settings.untilRestart': 'Changes last until the box restarts; then its startup settings apply again.',
+  'settings.clearPlaylist': 'Clear playlist',
+  'settings.clearPlaylistHint':
+    'Empties the playlist and the queue. The AI DJ picks one song that fits what’s playing and it plays right away; everything after carries on from there.',
+  'settings.clearPlaylistConfirm': 'Tap again to clear everything',
+  'settings.clearing': 'Clearing…',
   'error.invalidSettings': 'Those settings are out of range.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

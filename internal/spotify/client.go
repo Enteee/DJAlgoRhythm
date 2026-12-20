@@ -534,6 +534,59 @@ func (c *Client) SkipCurrentTrack(ctx context.Context) error {
 	return nil
 }
 
+// ReplacePlaylist makes the playlist hold exactly the one track, whatever
+// it held before, in a single request.
+func (c *Client) ReplacePlaylist(ctx context.Context, playlistID, trackID string) error {
+	if c.client == nil {
+		return errors.New("client not authenticated")
+	}
+
+	// Always exactly one URI: an empty list would be sent as null.
+	uri := spotify.URI("spotify:track:" + trackID)
+	if _, err := c.client.ReplacePlaylistItems(ctx, spotify.ID(playlistID), uri); err != nil {
+		return fmt.Errorf("failed to replace the playlist: %w", err)
+	}
+
+	c.logger.Info("Replaced the playlist with one track",
+		zap.String("playlistID", playlistID),
+		zap.String("trackID", trackID))
+
+	return nil
+}
+
+// PlayPlaylistFrom starts playing the playlist at the given position, so
+// playback goes on following the playlist from there. It returns
+// core.ErrNoActiveDevice when there is nothing to control.
+func (c *Client) PlayPlaylistFrom(ctx context.Context, playlistID string, position int) error {
+	if c.client == nil {
+		return errors.New("client not authenticated")
+	}
+
+	active, err := c.HasActiveDevice(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to check for an active device: %w", err)
+	}
+
+	if !active {
+		return core.ErrNoActiveDevice
+	}
+
+	playlist := spotify.URI("spotify:playlist:" + playlistID)
+	opts := &spotify.PlayOptions{
+		PlaybackContext: &playlist,
+		PlaybackOffset:  &spotify.PlaybackOffset{Position: &position},
+	}
+	if err := c.client.PlayOpt(ctx, opts); err != nil {
+		return fmt.Errorf("failed to start the playlist: %w", err)
+	}
+
+	c.logger.Info("Started the playlist",
+		zap.String("playlistID", playlistID),
+		zap.Int("position", position))
+
+	return nil
+}
+
 // GetCurrentTrackID gets the currently playing track ID. It returns
 // core.ErrNothingPlaying when playback is stopped or paused.
 func (c *Client) GetCurrentTrackID(ctx context.Context) (string, error) {
@@ -635,19 +688,54 @@ func (c *Client) GetRecommendedTrack(ctx context.Context) (trackID, searchQuery,
 	// Get recent tracks for search context (simple approach)
 	recentTracks := c.getRecentTracksForSearch(playlistTracks, RecommendationSeedTracks)
 
-	// Generate search query with LLM or fallback
-	searchQuery = c.generateSearchQuery(ctx, recentTracks)
+	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil))
+}
 
-	// Find and return track along with search query
-	trackID, err = c.findTrackFromSearch(ctx, searchQuery, playlistTracks)
+// RecommendTrackFor picks a track the way GetRecommendedTrack does, but
+// seeded from the given tracks rather than the playlist's last ones, and
+// never one of the excluded IDs. It is how a fresh start finds its first song
+// while the playlist is about to be emptied.
+func (c *Client) RecommendTrackFor(
+	ctx context.Context, seeds []core.Track, exclude map[string]bool,
+) (trackID, searchQuery, newTrackMood string, err error) {
+	if c.client == nil {
+		return "", "", "", errors.New("client not authenticated")
+	}
+
+	if len(seeds) == 0 {
+		return "", "", "", errors.New("no tracks to seed a recommendation from")
+	}
+
+	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude))
+}
+
+// recommendFrom asks for a mood from the seeds, finds a track for it that is
+// not excluded and names that track's own mood.
+func (c *Client) recommendFrom(
+	ctx context.Context, seeds []core.Track, exclude map[string]struct{},
+) (trackID, searchQuery, newTrackMood string, err error) {
+	searchQuery = c.generateSearchQuery(ctx, seeds)
+
+	trackID, err = c.findTrackFromSearch(ctx, searchQuery, exclude)
 	if err != nil {
 		return "", "", "", err
 	}
 
-	// Get the new track details and generate its mood
-	newTrackMood = c.generateNewTrackMood(ctx, trackID)
+	return trackID, searchQuery, c.generateNewTrackMood(ctx, trackID), nil
+}
 
-	return trackID, searchQuery, newTrackMood, nil
+// trackIDSet is the IDs of the tracks together with the extra ones.
+func trackIDSet(tracks []core.Track, extra map[string]bool) map[string]struct{} {
+	set := make(map[string]struct{}, len(tracks)+len(extra))
+	for _, track := range tracks {
+		set[track.ID] = struct{}{}
+	}
+	for id, excluded := range extra {
+		if excluded {
+			set[id] = struct{}{}
+		}
+	}
+	return set
 }
 
 // generateSearchQuery generates a search query using LLM or falls back to default.
@@ -703,15 +791,9 @@ func (c *Client) getRecentTracksForSearch(playlistTracks []core.Track, count int
 func (c *Client) collectCandidateTracksFromPlaylists(
 	ctx context.Context,
 	playlists []core.Playlist,
-	playlistTracks []core.Track,
+	exclude map[string]struct{},
 	maxCandidates int,
 ) ([]core.Track, error) {
-	// Build exclusion set from target playlist tracks
-	exclude := make(map[string]struct{}, len(playlistTracks))
-	for _, track := range playlistTracks {
-		exclude[track.ID] = struct{}{}
-	}
-
 	// Track seen tracks to avoid duplicates across playlists
 	const seenCapacityMultiplier = 2
 	seen := make(map[string]struct{}, maxCandidates*seenCapacityMultiplier)
@@ -805,7 +887,7 @@ func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) 
 
 // findTrackFromSearch searches for playlists and uses AI to select the best matching track.
 func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery string,
-	playlistTracks []core.Track) (string, error) {
+	exclude map[string]struct{}) (string, error) {
 	// Search for playlists
 	playlists, err := c.SearchPlaylist(ctx, searchQuery)
 	if err != nil {
@@ -820,7 +902,7 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery string,
 	selectedPlaylists := c.selectRandomPlaylists(playlists, MaxPlaylistsForCandidates)
 
 	// Collect candidate tracks from selected playlists
-	candidates, err := c.collectCandidateTracksFromPlaylists(ctx, selectedPlaylists, playlistTracks, MaxTotalCandidates)
+	candidates, err := c.collectCandidateTracksFromPlaylists(ctx, selectedPlaylists, exclude, MaxTotalCandidates)
 	if err != nil {
 		return "", fmt.Errorf("failed to collect candidate tracks: %w", err)
 	}

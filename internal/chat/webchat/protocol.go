@@ -94,6 +94,9 @@ const (
 	actionPlayNext = "playNext"
 	// actionSkipTrack skips the playing track. Administrators only.
 	actionSkipTrack = "skipTrack"
+	// actionClearPlaylist empties the playlist and the room's queue and
+	// starts again from one AI DJ song. Administrators only.
+	actionClearPlaylist = "clearPlaylist"
 	// actionSetLang changes the language the sender reads the room in.
 	actionSetLang = "setLang"
 	// actionSetRole makes another participant an administrator or takes it

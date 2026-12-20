@@ -106,6 +106,19 @@ func (c *committedTracks) walked() map[string]bool {
 	return out
 }
 
+// ids returns every recorded track.
+func (c *committedTracks) ids() map[string]bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	out := make(map[string]bool, len(c.seen))
+	for trackID := range c.seen {
+		out[trackID] = true
+	}
+
+	return out
+}
+
 // size reports how many tracks are recorded.
 func (c *committedTracks) size() int {
 	c.mu.RLock()

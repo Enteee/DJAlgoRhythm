@@ -85,6 +85,9 @@ var frenchMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify n'a pas voulu jouer [%[2]s de %[1]s](%[3]s)" +
 		", il a donc quitté la file. Peut-être demander une autre version ?",
+	"bot.playlist_cleared": "🧹 Nouveau départ ! La playlist est vidée. En ce moment : [%[2]s de %[1]s](%[3]s)\n\n" +
+		"🎯 Ambiance : %[4]s\n\n" +
+		"Demandez vos chansons, le DJ IA continue à partir d'ici.",
 	"bot.queue_management": "🤖 La playlist s'épuise ! Ajouté : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"💭 Ambiance actuelle : %[4]s\n🎯 Ambiance du nouveau morceau : %[5]s\n\n" +
 		"Demandez-en d'autres pour que la musique continue !",

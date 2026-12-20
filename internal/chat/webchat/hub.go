@@ -57,6 +57,9 @@ var (
 	// errQueueActionFailed is the catch-all: the detail is logged, not shown,
 	// because the rest is Spotify's wording about our API call.
 	errQueueActionFailed = errors.New("webchat: could not change the queue, try again")
+	// errNothingToGoOn refuses a fresh start with nothing playing and an
+	// empty playlist: the AI DJ has no mood to start from.
+	errNothingToGoOn = errors.New("webchat: nothing playing and the playlist is empty")
 )
 
 // hubUser is a participant's mutable room state.
@@ -146,6 +149,8 @@ type QueueController interface {
 	RemoveQueueEntry(ctx context.Context, entryID string) error
 	PlayQueueEntryNext(ctx context.Context, entryID string) error
 	SkipCurrentTrack(ctx context.Context) error
+	// ClearPlaylist starts the night afresh from one AI DJ song.
+	ClearPlaylist(ctx context.Context) error
 	// UpdateSettings replaces the settings admins can change mid-party.
 	UpdateSettings(ctx context.Context, settings core.RoomSettings) error
 }

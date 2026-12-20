@@ -39,6 +39,10 @@ var ErrNothingPlaying = errors.New("no track currently playing")
 // playback commands such as skip cannot be delivered.
 var ErrNoActiveDevice = errors.New("no active Spotify device")
 
+// ErrNothingToGoOn reports that a fresh start has nothing to take its first
+// song's mood from: nothing is playing and the playlist is empty.
+var ErrNothingToGoOn = errors.New("nothing playing and nothing in the playlist to go on")
+
 // Track represents a music track with its metadata and identifiers.
 type Track struct {
 	ID       string
@@ -160,6 +164,14 @@ type SpotifyClient interface {
 	SetRepeat(ctx context.Context, state string) error
 	GetCurrentTrackRemainingTime(ctx context.Context) (time.Duration, error)
 	HasActiveDevice(ctx context.Context) (bool, error)
+	// RecommendTrackFor picks a track that fits the seeds, never one of the
+	// excluded IDs, the way GetRecommendedTrack does from the playlist.
+	RecommendTrackFor(ctx context.Context, seeds []Track, exclude map[string]bool) (trackID, searchQuery, newTrackMood string, err error)
+	// ReplacePlaylist makes the playlist hold exactly the one track.
+	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
+	// PlayPlaylistFrom starts the playlist at a position. It returns
+	// ErrNoActiveDevice when there is nothing to control.
+	PlayPlaylistFrom(ctx context.Context, playlistID string, position int) error
 }
 
 // LLMProvider defines the interface for interacting with Large Language Model providers.

@@ -35,6 +35,25 @@
     );
   }
 
+  /** How long the armed clear button waits for its second tap. */
+  const CONFIRM_MS = 4000;
+  let armed = $state(false);
+  let armedTimer;
+
+  /** Clears the playlist on the second tap; the first only arms the button. */
+  function clearPlaylist() {
+    if (room.clearing) return;
+    if (!armed) {
+      armed = true;
+      clearTimeout(armedTimer);
+      armedTimer = setTimeout(() => (armed = false), CONFIRM_MS);
+      return;
+    }
+    armed = false;
+    clearTimeout(armedTimer);
+    room.clearPlaylist();
+  }
+
   /** Steps a number by delta within its bounds. */
   function step(field, delta, min, max) {
     const next = Math.min(max, Math.max(min, settings[field] + delta));
@@ -171,6 +190,20 @@
       </li>
     </ul>
     <p class="hint footer">{t('settings.untilRestart')}</p>
+
+    <section class="danger" aria-labelledby="danger-label">
+      <span class="text">
+        <strong id="danger-label">{t('settings.clearPlaylist')}</strong>
+        <span class="hint">{t('settings.clearPlaylistHint')}</span>
+      </span>
+      <button type="button" class:armed disabled={room.clearing} onclick={clearPlaylist}>
+        {room.clearing
+          ? t('settings.clearing')
+          : armed
+            ? t('settings.clearPlaylistConfirm')
+            : t('settings.clearPlaylist')}
+      </button>
+    </section>
   {/if}
 </div>
 
@@ -311,6 +344,36 @@
     min-width: 5.5rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Set apart from the settings: this one cannot be undone. */
+  .danger {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+    padding: 0.75rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--danger);
+    background: var(--danger-bg);
+  }
+
+  .danger button {
+    padding: 0.6rem 1rem;
+    border-radius: var(--radius);
+    border: 1px solid var(--danger);
+    background: transparent;
+    color: var(--danger);
+    font-weight: 600;
+  }
+
+  .danger button.armed {
+    background: var(--danger);
+    color: var(--danger-ink);
+  }
+
+  .danger button:disabled {
+    opacity: 0.6;
   }
 
   @media (max-width: 48rem) {

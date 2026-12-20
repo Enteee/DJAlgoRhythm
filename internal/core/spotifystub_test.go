@@ -57,6 +57,25 @@ type spotifyStub struct {
 	// first, and recentlyPlayedErr is the missing-scope case.
 	recentlyPlayed    []string
 	recentlyPlayedErr error
+
+	// currentTrack is the playing track in full; nil reads as nothing playing.
+	currentTrack *Track
+	// tracks answers GetTrack; an unknown ID is errStubNotProgrammed.
+	tracks map[string]*Track
+
+	// recommend answers RecommendTrackFor, and recommendSeeds and
+	// recommendExclude record what it was asked with.
+	recommend        string
+	recommendErr     error
+	recommendSeeds   []Track
+	recommendExclude map[string]bool
+
+	// replacedWith records ReplacePlaylist calls, and replaceErr fails them.
+	replacedWith []string
+	replaceErr   error
+	// playedFrom records PlayPlaylistFrom positions, and playErr fails them.
+	playedFrom []int
+	playErr    error
 }
 
 func (s *spotifyStub) GetCurrentTrackRemainingTime(_ context.Context) (time.Duration, error) {
@@ -83,7 +102,11 @@ func (s *spotifyStub) SearchTrack(_ context.Context, _ string) ([]Track, error) 
 	return nil, errStubNotProgrammed
 }
 
-func (s *spotifyStub) GetTrack(_ context.Context, _ string) (*Track, error) {
+func (s *spotifyStub) GetTrack(_ context.Context, trackID string) (*Track, error) {
+	if track, ok := s.tracks[trackID]; ok {
+		return track, nil
+	}
+
 	return nil, errStubNotProgrammed
 }
 
@@ -123,7 +146,49 @@ func (s *spotifyStub) GetRecentlyPlayedTrackIDs(_ context.Context, _ int) ([]str
 }
 
 func (s *spotifyStub) GetCurrentTrack(_ context.Context) (*Track, error) {
-	return nil, errStubNotProgrammed
+	if s.currentTrack == nil {
+		return nil, ErrNothingPlaying
+	}
+
+	return s.currentTrack, nil
+}
+
+func (s *spotifyStub) RecommendTrackFor(
+	_ context.Context, seeds []Track, exclude map[string]bool,
+) (trackID, searchQuery, newTrackMood string, err error) {
+	s.recommendSeeds = seeds
+	s.recommendExclude = exclude
+
+	if s.recommendErr != nil {
+		return "", "", "", s.recommendErr
+	}
+
+	if s.recommend == "" {
+		return "", "", "", errStubNotProgrammed
+	}
+
+	return s.recommend, "a fresh start", "fresh", nil
+}
+
+func (s *spotifyStub) ReplacePlaylist(_ context.Context, _, trackID string) error {
+	if s.replaceErr != nil {
+		return s.replaceErr
+	}
+
+	s.replacedWith = append(s.replacedWith, trackID)
+	s.playlist = []Track{{ID: trackID}}
+
+	return nil
+}
+
+func (s *spotifyStub) PlayPlaylistFrom(_ context.Context, _ string, position int) error {
+	if s.playErr != nil {
+		return s.playErr
+	}
+
+	s.playedFrom = append(s.playedFrom, position)
+
+	return nil
 }
 
 func (s *spotifyStub) ExtractTrackID(_ string) (string, error) {

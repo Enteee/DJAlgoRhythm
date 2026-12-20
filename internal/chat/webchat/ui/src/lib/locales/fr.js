@@ -141,6 +141,7 @@ export default {
   'error.noPlayback': 'Aucun appareil Spotify actif à contrôler.',
   'error.unsupportedLanguage': "Cette langue n'est pas disponible.",
   'error.queueActionFailed': "La file n'a pas pu être modifiée. Réessaie.",
+  'error.nothingToGoOn': 'Rien ne passe et la playlist est vide : le DJ IA n’a rien sur quoi s’appuyer.',
   'error.copyFailed': 'La copie a échoué ; sélectionne le lien et copie-le à la main.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} personne ici', other: '{count} personnes ici' },
@@ -226,6 +227,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} par minute', other: '{count} par minute' },
   'settings.untilRestart': 'Les changements durent jusqu’au redémarrage de la box ; ensuite ses réglages de départ reviennent.',
+  'settings.clearPlaylist': 'Vider la playlist',
+  'settings.clearPlaylistHint':
+    'Vide la playlist et la file. Le DJ IA choisit une chanson qui va avec ce qui passe, elle démarre tout de suite ; la suite repart de là.',
+  'settings.clearPlaylistConfirm': 'Touche encore pour tout vider',
+  'settings.clearing': 'On vide…',
   'error.invalidSettings': 'Ces réglages sont hors limites.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

@@ -137,6 +137,7 @@ export default {
   'error.noPlayback': 'Nessun dispositivo Spotify attivo da controllare.',
   'error.unsupportedLanguage': 'Quella lingua non è disponibile.',
   'error.queueActionFailed': 'Non è stato possibile cambiare la coda. Riprova.',
+  'error.nothingToGoOn': 'Non suona niente e la playlist è vuota: il DJ IA non ha nulla da cui partire.',
   'error.copyFailed': 'Copia non riuscita; seleziona il link e copialo a mano.',
   // The people list, where admins promote and demote.
   'people.title': { one: '{count} persona qui', other: '{count} persone qui' },
@@ -222,6 +223,11 @@ export default {
   'settings.thumbs': { one: '{count} 👍', other: '{count} 👍' },
   'settings.perMinute': { one: '{count} al minuto', other: '{count} al minuto' },
   'settings.untilRestart': 'Le modifiche valgono fino al riavvio del box; poi tornano le sue impostazioni iniziali.',
+  'settings.clearPlaylist': 'Svuota playlist',
+  'settings.clearPlaylistHint':
+    'Svuota la playlist e la coda. Il DJ IA sceglie una canzone adatta a quella in corso e parte subito; il resto continua da lì.',
+  'settings.clearPlaylistConfirm': 'Tocca di nuovo per svuotare tutto',
+  'settings.clearing': 'Svuoto…',
   'error.invalidSettings': 'Queste impostazioni sono fuori dai limiti.',
   // Private messages between guests.
   'bar.privateUnread': { one: '🔒 {count}', other: '🔒 {count}' },

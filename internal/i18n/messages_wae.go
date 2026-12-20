@@ -89,6 +89,9 @@ var walliserMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify het [%[2]s vo %[1]s](%[3]s)" +
 		" nit wellu spilu, drum isch's us dr Queue gfloogu. Villicht a anderi Version winschu?",
+	"bot.playlist_cleared": "🧹 Niwstart! D Playlischta isch läär gmacht. Iez lauft: [%[2]s vo %[1]s](%[3]s)\n\n" +
+		"🎯 Stimmig: %[4]s\n\n" +
+		"Winschet eppis, dr KI-DJ macht vo hiä üss wyter.",
 	"bot.queue_management": "🤖 D Playlischta geit langsam üss! Derzüätah: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"💭 D Stimmig grad: %[4]s\n🎯 D Stimmig vom niwwu Liäd: %[5]s\n\n" +
 		"Winschet no eppis, dass d Musig wyter lauft!",
