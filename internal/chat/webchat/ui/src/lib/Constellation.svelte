@@ -18,6 +18,7 @@
     SETTLED,
     step,
     projected,
+    requesterPlace,
     dislikes,
     backbone,
     BACKBONE_PER_PERSON,
@@ -25,7 +26,7 @@
     hash,
     fitScale,
   } from './constellation.js';
-  import { activityOf, BADGES, badgesOf, crewMembership, playingSupporters, presentAwards } from './taste.js';
+  import { activityOf, BADGES, badgesOf, crewMembership, playingRequester, playingSupporters, presentAwards } from './taste.js';
   import { markOf } from './mark.js';
   import Avatar from './Avatar.svelte';
   import { CYCLE_MS, oneAt } from './cycle.js';
@@ -122,6 +123,14 @@
    * for the people behind the playing song.
    */
   const KICK_PUSH = 3;
+  /** How much bigger the playing song's requester is drawn on top of being close to the camera. */
+  const REQUESTER_SCALE = 1.2;
+  /** The smallest the requester is ever drawn, and how much bigger than the biggest anyone else. */
+  const REQUESTER_MIN_SCALE = 1.3;
+  const REQUESTER_LEAD = 1.25;
+  /** How far (px) and how slowly the playing song's requester wobbles round the middle. */
+  const CENTRE_WOBBLE = 10;
+  const CENTRE_WOBBLE_MS = 6000;
   /** How long a cut link's snap takes, and how long the song that cut it stays. */
   const CUT_MS = 1200;
   const CUT_COVER_MS = 3000;
@@ -176,8 +185,21 @@
   /** ...against an average that follows the bass this fast, per frame. */
   const KICK_AVERAGE_FOLLOW = 0.1;
 
-  /** Above this many people only the ones that matter right now keep a name. */
-  const LABEL_LIMIT = 40;
+  /**
+   * The room one name needs on the wall (px², about 200 by 200). While
+   * everyone has that much, everyone has a name; in a crowd the names go to
+   * the playing song's people, the award winners, whoever is nearest the
+   * camera, and a group that takes turns (labelled).
+   */
+  const LABEL_AREA = 40_000;
+  /** The fewest names drawn however small the wall. */
+  const LABEL_MIN = 8;
+  /** How long a name given for being near the camera stays, so names do not flicker as people turn past. */
+  const LABEL_HOLD_MS = 2000;
+  /** How often the turn-taking group of names changes. */
+  const LABEL_ROTATE_MS = 8000;
+  /** How long a name takes to fade in or out. */
+  const LABEL_FADE_MS = 400;
   /** How long a new link shows the song that made it. */
   const FLASH_MS = 4000;
   /** One slow turn of the whole map, so the wall never looks frozen. */
@@ -218,6 +240,9 @@
   // (crewMembership): a crew held together by someone who left has no lines.
   const crewOf = $derived(crewMembership(taste, online));
   const glowing = $derived(playingSupporters(taste, playingTrackId));
+  // Whoever asked for the playing song: held in the middle of the wall, with
+  // a slight wobble, while everyone else moves around them.
+  const requester = $derived(playingRequester(taste, playingTrackId));
   const awards = $derived(presentAwards(taste, online));
 
   // The music: the kick drum (held and fading, the same kickLevel the
@@ -345,10 +370,43 @@
   function labelText(person) {
     return oneAt(known(person.tags), cycleStep, hash(person.id))?.emoji ?? '';
   }
+  // Who has a name on the wall. Everyone, while the wall has room for all
+  // their names; in a crowd, within that room: always the playing song's
+  // people and its requester and the award winners; then, for half of what
+  // is left, whoever is nearest the camera now (the turn brings everyone to
+  // the front in time, and a name given so stays LABEL_HOLD_MS); and for the
+  // rest a group that changes every LABEL_ROTATE_MS, so the back gets its
+  // turn too.
+  const labelBudget = $derived(Math.max(LABEL_MIN, Math.floor((width * height) / LABEL_AREA)));
+  /** @type {Map<string, number>} until when a name given for being near the camera stays */
+  const heldUntil = new Map();
   const labelled = $derived.by(() => {
-    if (people.length <= LABEL_LIMIT) return online;
+    if (people.length <= labelBudget) return online;
+
     const out = new Set(glowing);
+    if (requester) out.add(requester);
     for (const award of awards) for (const id of award.userIds) out.add(id);
+
+    const rest = people.filter((person) => !out.has(person.id));
+    const now = clock;
+
+    const near = Math.ceil(Math.max(0, labelBudget - out.size) / 2);
+    const byNearness = [...rest].sort((a, b) => (at.get(b.id)?.depth ?? 0) - (at.get(a.id)?.depth ?? 0));
+    for (const person of byNearness.slice(0, near)) heldUntil.set(person.id, now + LABEL_HOLD_MS);
+    for (const person of rest) {
+      if ((heldUntil.get(person.id) ?? 0) > now) out.add(person.id);
+      else heldUntil.delete(person.id);
+    }
+
+    // The turn-taking group: a window over everyone else in a fixed order,
+    // moved on each round, skipping those already named.
+    const others = rest.filter((person) => !out.has(person.id)).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const group = Math.max(0, labelBudget - out.size);
+    if (group && others.length) {
+      const start = (Math.floor(now / LABEL_ROTATE_MS) * group) % others.length;
+      for (let k = 0; k < Math.min(group, others.length); k++) out.add(others[(start + k) % others.length].id);
+    }
+
     return out;
   });
 
@@ -368,6 +426,9 @@
       }
       node.crew = crewOf.get(person.id);
       node.glow = glowing.has(person.id);
+      node.centre = person.id === requester;
+      // The requester's group comes close to the camera with them: their crew.
+      node.front = !!requester && !node.centre && !!crewOf.get(person.id) && crewOf.get(person.id) === crewOf.get(requester);
     }
 
     // A new link moves people too, not only a new person.
@@ -389,10 +450,13 @@
     running = true;
 
     const tick = () => {
-      const moved = step([...sim.values()], edges, width, height);
+      const nodes = [...sim.values()];
+      const moved = step(nodes, edges, width, height, angle);
       frame++;
 
-      if (moved < SETTLED * sim.size) {
+      // The playing song's requester and group follow the camera as the map
+      // turns, so while there is one the layout keeps moving with it.
+      if (moved < SETTLED * sim.size && !nodes.some((node) => node.centre || node.front)) {
         running = false;
         return;
       }
@@ -548,9 +612,31 @@
     const zoom = 1 + CAMERA_KICK * kick;
     const nodes = [...sim.values()];
     const reach = reachOf(nodes, width, height);
-    return nodes.map((node) => projected(node, angle, width, height, zoom, reach));
+    return nodes.map((node) => {
+      // The requester is drawn at their place outright, not where the
+      // physics has got them to: gliding after a fast turn, they trailed it
+      // by hundreds of pixels on a busy song.
+      const at = node.centre ? { ...node, ...requesterPlace(angle, width, height) } : node;
+      const shown = projected(at, angle, width, height, zoom, reach);
+      if (!node.centre || reducedMotion) return shown;
+
+      // The requester's wobble: a slow, small circle round the middle, so
+      // the still point still breathes.
+      const turn = (clock / CENTRE_WOBBLE_MS) * 2 * Math.PI;
+      return { ...shown, x: shown.x + CENTRE_WOBBLE * Math.cos(turn), y: shown.y + CENTRE_WOBBLE * Math.sin(1.3 * turn) };
+    });
   });
   const at = $derived(new Map(drawn.map((node) => [node.id, node])));
+  // The requester is always the biggest on the wall: close to the camera,
+  // a little bigger on top, and never under REQUESTER_MIN_SCALE nor under
+  // REQUESTER_LEAD times the biggest anyone else is drawn, however crowded
+  // the wall (fitScale shrinks everyone in a crowd).
+  const requesterScale = $derived.by(() => {
+    let biggest = 0;
+    for (const node of drawn) if (node.id !== requester) biggest = Math.max(biggest, node.depth * fit);
+    const own = (at.get(requester)?.depth ?? 1) * fit * REQUESTER_SCALE;
+    return Math.max(own, REQUESTER_MIN_SCALE, biggest * REQUESTER_LEAD);
+  });
   // Back to front, so the near side is drawn over the far one.
   const byDepth = $derived([...people].sort((a, b) => (at.get(a.id)?.depth ?? 0) - (at.get(b.id)?.depth ?? 0)));
 
@@ -682,7 +768,7 @@
             class:glow={glowing.has(person.id)}
             class:admin={ADMIN_ROLES.has(person.role)}
             class:away={person.away}
-            transform="translate({node.x} {node.y}) scale({node.depth * fit})"
+            transform="translate({node.x} {node.y}) scale({person.id === requester ? requesterScale : node.depth * fit})"
             style:opacity={fadeOf(node.depth) * (person.away ? AWAY_DIM : 1)}
           >
             <circle {r} fill={colorOf(crewOf.get(person.id))} />
@@ -700,6 +786,8 @@
               {@const y = 12 + 10 * scale + (drawn ? AVATAR_GROWTH : 0)}
               {@const after = badgeText(person)}
               {@const before = labelText(person)}
+              <!-- Names come and go in a crowd (labelled), so they fade. -->
+              <g class="label" transition:fade={{ duration: reducedMotion ? 0 : LABEL_FADE_MS }}>
               <!-- Twice: a wide halo in their crew's colour underneath, and on
                    top the letters in their own mark with a thin dark edge, so
                    the gradient stays readable on the glow. As big as they have
@@ -719,6 +807,7 @@
                     {after}</tspan
                   >{/if}</text
               >
+              </g>
             {/if}
           </g>
         {/if}
@@ -807,16 +896,20 @@
     stroke-width: 1.5px;
   }
 
+  /* A crew's name in the middle of its people: large and faint, a watermark
+     behind their dots, links and names, which stay readable over it. */
   .crew {
     transition: fill 2s;
-    font-size: 1.3rem;
-    font-weight: 700;
+    font-size: 2rem;
+    font-weight: 800;
     font-style: italic;
     letter-spacing: 0.04em;
     text-anchor: middle;
+    dominant-baseline: middle;
+    fill-opacity: 0.45;
     paint-order: stroke;
-    stroke: rgb(0 0 0 / 60%);
-    stroke-width: 3px;
+    stroke: rgb(0 0 0 / 35%);
+    stroke-width: 4px;
   }
 
   .person text {

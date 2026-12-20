@@ -32,6 +32,22 @@ export function playingSupporters(taste, trackId) {
 }
 
 /**
+ * Who asked for the playing song: its latest entry's requester, or '' for a
+ * song the bot picked or that is not in the taste map. The constellation
+ * holds them in the middle of the wall while their song plays.
+ *
+ * @param {{songs: Array<{trackId: string, requester?: string}>} | null} taste
+ * @param {string} trackId
+ */
+export function playingRequester(taste, trackId) {
+  if (!trackId) return '';
+
+  const matches = (taste?.songs ?? []).filter((song) => song.trackId === trackId);
+
+  return matches.at(-1)?.requester ?? '';
+}
+
+/**
  * The awards whose winners are all here: one who left is not cheered for.
  *
  * @param {{awards: Array<{kind: string, userIds: string[]}>} | null} taste

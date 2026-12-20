@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activityOf, awardText, badgesOf, crewMembership, playingSupporters, presentAwards, requesterOf } from './taste.js';
+import { activityOf, awardText, badgesOf, crewMembership, playingRequester, playingSupporters, presentAwards, requesterOf } from './taste.js';
 
 const taste = {
   songs: [
@@ -104,4 +104,16 @@ test('the playing song’s requester comes from the taste map', () => {
   assert.equal(requesterOf(taste, 'nope'), '');
   assert.equal(requesterOf(null, 't1'), '');
   assert.equal(requesterOf(taste, ''), '');
+});
+
+test("the playing song's requester is its latest entry's", () => {
+  const songs = [
+    { trackId: 't1', requester: 'ana', supporters: ['ana'] },
+    { trackId: 't1', requester: 'ben', supporters: ['ben'] },
+    { trackId: 't2', supporters: ['cleo'] },
+  ];
+  assert.equal(playingRequester({ songs }, 't1'), 'ben');
+  assert.equal(playingRequester({ songs }, 't2'), '');
+  assert.equal(playingRequester({ songs }, ''), '');
+  assert.equal(playingRequester(null, 't1'), '');
 });

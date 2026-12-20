@@ -47,25 +47,73 @@ test('linked people end up closer than people with nothing in common', () => {
   assert.ok(distance(at.ana, at.ben) < distance(at.cleo, at.dan), 'the linked pair should be the closest');
 });
 
-test('whoever is behind the playing song drifts to the middle', () => {
-  const layout = nodes('ana', 'ben', 'cleo', 'dan', 'eva');
+/** How far out a node sits, in the map's three dimensions: 0 in the middle, about 1 at its edges. */
+function outwards(node, width, height) {
+  const ex = width / 2 - MARGIN_X;
+  return Math.hypot((node.x - width / 2) / ex, (node.y - height / 2) / (height / 2), (node.z ?? 0) / ex);
+}
+
+test('the map is drawn out towards its edges, not into a knot in its middle', () => {
+  const wide = { width: 1600, height: 900 };
+  const ids = ['ana', 'ben', 'cleo', 'dan', 'eva', 'finn', 'gus', 'hal'];
+  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
   const edges = [
-    { a: 'ana', b: 'ben', weight: 1 },
+    { a: 'ana', b: 'ben', weight: 2 },
     { a: 'ben', b: 'cleo', weight: 1 },
-    { a: 'cleo', b: 'dan', weight: 1 },
+    { a: 'dan', b: 'eva', weight: 2 },
+    { a: 'eva', b: 'finn', weight: 1 },
+  ];
+
+  settle(layout, edges, wide.width, wide.height, 3000);
+
+  for (const node of layout) {
+    const out = outwards(node, wide.width, wide.height);
+    assert.ok(out > 0.5, `${node.id} sits only ${out.toFixed(2)} of the way out`);
+  }
+});
+
+test('people without a link float out along the border', () => {
+  const wide = { width: 1600, height: 900 };
+  const layout = ['gus', 'hal', 'ivy'].map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
+
+  settle(layout, [], wide.width, wide.height, 3000);
+
+  for (const node of layout) {
+    const out = outwards(node, wide.width, wide.height);
+    assert.ok(out > 0.8, `${node.id} sits only ${out.toFixed(2)} of the way out`);
+  }
+});
+
+test('whoever asked for the playing song holds the middle while the rest spread round them', () => {
+  const wide = { width: 1600, height: 900 };
+  const ids = ['ana', 'ben', 'cleo', 'dan', 'eva'];
+  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
+  const centre = layout.find((node) => node.id === 'ana');
+  centre.centre = true;
+  centre.glow = true;
+  const edges = [
+    { a: 'ana', b: 'ben', weight: 2 },
+    { a: 'ana', b: 'cleo', weight: 1 },
     { a: 'dan', b: 'eva', weight: 1 },
   ];
-  layout.find((node) => node.id === 'eva').glow = true;
 
-  settle(layout, edges, WIDTH, HEIGHT);
+  settle(layout, edges, wide.width, wide.height, 3000);
 
-  // The middle of the drawing: in depth eva is pulled to the front instead
-  // (see the next tests), so this compares across the screen only.
-  const flat = (node) => Math.hypot(node.x - WIDTH / 2, node.y - HEIGHT / 2);
-  const eva = layout.find((node) => node.id === 'eva');
   for (const node of layout) {
-    if (node !== eva) assert.ok(flat(eva) <= flat(node), `eva should be nearer the middle than ${node.id}`);
+    if (node !== centre) assert.ok(outwards(node, wide.width, wide.height) > 0.3, `${node.id} crowds the middle`);
   }
+
+  // Drawn in the middle of the screen, and nearer the camera than anyone.
+  const shownCentre = projected(centre, 0, wide.width, wide.height);
+  assert.ok(Math.hypot(shownCentre.x - wide.width / 2, shownCentre.y - wide.height / 2) < 30, 'ana is drawn off the middle');
+  for (const node of layout) {
+    if (node !== centre) assert.ok(projected(node, 0, wide.width, wide.height).depth < shownCentre.depth, `${node.id} is nearer than ana`);
+  }
+
+  // Turned, the map keeps them there: their place follows the camera.
+  for (let i = 0; i < 400; i++) step(layout, edges, wide.width, wide.height, 2);
+  const turned = projected(centre, 2, wide.width, wide.height);
+  assert.ok(Math.hypot(turned.x - wide.width / 2, turned.y - wide.height / 2) < 30, 'after a turn ana is drawn off the middle');
 });
 
 test('nobody leaves the drawing, name and all', () => {
@@ -86,13 +134,15 @@ test('the layout settles', () => {
   assert.ok(steps < 2000, 'it should come to rest');
 });
 
-test('a crew name needs two of its members on screen and sits above them', () => {
-  const layout = nodes('ana', 'ben');
+test('a crew name needs two of its members on screen and sits in their middle', () => {
+  const layout = [
+    { id: 'ana', x: 100, y: 100 },
+    { id: 'ben', x: 200, y: 140 },
+    { id: 'cleo', x: 150, y: 180 },
+  ];
 
   assert.equal(crewLabelAt(layout, ['ana', 'zoe']), null);
-
-  const label = crewLabelAt(layout, ['ana', 'ben']);
-  assert.ok(label.y < Math.min(layout[0].y, layout[1].y), 'the name should sit above both dots');
+  assert.deepEqual(crewLabelAt(layout, ['ana', 'ben', 'cleo']), { x: 150, y: 140 });
 });
 
 test('a crew keeps its color, and nobody without a crew gets one', () => {
@@ -171,7 +221,8 @@ test('the graph and the people list get the same colours whatever order they lis
 test('whoever is behind the playing song comes to the front', () => {
   const layout = nodes('ana', 'ben', 'cleo');
   layout[0].glow = true;
-  settle(layout, [{ a: 'ana', b: 'ben', weight: 1 }], WIDTH, HEIGHT, 2000);
+  settle(layout, [{ a: 'ana', b: 'ben', weight: 1 }, { a: 'ben', b: 'cleo', weight: 1 }], WIDTH, HEIGHT, 2000);
+  // Nearer the camera (at turn 0, the camera looks along z) than the people it is linked to.
   assert.ok(layout[0].z > layout[1].z && layout[0].z > layout[2].z, `the glowing one is at z ${layout[0].z}, not in front`);
 });
 
@@ -379,4 +430,28 @@ test('people are drawn by the room each one has', () => {
   // Not measured yet, or nobody there: no change.
   assert.equal(fitScale(0, 0, 5), 1);
   assert.equal(fitScale(1920, 1080, 0), FIT_MAX);
+});
+
+test("the requester's group circles them instead of leaning off to one side", () => {
+  const wide = { width: 1600, height: 900 };
+  const ids = ['req', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'x1', 'x2', 'x3'];
+  const layout = ids.map((id) => ({ id, ...seedPosition(id, wide.width, wide.height), vx: 0, vy: 0 }));
+  const centre = layout[0];
+  centre.centre = true;
+  const group = layout.slice(1, 7);
+  for (const node of group) node.front = true;
+  const edges = group.map((node) => ({ a: 'req', b: node.id, weight: 2 }));
+
+  for (let i = 0; i < 1500; i++) step(layout, edges, wide.width, wide.height, 0.4);
+
+  // Drawn round the middle of the screen, not off to one side: their average
+  // sits near the requester, and they reach round more than half of it.
+  const shown = group.map((node) => projected(node, 0.4, wide.width, wide.height));
+  const mean = shown.reduce((sum, p) => ({ x: sum.x + p.x / shown.length, y: sum.y + p.y / shown.length }), { x: 0, y: 0 });
+  const off = Math.hypot(mean.x - wide.width / 2, mean.y - wide.height / 2);
+  assert.ok(off < 120, `the group's middle is ${Math.round(off)} px off the requester`);
+
+  const angles = shown.map((p) => Math.atan2(p.y - wide.height / 2, p.x - wide.width / 2)).sort((a, b) => a - b);
+  const gaps = angles.map((a, i) => (i ? a - angles[i - 1] : a + 2 * Math.PI - angles.at(-1)));
+  assert.ok(Math.max(...gaps) < Math.PI, `the group leaves a gap of ${Math.round((Math.max(...gaps) * 180) / Math.PI)}° round the requester`);
 });
