@@ -1,11 +1,21 @@
 <script>
   // Above the composer: who you dance with, the people the big screen joins
   // you to with a line. Tapping one writes to them privately, so a line on
-  // the wall can turn into a conversation.
+  // the wall can turn into a conversation. Each chip wears the person's
+  // labels as on the big screen: pronouns before the name, the rest after.
   import { dancing } from './dancing.svelte.js';
+  import { pronounOf } from './tags.js';
+  import TagChips from './TagChips.svelte';
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
 </script>
+
+{#snippet who(user)}
+  {@const pronoun = pronounOf(user.tags ?? [])}
+  {#if pronoun}<span class="pronoun" title={t(`tag.${pronoun.code}`)}>{pronoun.emoji}</span>{/if}
+  <span>{user.name}</span>
+  <TagChips codes={(user.tags ?? []).filter((code) => code !== pronoun?.code)} />
+{/snippet}
 
 {#if dancing.people.length > 0}
   <div class="dancing">
@@ -20,10 +30,10 @@
               class:away={user.away}
               aria-label={t('dancing.write', { name: user.name })}
               title={t('dancing.write', { name: user.name })}
-              onclick={() => room.startPrivate(user)}>{user.name}</button
+              onclick={() => room.startPrivate(user)}>{@render who(user)}</button
             >
           {:else}
-            <span class="chip" class:away={user.away}>{user.name}</span>
+            <span class="chip" class:away={user.away}>{@render who(user)}</span>
           {/if}
         </li>
       {/each}
@@ -58,7 +68,9 @@
 
   button,
   .chip {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
     white-space: nowrap;
     padding: 0.15rem 0.6rem;
     border-radius: 999px;
