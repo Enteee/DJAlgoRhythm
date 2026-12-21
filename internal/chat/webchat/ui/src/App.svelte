@@ -18,7 +18,6 @@
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
-  import { markBackground } from './lib/mark.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { fade } from 'svelte/transition';
 
@@ -454,9 +453,8 @@
 
   <LanguagePicker />
 
-  <!-- You: your face, your name in your own mark (the gradient it is written
-       in on the big screen, so you can find yourself there; it follows your
-       ID, not your name). Opens your profile: name, drawing and labels. -->
+  <!-- You: your face and your name. Opens your profile: name, drawing and
+       labels. -->
   {#if room.canInteract}
     <button
       type="button"
@@ -468,9 +466,7 @@
       {#if room.self?.named}
         <Avatar userId={room.self.id} name={room.self.name} drawing={room.drawings[room.self.id]} size="1.3rem" />
       {/if}
-      <span class:mark={!!room.self} style:background-image={room.self ? markBackground(room.self.id) : null}
-        >{room.self?.name ?? t('bar.namePending')}</span
-      >
+      <span class:name={!!room.self}>{room.self?.name ?? t('bar.namePending')}</span>
       {#if room.isAdmin}<span class="admin">{t('bar.adminBadge')}</span>{/if}
     </button>
   {/if}
@@ -851,9 +847,7 @@
     padding-inline: 0.55rem;
   }
 
-  .mark {
-    background-clip: text;
-    color: transparent;
+  .chip.me .name {
     font-weight: 700;
   }
 

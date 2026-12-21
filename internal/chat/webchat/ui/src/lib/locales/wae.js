@@ -162,6 +162,8 @@ export default {
   'people.open': 'Wer isch da',
   'people.close': 'Lischta zuämachu',
   'people.you': '(dü)',
+  'people.noCrew': 'In kei Crew',
+  'people.crewUnnamed': 'Crew {number}',
   'people.viaLink': 'Iber dä Admin-Link cho',
   'people.makeAdmin': 'Zum Admin machu',
   'people.removeAdmin': 'Admin wägnä',

@@ -8,7 +8,7 @@
 // between kicks the beat runs on at that tempo, so a missed kick does not
 // stop anyone. Without music it idles at DEFAULT_BEAT_MS. Every few bars
 // someone turns to a new heading on their own beat and holds it, sometimes
-// with a spin, and their name swings round them on a beat of its own (turnOf).
+// with a spin (turnOf).
 
 /** The beat when no kick has said otherwise: 120 bpm. */
 export const DEFAULT_BEAT_MS = 500;
@@ -88,8 +88,10 @@ const WIGGLE_STEP = 15;
 /** How much a kick squashes a dot flat (and the landing after a hop), and pops it bigger. */
 const SQUASH = 0.4;
 const POP = 0.45;
-/** How far the highs shiver someone, in px. */
-const SHIVER = 4;
+/** How far the highs shimmer someone, in local px (times their size on the wall). */
+const SHIVER = 1.2;
+/** How fast the shimmer goes, radians per ms: a few times a second, not a tremble. */
+const SHIVER_RATE = 0.018;
 /** The most of a beat someone is late by, so a crowd is not a drill team. */
 const LATE = 0.12;
 
@@ -151,7 +153,7 @@ export function turnOf(seed, t, amount, flourish) {
 }
 
 /** No movement at all. */
-export const STILL = Object.freeze({ dx: 0, dy: 0, tilt: 0, nameTurn: 0, sx: 1, sy: 1 });
+export const STILL = Object.freeze({ dx: 0, dy: 0, tilt: 0, sx: 1, sy: 1 });
 
 /**
  * Someone's pose this frame.
@@ -201,14 +203,13 @@ export function poseOf(seed, beats, { kick, bass, high, now }, amount) {
   const squash = SQUASH * kick * Math.min(1, amount) - stretch;
   // And bigger on it, all over.
   const pop = 1 + POP * kick * Math.min(1, amount);
-  // The highs: a fast shiver, different for everyone.
+  // The highs: a gentle shimmer, different for everyone.
   const shake = SHIVER * high * amount;
-  dx += shake * Math.sin(now * 0.09 + seed);
-  dy += shake * Math.sin(now * 0.11 + seed * 1.7);
+  dx += shake * Math.sin(now * SHIVER_RATE + seed);
+  dy += shake * Math.sin(now * SHIVER_RATE * 1.3 + seed * 1.7);
 
-  // Their heading, and their name's swing round them: each on its own beat.
+  // Their heading, on their own beat.
   const body = turnOf(seed, t, amount, 2);
-  const nameTurn = turnOf(mix(seed, 0x6e616d65), t, amount, 3);
 
-  return { dx, dy, tilt: tilt + body, nameTurn, sx: pop * (1 + squash), sy: pop * (1 - squash) };
+  return { dx, dy, tilt: tilt + body, sx: pop * (1 + squash), sy: pop * (1 - squash) };
 }

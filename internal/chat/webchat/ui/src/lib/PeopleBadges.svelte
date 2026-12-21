@@ -2,7 +2,7 @@
   // Who is here, on the big screen: a chip per person with their crew's
   // color, their pronouns, their name, and after it their labels and badges
   // (behind the playing song) in turn. The awards (trendsetter, taste twins, the
-  // bridge, top upvoter, top downvoter) are the line under the heading, each
+  // bridge, top upvoter, top downvoter) are the line over the list, each
   // with its emoji and its holders drawn as their chips. Read-only, like all
   // of the wall.
   import { fade } from 'svelte/transition';
@@ -45,7 +45,7 @@
   // The same as the constellation: a crew's colour only for who is tied to it here.
   const crewOf = $derived(crewMembership(taste, online));
   // While a crew's song plays the list is that crew alone, the requester at
-  // its head, under the crew's name; the wall shows only them too. Otherwise
+  // its head; the wall shows only them too. Otherwise
   // everyone, whoever has a badge first. Then the list takes turns when not
   // all fit. The award holders need no place of their own: the award line
   // draws them as their chips.
@@ -59,14 +59,6 @@
   const listed = $derived(centred.length ? people.filter((person) => centred.includes(person.id)) : people);
   /** With a crew in the middle, everyone else: one chip, so the list still adds up to the room. */
   const outside = $derived(people.length - listed.length);
-  // Its name, over the list it heads, in its colour: the wall leaves it off
-  // the constellation, where it sat on top of the requester.
-  const centredName = $derived.by(() => {
-    if (!centred.length) return null;
-    const id = crewOf.get(centred[0]);
-    const name = (taste?.crews ?? []).find((crew) => crew.id === id)?.name;
-    return name ? { id, name } : null;
-  });
   const rankOf = (person) => {
     const place = centred.indexOf(person.id);
     if (place >= 0) return place - centred.length;
@@ -212,17 +204,6 @@
       {/key}
     </div>
   {/if}
-  <!-- One heading over the list: the centred crew's name while there is
-       one, else how many are here. -->
-  {#if centredName}
-    {#key `${centredName.id}:${centredName.name}`}
-      <div class="crew-name" style:color={colors.get(centredName.id) ?? crewColor(centredName.id)} in:fade={{ duration: CROSSFADE_MS }}>
-        {centredName.name}
-      </div>
-    {/key}
-  {:else}
-    <strong class="online" in:fade={{ duration: CROSSFADE_MS }}>{t('screen.online', { count: here })}</strong>
-  {/if}
   <div class="list" bind:this={list} {@attach watched}>
     <ul>
       {#each shown as person (person.id)}
@@ -253,8 +234,9 @@
 
 <style>
   /* No veil: each name is a chip of its own, and the constellation shows
-     around them. The heading and the award line sit on the open background
-     and bring their own shadow. */
+     around them. The award line sits on the open background and brings its
+     own shadow. No heading: the crew a chip belongs to is its colour dot, and
+     how many are here is a chip on the phone. */
   .people {
     /* Whatever height the column has left under the code is the list's. */
     flex: 1 1 0;
@@ -265,14 +247,6 @@
     gap: 0.5rem;
     min-height: 0;
     overflow: hidden;
-  }
-
-  /* In the crew name's place, the same size, so the list does not jump when
-     one replaces the other. */
-  .online {
-    color: var(--accent);
-    font-size: 1.15rem;
-    line-height: 1.2;
   }
 
   .list {
@@ -345,15 +319,6 @@
   .awards p {
     margin: 0;
     line-height: 1.7;
-  }
-
-  /* The centred crew's name, over its members at the head of the list. */
-  .crew-name {
-    font-weight: 800;
-    font-style: italic;
-    font-size: 1.15rem;
-    letter-spacing: 0.02em;
-    line-height: 1.2;
   }
 
   /* A chip in the sentence: the same as in the list, a touch tighter, and

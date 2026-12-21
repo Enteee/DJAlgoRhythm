@@ -1,10 +1,8 @@
 <script>
   // One person's profile, from the people list: their drawing large, their
-  // name in their own mark, every label written out, and what you can do
-  // with them. ‹ › step through everyone in the list. All of it is public.
+  // name, every label written out, and what you can do with them. ‹ › step through everyone in the list. All of it is public.
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
-  import { markBackground } from './mark.js';
   import Avatar from './Avatar.svelte';
   import TagChips from './TagChips.svelte';
 
@@ -41,7 +39,7 @@
     </div>
 
     <h3>
-      <span class="mark" style:background-image={markBackground(person.id)}>{person.name}</span>
+      <span class="name">{person.name}</span>
       {#if isSelf}<span class="you">{t('people.you')}</span>{/if}
     </h3>
     {#if person.away}<p class="dim">{t('people.away')}</p>{/if}
@@ -119,9 +117,7 @@
     font-size: 1.25rem;
   }
 
-  .mark {
-    background-clip: text;
-    color: transparent;
+  .name {
     font-weight: 800;
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { accentOf, roamTarget, spinOf, backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, crewLabelAt, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
+import { accentOf, cardBetween, cardSide, CARD_FILL, pairRoomNeeded, cameraFor, reachOf, roamTarget, spinOf, backbone, BACKBONE_PER_PERSON, dislikes, fitScale, FIT_MAX, FIT_MIN, crewColor, crewColors, crewHues, hueOf, edgeKey, projected, step, turned, MARGIN_X, newEdges, seedPosition, settle } from './constellation.js';
 
 const WIDTH = 400;
 const HEIGHT = 300;
@@ -90,17 +90,6 @@ test('the layout settles', () => {
   const steps = settle(layout, [{ a: 'ana', b: 'ben', weight: 1 }], WIDTH, HEIGHT, 2000);
 
   assert.ok(steps < 2000, 'it should come to rest');
-});
-
-test('a crew name needs two of its members on screen and sits in their middle', () => {
-  const layout = [
-    { id: 'ana', x: 100, y: 100 },
-    { id: 'ben', x: 200, y: 140 },
-    { id: 'cleo', x: 150, y: 180 },
-  ];
-
-  assert.equal(crewLabelAt(layout, ['ana', 'zoe']), null);
-  assert.deepEqual(crewLabelAt(layout, ['ana', 'ben', 'cleo']), { x: 150, y: 140 });
 });
 
 test('a crew keeps its color, and nobody without a crew gets one', () => {
@@ -461,4 +450,92 @@ test('a couple turns one way, then the other, at its own time', () => {
   const others = [];
   for (let t = 0; t < 120_000; t += 500) others.push(spinOf('cleo|dan', t));
   assert.notDeepEqual(ways, others);
+});
+
+test('the fuller the room, the deeper it gets, so the one in front can be read', () => {
+  const room = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, ...seedPosition(`p${i}`, WIDTH, HEIGHT) }));
+  const reach = reachOf(room, WIDTH, HEIGHT);
+  const nearestAt = (camera) => Math.max(...room.map((node) => projected(node, 0, WIDTH, HEIGHT, 1, reach, camera).depth));
+
+  const few = cameraFor(room, 0, WIDTH, HEIGHT, reach, 0.8);
+  const crowd = cameraFor(room, 0, WIDTH, HEIGHT, reach, 2);
+  assert.ok(crowd < few, `a crowd's camera ${crowd} is nearer than a few people's ${few}`);
+  assert.ok(Math.abs(nearestAt(crowd) - 2) < 0.05 || crowd === 0.9, `nearest at ${nearestAt(crowd)}`);
+});
+
+test("the playing song's requester holds the middle while everyone else roams", () => {
+  const W = 1600;
+  const H = 900;
+  const room = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, ...seedPosition(`p${i}`, W, H), vx: 0, vy: 0 }));
+  const requester = room[7];
+  requester.centre = true;
+  requester.glow = true;
+  const pairs = [{ a: 'p7', b: 'p8', weight: 1 }, { a: 'p1', b: 'p2', weight: 1 }];
+  let furthest = 0;
+  for (let f = 0; f < 60 * 120; f++) {
+    step(room, pairs, W, H, 0, f * 16.7);
+    if (f > 60 * 20) furthest = Math.max(furthest, Math.hypot(requester.x - W / 2, requester.y - H / 2));
+  }
+  assert.ok(furthest < 0.25 * H, `the requester strayed ${Math.round(furthest)} px from the middle`);
+});
+
+test('a song card fits in the gap between the two dancers, centred in it', () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 100, y: 0 };
+
+  // Plenty of room: the size it wants, in the middle of the gap.
+  const roomy = cardBetween(a, b, 10, 10, 30);
+  assert.equal(roomy.size, 30);
+  assert.equal(roomy.x, 50);
+
+  // Close together: never more than the gap between the dots.
+  const close = cardBetween(a, b, 30, 30, 80);
+  assert.ok(close.size <= 100 - 30 - 30, `card ${close.size} is bigger than the gap`);
+  assert.ok(close.x - close.size / 2 >= 30 && close.x + close.size / 2 <= 70, 'the card overlaps a dot');
+
+  // A big dot and a small one: centred in the gap, not on the midpoint.
+  const lopsided = cardBetween(a, b, 40, 10, 100);
+  assert.equal(lopsided.x, 40 + (100 - 40 - 10) / 2);
+  assert.ok(lopsided.x - lopsided.size / 2 >= 40 && lopsided.x + lopsided.size / 2 <= 90);
+
+  // Along any direction, not only the x axis.
+  const slanted = cardBetween({ x: 0, y: 0 }, { x: 60, y: 80 }, 20, 20, 200);
+  assert.ok(slanted.size <= 100 - 40);
+
+  // Touching or overlapping: no card at all.
+  assert.equal(cardBetween(a, b, 50, 50, 30).size, 0);
+  assert.equal(cardBetween(a, b, 70, 60, 30).size, 0);
+  assert.equal(cardBetween(a, a, 5, 5, 30).size, 0);
+});
+
+test('partners are told how far apart to keep for their cover', () => {
+  // Drawn twice as far apart as laid out: half the screen distance it takes.
+  const needed = pairRoomNeeded({ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 0, y: 0 }, { x: 100, y: 0 }, 20, 20, 45);
+  assert.equal(needed, (20 + 20 + 45 / CARD_FILL) / 2);
+
+  // Nothing to go on when they are on top of each other.
+  assert.equal(pairRoomNeeded({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, 20, 20, 45), 0);
+});
+
+test('the layout keeps partners as far apart as their cover needs', () => {
+  const width = 1600;
+  const height = 900;
+  // A couple on top of each other, at different depths.
+  const nodes = [
+    { id: 'a', x: 800, y: 450, z: -60, vx: 0, vy: 0 },
+    { id: 'b', x: 802, y: 451, z: 60, vx: 0, vy: 0 },
+  ];
+  const edges = [{ a: 'a', b: 'b', weight: 1, minLength: 260 }];
+  for (let i = 0; i < 400; i++) step(nodes, edges, width, height, 0, 1000 + i * 16);
+
+  const [a, b] = nodes;
+  const apart = Math.hypot(b.x - a.x, b.y - a.y);
+  assert.ok(apart >= 260 * 0.95, `only ${apart.toFixed(1)} apart, want 260`);
+  assert.ok(Math.abs(b.z - a.z) < 30, `still ${Math.abs(b.z - a.z).toFixed(1)} apart in depth`);
+});
+
+test('a song card is never bigger than the smaller of the two dots', () => {
+  assert.equal(cardSide(20, 20), 40);
+  assert.equal(cardSide(30, 8), 16);
+  assert.ok(cardBetween({ x: 0, y: 0 }, { x: 500, y: 0 }, 30, 8, cardSide(30, 8)).size <= 2 * 8);
 });

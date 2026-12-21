@@ -3,10 +3,8 @@ import test from 'node:test';
 
 import {
   approach,
-  boxGradientLine,
   Fader,
   flashColor,
-  layoutRuns,
   mixColor,
   parseColor,
   shudderColor,
@@ -65,34 +63,3 @@ test('things fade in, keep being drawn while they fade out, then go', () => {
   assert.equal(new Fader(0).update(new Map([['b', 1]]), 16)[0].alpha, 1);
 });
 
-test('a name and its emoji are centred together', () => {
-  const measure = (text, size) => [...text].length * size;
-  const { width, runs } = layoutRuns(
-    [
-      { text: '🎂 ', size: 7, kind: 'emoji' },
-      { text: 'Mia', size: 10, kind: 'name' },
-    ],
-    measure,
-  );
-  assert.equal(width, 44);
-  assert.equal(runs[0].x, -22);
-  assert.equal(runs[1].x, -8);
-});
-
-test('a name gradient follows the box it fills, stretched like the SVG', () => {
-  // Horizontal: from the left edge to the right one, through the middle.
-  assert.deepEqual(boxGradientLine(0, 0, 100, 20, 0), { x0: 0, y0: 10, x1: 100, y1: 10 });
-  // Turned a quarter: top to bottom.
-  const down = boxGradientLine(0, 0, 100, 20, 90);
-  close(down.x0, 50, 1e-9);
-  close(down.y0, 0, 1e-9);
-  close(down.y1, 20, 1e-9);
-  // 45° in a wide box: the colour follows the box's corners, not the true angle.
-  const diagonal = boxGradientLine(0, 0, 100, 20, 45);
-  const t = (x, y) =>
-    ((x - diagonal.x0) * (diagonal.x1 - diagonal.x0) + (y - diagonal.y0) * (diagonal.y1 - diagonal.y0)) /
-    ((diagonal.x1 - diagonal.x0) ** 2 + (diagonal.y1 - diagonal.y0) ** 2);
-  close(t(50, 10), 0.5, 1e-9);
-  close(t(100, 20), t(100, 20), 1e-9);
-  close(t(100, 0), t(0, 20), 1e-9);
-});

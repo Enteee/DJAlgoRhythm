@@ -35,7 +35,7 @@ const REST_SHRINK = 0.25;
  * close, as a share of the map's depth.
  */
 const GLOW_PULL = 0.03;
-const GROUP_FRONT = 0.55;
+const GROUP_FRONT = 0.7;
 /**
  * Partners (two people whose one link is to each other) circle each other
  * round the point between them, in the wall's own plane, so the turning is
@@ -68,11 +68,22 @@ const PAIR_SPREAD = 8;
  * pace (radians per second, varied per couple), ROAM_PULL how closely the
  * couple follows it.
  */
-const ROAM_REACH = 0.6;
+const ROAM_REACH = 1;
 const ROAM_SPEED = 0.16;
 const ROAM_PULL = 0.006;
-/** How far back (a share of the map's depth) the wandering goes. */
-const ROAM_BACK = -0.9;
+/**
+ * How hard the playing song's requester (node.centre), with their partner, is
+ * pulled to the middle of the wall instead of roaming: the others roam round
+ * them.
+ */
+const CENTRE_PULL = 0.03;
+/**
+ * How far back and how far forward (shares of the map's depth) the wandering
+ * goes: deep enough that a crowd has a back row, and far enough forward that
+ * everyone comes up to the front now and then, big enough to read.
+ */
+const ROAM_BACK = -0.75;
+const ROAM_FRONT = 0.75;
 /** Where new people appear, as a share of the way from the middle to the edges. */
 const SEED_RADIUS = 0.6;
 /** Velocity kept per step. */
@@ -267,7 +278,7 @@ export function seedPosition(id, width, height) {
 
   // On an ellipsoid the shape of the drawing, not a ring: a second angle from
   // the ID tilts each seed out of its plane, so the map starts as deep as wide.
-  const lift = (((hash(`${id}/z`) % 180) - 90) * Math.PI) / 180;
+  const lift = (((scramble(hash(`${id}/z`)) % 180) - 90) * Math.PI) / 180;
 
   return {
     x: width / 2 + Math.cos(angle) * Math.cos(lift) * extent.x * SEED_RADIUS,
@@ -398,7 +409,8 @@ function springs(byId, edges, scale) {
     if (!a || !b) continue;
 
     const weight = Math.min(edge.weight, MAX_SPRING_WEIGHT);
-    const rest = (REST_LENGTH * scale) / (1 + REST_SHRINK * (weight - 1));
+    // Never shorter than the room the pair needs for its song's cover (pairRoom).
+    const rest = Math.max((REST_LENGTH * scale) / (1 + REST_SHRINK * (weight - 1)), edge.minLength ?? 0);
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dz = b.z - a.z;
@@ -433,6 +445,14 @@ function anchor(nodes, linked, width, height, angle) {
   }
 }
 
+/** A hash with its bits mixed (murmur3's finalizer), so close inputs give unrelated outputs. */
+export function scramble(value) {
+  let h = value >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /**
  * Where a couple's wandering point is at a moment: see ROAM_REACH. In depth
  * it stays behind where the playing song's supporters come to (GROUP_FRONT),
@@ -442,7 +462,10 @@ export function roamTarget(key, now, width, height) {
   const extent = extentOf(width, height);
   const h = hash(key);
   const wave = (salt) => {
-    const k = hash(`${key}/${salt}`);
+    // Scrambled: hash() of two keys that differ in their last characters
+    // differs by a few tens, which gave x and y the same frequency and phase
+    // and sent every couple along one diagonal.
+    const k = scramble(hash(`${key}/${salt}`));
     const fast = ROAM_SPEED * (0.55 + (k % 1000) / 1000);
     const slow = ROAM_SPEED * (0.25 + ((k >> 10) % 1000) / 2000);
     const t = now / 1000;
@@ -451,14 +474,15 @@ export function roamTarget(key, now, width, height) {
   return {
     x: width / 2 + extent.x * ROAM_REACH * wave(`x${h % 7}`),
     y: height / 2 + extent.y * ROAM_REACH * wave(`y${h % 5}`),
-    z: extent.z * (ROAM_BACK + ((GROUP_FRONT * 0.6 - ROAM_BACK) * (1 + wave(`z${h % 3}`))) / 2),
+    z: extent.z * (ROAM_BACK + ((ROAM_FRONT - ROAM_BACK) * (1 + wave(`z${h % 3}`))) / 2),
   };
 }
 
 /**
  * Lets every couple (or single dancer) roam the wall on its own: both
  * partners follow the couple's wandering point (roamTarget), so the couple
- * travels together while partners still circle each other (partners).
+ * travels together while partners still circle each other (partners). The
+ * playing song's requester and their partner hold the middle instead.
  */
 function roam(nodes, byId, edges, now, width, height) {
   const coupleOf = new Map();
@@ -475,8 +499,16 @@ function roam(nodes, byId, edges, now, width, height) {
     const couple = coupleOf.get(node.id) ?? { key: node.id, members: [node] };
     if (done.has(couple.key)) continue;
     done.add(couple.key);
-    const target = roamTarget(couple.key, now, width, height);
     const centre = centroid(couple.members);
+    // The requester's couple holds the middle of the wall; everyone else roams.
+    if (couple.members.some((member) => member.centre)) {
+      for (const member of couple.members) {
+        member.fx += (width / 2 - centre.x) * CENTRE_PULL;
+        member.fy += (height / 2 - centre.y) * CENTRE_PULL;
+      }
+      continue;
+    }
+    const target = roamTarget(couple.key, now, width, height);
     // The playing song's supporters roam across the wall only: their depth
     // is the pull to the front's.
     const glowing = couple.members.some((member) => member.glow);
@@ -494,6 +526,71 @@ export function spinOf(key, now) {
   const period = SPIN_MIN_MS * (1 + (k % 1000) / 1000);
   const phase = ((k >> 10) % 628) / 100;
   return Math.max(-1, Math.min(1, SPIN_FLAT * Math.sin((now / period) * 2 * Math.PI + phase)));
+}
+
+/** How hard partners closer than their room are pushed apart, per step. */
+const PAIR_ROOM_PUSH = 0.25;
+/** How hard partners are pulled to the same depth, so neither hides the other. */
+const PAIR_LEVEL = 0.05;
+
+/**
+ * Keeps dance partners far enough apart in the wall's plane for their song's
+ * cover to fit between them (edge.minLength, from pairRoomNeeded), and level
+ * in depth, so their gap on screen is their gap in the plane.
+ */
+function pairRoom(byId, edges) {
+  for (const edge of edges) {
+    const room = edge.minLength ?? 0;
+    const a = byId.get(edge.a);
+    const b = byId.get(edge.b);
+    if (!a || !b || !(room > 0)) continue;
+
+    const dz = (b.z ?? 0) - (a.z ?? 0);
+    a.fz += dz * PAIR_LEVEL;
+    b.fz -= dz * PAIR_LEVEL;
+
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let distance = Math.hypot(dx, dy);
+    if (distance >= room) continue;
+    if (distance < 1) {
+      // On top of each other: apart along a direction of their own.
+      const turn = (hash(edgeKey(edge.a, edge.b)) % 628) / 100;
+      dx = Math.cos(turn);
+      dy = Math.sin(turn);
+      distance = 1;
+    }
+
+    const push = (room - distance) * PAIR_ROOM_PUSH;
+    a.fx -= (dx / distance) * push;
+    a.fy -= (dy / distance) * push;
+    b.fx += (dx / distance) * push;
+    b.fy += (dy / distance) * push;
+  }
+}
+
+/**
+ * How far apart in the layout two partners have to be for their song's cover
+ * to fit between them on screen: both dots' drawn radii plus the cover's side
+ * with its margin (cardBetween), turned into layout units by how far apart
+ * they are drawn for how far apart they are laid out. 0 when that cannot be
+ * told (the two on top of each other).
+ *
+ * @param {{x: number, y: number}} screenA a as drawn
+ * @param {{x: number, y: number}} screenB b as drawn
+ * @param {{x: number, y: number}} layoutA a in the layout
+ * @param {{x: number, y: number}} layoutB b in the layout
+ * @param {number} radiusA a's dot as drawn
+ * @param {number} radiusB b's dot as drawn
+ * @param {number} card the cover's side as drawn
+ */
+export function pairRoomNeeded(screenA, screenB, layoutA, layoutB, radiusA, radiusB, card) {
+  const onScreen = Math.hypot(screenB.x - screenA.x, screenB.y - screenA.y);
+  const inLayout = Math.hypot(layoutB.x - layoutA.x, layoutB.y - layoutA.y);
+  if (!(onScreen > 1) || !(inLayout > 1)) return 0;
+
+  const needed = radiusA + radiusB + card / CARD_FILL;
+  return needed / (onScreen / inLayout);
 }
 
 /**
@@ -554,6 +651,7 @@ export function step(nodes, edges, width, height, angle = 0, now = 0) {
   repel(nodes, scale);
   spreadPairs(nodes, byId, edges, scale);
   springs(byId, edges, scale);
+  pairRoom(byId, edges);
   // Everyone roams on their own; the playing song's supporters still come
   // to the front. No crew huddles and no shell: they made one clump, and
   // the old swirl made everyone circle the middle together.
@@ -607,22 +705,6 @@ export function settle(nodes, edges, width, height, maxSteps = 400) {
 }
 
 /**
- * Where a crew's name goes: the middle of its members, as a large, faint
- * watermark drawn behind them (the stylesheet's .crew), so the crew reads as
- * a place with people round its name. Kept inside the drawing. Null with
- * fewer than two of them shown.
- */
-export function crewLabelAt(nodes, members) {
-  const ids = new Set(members);
-  const shown = nodes.filter((node) => ids.has(node.id));
-  if (shown.length < 2) return null;
-
-  const middle = centroid(shown);
-
-  return { x: middle.x, y: Math.max(middle.y, MARGIN_TOP) };
-}
-
-/**
  * Where a node is drawn when the whole map is turned by angle (radians)
  * about the middle. The turn is elliptical, in the drawing's own
  * proportions, so on a wide screen people sweep along its width instead of
@@ -646,12 +728,26 @@ export function turned(node, angle, width, height) {
   };
 }
 
-/** How far the camera is from the middle, in reaches of the map: nearer exaggerates the depth. */
-const CAMERA = 2.8;
+/**
+ * How far the camera is from the middle, in reaches of the map: nearer
+ * exaggerates the depth. cameraFor() moves it between CAMERA_NEAR and
+ * CAMERA_FAR so the person in front is big enough to read; CAMERA is where it
+ * stands without being told.
+ */
+const CAMERA = 1.7;
+const CAMERA_NEAR = 0.9;
+const CAMERA_FAR = 2.8;
+/**
+ * How much of the perspective goes into where someone is drawn, as a power of
+ * their depth (1 a true camera, 0 none). Size and dimming take all of it; the
+ * position little, so the back of the room does not shrink into the middle
+ * and the crowd spreads over the whole wall.
+ */
+const POSITION_PERSPECTIVE = 0.3;
 /** The nearest the camera may get to anything, in reaches, so nothing flies past it. */
-const NEAREST = 0.6;
+const NEAREST = 0.35;
 /** How far, in radians, the map leans towards the viewer, so its depth reads as depth. */
-const TILT = 0.45;
+const TILT = 0.2;
 /** How far the lean sways back and forth as the map turns. */
 const TILT_SWAY = 0.15;
 
@@ -674,27 +770,10 @@ export function reachOf(nodes, width, height) {
   return reach;
 }
 
-/**
- * Where a node is drawn when the map is turned by angle (radians) about its
- * vertical axis, leaning towards the viewer and seen in perspective from a
- * camera CAMERA reaches away. Distances keep their true proportions in all
- * three dimensions; whoever would still leave the drawing is held at its
- * edge. `depth` is the perspective scale (about 0.7 at the back of the map to
- * 1.6 at its front) to size and dim the node by; `zoom` brings the camera
- * closer, for the kick. Names stay upright, since only positions turn.
- *
- * @param {{x: number, y: number, z?: number}} node
- * @param {number} angle
- * @param {number} width
- * @param {number} height
- * @param {number} [zoom]
- * @param {number} [reach] from reachOf; defaults to the deepest the map may get
- */
-export function projected(node, angle, width, height, zoom = 1, reach = extentOf(width, height).z) {
-  const cx = width / 2;
-  const cy = height / 2;
-  const dx = node.x - cx;
-  const dy = node.y - cy;
+/** A node turned by angle about the map's vertical axis and leant towards the viewer: x, y and depth (towards the camera) from the middle. */
+function inCameraFrame(node, angle, width, height) {
+  const dx = node.x - width / 2;
+  const dy = node.y - height / 2;
   const dz = node.z ?? 0;
 
   // The turn, about the vertical axis.
@@ -705,13 +784,61 @@ export function projected(node, angle, width, height, zoom = 1, reach = extentOf
 
   // The lean, swaying with the turn (a function of the angle, so it never jumps).
   const tilt = TILT + TILT_SWAY * Math.sin(angle);
-  const y2 = dy * Math.cos(tilt) - z1 * Math.sin(tilt);
-  const z2 = dy * Math.sin(tilt) + z1 * Math.cos(tilt);
+  return {
+    x: x1,
+    y: dy * Math.cos(tilt) - z1 * Math.sin(tilt),
+    z: dy * Math.sin(tilt) + z1 * Math.cos(tilt),
+  };
+}
 
-  const camera = CAMERA * reach;
+/**
+ * Where to put the camera (in reaches, for projected) so that whoever is
+ * nearest it is drawn at perspective scale `want`: a crowd, drawn small,
+ * needs a deep room for the one in front to be big enough to read, and a
+ * few people need hardly any. Between CAMERA_NEAR and CAMERA_FAR, and never
+ * closer to anyone than NEAREST.
+ *
+ * @param {Array<{x: number, y: number, z?: number}>} nodes
+ * @param {number} angle
+ * @param {number} width
+ * @param {number} height
+ * @param {number} reach from reachOf
+ * @param {number} want the perspective scale wanted for the nearest
+ */
+export function cameraFor(nodes, angle, width, height, reach, want) {
+  let front = -Infinity;
+  for (const node of nodes) front = Math.max(front, inCameraFrame(node, angle, width, height).z / reach);
+  if (!Number.isFinite(front) || !(want > 1) || front <= 0) return want > 1 ? CAMERA_NEAR : CAMERA_FAR;
+
+  // depth = camera / (camera - front), solved for the camera.
+  const camera = (front * want) / (want - 1);
+  return Math.min(CAMERA_FAR, Math.max(CAMERA_NEAR, front + NEAREST, camera));
+}
+
+/**
+ * Where a node is drawn when the map is turned by angle (radians) about its
+ * vertical axis, leaning towards the viewer and seen in perspective from a
+ * camera CAMERA reaches away. Distances keep their true proportions in all
+ * three dimensions; whoever would still leave the drawing is held at its
+ * edge. `depth` is the perspective scale (about 0.6 at the back of the map to
+ * 2.4 at its front, from CAMERA; cameraFor picks one per room) to size and
+ * dim the node by; `zoom` brings the camera closer, for the kick.
+ *
+ * @param {{x: number, y: number, z?: number}} node
+ * @param {number} angle
+ * @param {number} width
+ * @param {number} height
+ * @param {number} [zoom]
+ * @param {number} [reach] from reachOf; defaults to the deepest the map may get
+ * @param {number} [distance] the camera's distance in reaches, from cameraFor
+ */
+export function projected(node, angle, width, height, zoom = 1, reach = extentOf(width, height).z, distance = CAMERA) {
+  const { x: x1, y: y2, z: z2 } = inCameraFrame(node, angle, width, height);
+  const camera = distance * reach;
   const depth = (zoom * camera) / Math.max(camera - z2, NEAREST * reach);
-  const x = cx + x1 * depth;
-  const y = cy + y2 * depth;
+  const spread = depth ** POSITION_PERSPECTIVE;
+  const x = width / 2 + x1 * spread;
+  const y = height / 2 + y2 * spread;
 
   return {
     ...node,
@@ -860,7 +987,7 @@ export function dislikes(previous, current) {
 export const FIT_SPACING = 340;
 /** How small and how large people get: a crowded wall stays readable, an empty one not cartoonish. */
 export const FIT_MIN = 0.45;
-export const FIT_MAX = 3;
+export const FIT_MAX = 2;
 
 /**
  * How big everyone's dot, drawing and name are drawn: by the room each
@@ -875,4 +1002,43 @@ export function fitScale(width, height, count) {
   if (!(width > 0) || !(height > 0)) return 1;
   const spacing = Math.sqrt((width * height) / Math.max(1, count));
   return Math.min(FIT_MAX, Math.max(FIT_MIN, spacing / FIT_SPACING));
+}
+
+/**
+ * The side a song's card would like between two dancers: never bigger than
+ * the smaller of the two dots, so the cover never outweighs either person.
+ *
+ * @param {number} radiusA a's dot as drawn
+ * @param {number} radiusB b's dot as drawn
+ */
+export function cardSide(radiusA, radiusB) {
+  return 2 * Math.min(radiusA, radiusB);
+}
+
+/** How much of the free gap between two dancers a song's card may fill. */
+export const CARD_FILL = 0.9;
+
+/**
+ * Where a song's card goes on the line between two dancers, and how big it
+ * is: `preferred` across, but never more than fits between the two dots (the
+ * distance between their centres less both radii), and centred in that gap,
+ * so a big dot and a small one do not push it onto either. The card is a
+ * square turned along the line, so its side is all it takes up along it.
+ * Size 0 when the dots touch or overlap: no room for a card.
+ *
+ * @param {{x: number, y: number}} a
+ * @param {{x: number, y: number}} b
+ * @param {number} radiusA a's dot as drawn
+ * @param {number} radiusB b's dot as drawn
+ * @param {number} preferred the side the card would like
+ */
+export function cardBetween(a, b, radiusA, radiusB, preferred) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const distance = Math.hypot(dx, dy);
+  const gap = distance - radiusA - radiusB;
+  if (!(gap > 0)) return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, size: 0 };
+
+  const along = (radiusA + gap / 2) / distance;
+  return { x: a.x + dx * along, y: a.y + dy * along, size: Math.min(preferred, gap * CARD_FILL) };
 }

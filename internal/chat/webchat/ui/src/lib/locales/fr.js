@@ -154,6 +154,8 @@ export default {
   'people.open': 'Qui est là',
   'people.close': 'Fermer la liste',
   'people.you': '(toi)',
+  'people.noCrew': 'Dans aucune crew',
+  'people.crewUnnamed': 'Crew {number}',
   'people.viaLink': 'Arrivé·e avec le lien admin',
   'people.makeAdmin': 'Nommer admin',
   'people.removeAdmin': 'Retirer admin',

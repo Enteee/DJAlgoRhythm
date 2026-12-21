@@ -1,11 +1,9 @@
 <script>
   // "Their song is playing": the big screen lays the person who asked for
   // the playing song over its cover: their drawing drawing itself in, then
-  // boiling gently, their name in their own mark, and their labels. Someone
-  // the screen cannot place (no user ID) gets a skeleton: a grey face and
-  // their name.
+  // boiling gently, their name in white, and their labels. Someone the screen
+  // cannot place (no user ID) gets a skeleton: a grey face and their name.
   import { t } from './i18n.svelte.js';
-  import { markBackground } from './mark.js';
   import Avatar from './Avatar.svelte';
   import TagChips from './TagChips.svelte';
 
@@ -17,9 +15,7 @@
   <Avatar {userId} {name} {drawing} size="min(11vh, 6.5rem)" animate wobble />
   <div class="who">
     <span class="label">{t('screen.theirSong')}</span>
-    <span class="name" class:plain={!userId} style:background-image={userId ? markBackground(userId) : null}
-      >{name}</span
-    >
+    <span class="name">{name}</span>
     <TagChips codes={tags} />
   </div>
 </div>
@@ -56,17 +52,10 @@
   .name {
     font-size: 1.5em;
     font-weight: 800;
-    background-clip: text;
-    color: transparent;
+    color: #fff;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    /* The track block's text shadow would show through the clipped text. */
-    text-shadow: none;
-  }
-
-  .name.plain {
-    color: #fff;
   }
 
   @keyframes rise {

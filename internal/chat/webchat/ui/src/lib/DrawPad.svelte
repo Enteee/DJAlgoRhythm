@@ -20,7 +20,7 @@
     toPath,
     WIDTHS,
   } from './drawing.js';
-  import { markOf } from './mark.js';
+  import { markColor } from './mark.js';
 
   let { strokes = $bindable([]), userId = '' } = $props();
 
@@ -31,8 +31,7 @@
   /** @type {SVGSVGElement | undefined} */
   let pad = $state();
 
-  const uid = $props.id();
-  const mark = $derived(markOf(userId));
+  const mark = $derived(markColor(userId));
   const full = $derived(strokes.length >= MAX_STROKES || pointCount(strokes) >= MAX_POINTS);
 
   /** A pointer position on the grid. */
@@ -64,7 +63,7 @@
   }
 
   function stroke(c) {
-    return c === 0 ? `url(#pad-mark-${uid})` : PENS[c];
+    return c === 0 ? mark : PENS[c];
   }
 </script>
 
@@ -80,20 +79,6 @@
     onpointerup={up}
     onpointercancel={up}
   >
-    <defs>
-      <linearGradient
-        id="pad-mark-{uid}"
-        gradientUnits="userSpaceOnUse"
-        x1="0"
-        y1="0"
-        x2={GRID}
-        y2="0"
-        gradientTransform="rotate({mark.angle - 90} {GRID / 2} {GRID / 2})"
-      >
-        <stop offset="0" stop-color={mark.from} />
-        <stop offset="1" stop-color={mark.to} />
-      </linearGradient>
-    </defs>
     <circle cx={GRID / 2} cy={GRID / 2} r={GRID / 2} fill={PAPER} />
     {#if strokes.length === 0 && !current}
       <!-- A head to start from; it is not part of the drawing. -->
@@ -122,7 +107,7 @@
           aria-label={index === 0 ? t('drawing.myColour') : t('drawing.pen', { number: index })}
           class="pen"
           class:on={pen === index}
-          style:background={index === 0 ? `linear-gradient(${mark.angle}deg, ${mark.from}, ${mark.to})` : color}
+          style:background={index === 0 ? mark : color}
           onclick={() => (pen = index)}
         ></button>
       {/each}

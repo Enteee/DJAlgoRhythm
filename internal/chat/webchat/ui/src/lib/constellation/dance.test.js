@@ -77,15 +77,6 @@ test('between turns the heading is one of the headings, held', () => {
   }
 });
 
-test('the name turns on its own, not with the body', () => {
-  let apart = 0;
-  for (let t = 0; t < 128; t += 0.25) {
-    const pose = poseOf(777, t, quiet, 1);
-    if (Math.abs(pose.nameTurn - turnOf(777, t - (((777 >> 3) % 8) / 8) * 0.12, 1, 4)) > 0.1) apart++;
-  }
-  assert.ok(apart > 0);
-});
-
 test('the calmer the mood, the less everyone dances', () => {
   const dinner = danceAmount(0.1);
   const christmas = danceAmount(0.3);

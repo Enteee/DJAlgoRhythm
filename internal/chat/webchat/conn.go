@@ -57,12 +57,17 @@ func newConnection(userID string, cancel context.CancelFunc) *connection {
 	}
 }
 
-// send queues an event. A client too slow to keep up loses updates rather than
-// stalling the whole room; it will resynchronise on reconnect.
+// send queues an event. A client too slow to keep up is disconnected rather
+// than stalling the whole room: its page reconnects and resynchronises from
+// hello. Only dropping the event, as this once did, left it showing a stale
+// room for good. Most state goes out only when it changes, so the big screen,
+// busy drawing while fifty guests joined and voted, missed one song change
+// and kept showing the old song until someone reloaded it.
 func (c *connection) send(event *serverEvent) {
 	select {
 	case c.out <- event:
 	default:
+		c.close()
 	}
 }
 

@@ -1,15 +1,14 @@
 // Finger-drawn avatars: strokes on a 256×256 grid, never pixels. The same
 // format and limits as the server (internal/chat/webchat/drawing.go):
 //   {"v":1,"s":[{"c":pen,"w":width,"p":[x0,y0,x1,y1,…]}]}
-// Pen 0 is the person's own mark (their gradient, mark.js); the others are
-// fixed colours.
+// Pen 0 is the person's own colour (mark.js); the others are fixed colours.
 
 export const VERSION = 1;
 export const GRID = 256;
 export const MAX_STROKES = 80;
 export const MAX_POINTS = 2000;
 
-/** The pens: 0 is "my mark", drawn in the person's gradient. */
+/** The pens: 0 is "my colour", drawn in the person's own colour (mark.js). */
 // Drawn on paper (PAPER), so every pen has to read on a light ground.
 export const PENS = [
   'mark',

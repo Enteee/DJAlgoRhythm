@@ -17,7 +17,7 @@ const (
 	drawingVersion = 1
 	// drawingGrid is the grid's size; points run from 0 to drawingGrid-1.
 	drawingGrid = 256
-	// drawingPens is how many pens there are; pen 0 is the person's mark.
+	// drawingPens is how many pens there are; pen 0 is the person's own color (ui/src/lib/mark.js).
 	drawingPens = 8
 	// drawingWidths is how many line widths there are.
 	drawingWidths = 2

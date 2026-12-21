@@ -153,6 +153,8 @@ export default {
   'people.open': 'Wer ist da',
   'people.close': 'Liste schliessen',
   'people.you': '(du)',
+  'people.noCrew': 'In keiner Crew',
+  'people.crewUnnamed': 'Crew {number}',
   'people.viaLink': 'Mit dem Admin-Link beigetreten',
   'people.makeAdmin': 'Zum Admin machen',
   'people.removeAdmin': 'Admin entziehen',

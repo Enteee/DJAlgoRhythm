@@ -323,19 +323,26 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   a requester's crew plays, the wall and the people list show only that crew; the link and glow colours
   come from the cover (`accentOf()`). The wall does not turn: every couple (and anyone without a
   partner) roams it on its own random path (`roam()`, `roamTarget()`), partners circling each
-  other, the playing song's supporters held in front. Everyone dances on the beat
+  other, the playing song's supporters held in front and its requester (the biggest on the wall)
+  holding the middle with their partner (`CENTRE_PULL`). Everyone dances on the beat
   (`constellation/dance.js`): a groove follows the kicks' tempo, each
   person has a move of their own (bob, sway, wiggle, pogo), every few bars turns to a new heading,
-  any way up, on their own beat and holds it (now and then with a spin) while their name turns round
-  them on a beat of its own, squashes on the kick and shivers with the highs, as much as the mood's
-  energy says (`danceAmount`): a dinner barely sways, full energy goes wild. A downvote that cuts a
-  visible link snaps it red, with the song's cover and 👎 at the break, and one that only weakens
+  any way up, on their own beat and holds it (now and then with a spin), squashes on the kick and
+  shimmers with the highs, as much as the mood's energy says (`danceAmount`): a dinner barely sways,
+  full energy goes wild. The wall shows no names or emoji, of people or crews: people are their
+  dot and their drawing, drawn big (`AVATAR_GROWTH`), and a crew is its colour. Names are in the
+  people lists, the chat and the cover profile; the phone's people list groups everyone under
+  their crew's name and colour (`PeoplePanel.svelte`). The
+  room is as deep as it takes for whoever is nearest to be drawn big enough to make out
+  (`cameraFor`, `READABLE_SCALE`), so a crowd gets a deep room; links taper with the depth. A
+  downvote that cuts a visible link snaps it red, with the song's cover and 👎 at the break, and one that only weakens
   it makes it shudder (`dislikes()`,
-  constellation.js); a dislike alone never draws a line. A new link flashes with its song's title
-  and cover; taste songs keep their cover URL (queuedb schema 5) and are announced to the cover
-  proxy. Crew names move on: a name is renewed when its crew's members or shared songs drift
+  constellation.js); a dislike alone never draws a line. A new link flashes with its song's cover,
+  centred on the line, turned along it and a little bigger than the two dots; taste songs keep
+  their cover URL (queuedb schema 5) and are announced to the cover proxy. Crew names move on: a
+  name is renewed when its crew's members or shared songs drift
   from those it was given for, or after 30 minutes, never within 10 (`renameDue`, taste.go), and
-  every naming call is told the names on the wall and the crew's former ones to avoid. Votes are
+  every naming call is told the names in use and the crew's former ones to avoid. Votes are
   recorded
   when a request leaves for Spotify, so an admin's removal leaves no trace. Presence keeps someone
   whose last connection closed for 15 minutes as `away` (`defaultPresenceGrace`, hub.go), so the
@@ -346,16 +353,17 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   public (chat, people list, big screen, and over the cover while their song plays). Labels come
   from one fixed catalog kept equal in `tags.go` and `tags.js` (a Go test compares them; words
   are `tag.<code>` in the catalogs): one per group, except the languages someone speaks (as
-  many as they like, shown as flags alone), and 🔕 also refuses private messages. A drawing is strokes on a
-  256×256 grid (pen 0 is the person's mark), never pixels; the server checks the bounds and keeps
+  many as they like, shown as flags alone), and 🔕 also refuses private messages. A drawing is
+  strokes on a 256×256 grid (pen 0 is the person's own colour, `markColor`; no gradient), never
+  pixels; the server checks the bounds and keeps
   a canonical copy, sends everyone's in hello and changes as `drawing` events (not in presence,
   which goes out on every join). An admin can remove a drawing, which locks that person's until
   restart. Labels and drawings are remembered with the name (queuedb schema 6)
 - **Big screen performance** - Everything on `/chat/screen` that moves runs from one frame loop
   (`ui/src/lib/frame.js`) and writes to the page itself (a canvas, a style) or to Svelte state only
   when what it shows changes; never `$state` per frame. The constellation is one canvas
-  (`lib/constellation/render.js`, pure helpers in `paint.js`): names, drawings, crew names and song
-  titles are sprites (ImageBitmaps) made once, and the frame loop reads a plain snapshot of the room
+  (`lib/constellation/render.js`, pure helpers in `paint.js`): drawings are sprites
+  (ImageBitmaps) made once, and the frame loop reads a plain snapshot of the room
   (`world` in `Constellation.svelte`), not reactive values. `make bench-screen` stages 120 made-up
   guests (`scripts/screenshots -guests`) and measures main-thread time per frame in headless
   Chromium on the GPU; headless costs ~8 ms of GPU per changing full-screen layer, so its frame rate

@@ -1,13 +1,13 @@
 <script>
   // Someone's face in the room: their finger drawing on a round piece of
-  // paper, or, without one, the first letter of their name on their own mark.
-  // Pen 0 draws in the person's mark, the same gradient as their name.
+  // paper, or, without one, the first letter of their name on their own
+  // colour (mark.js). Pen 0 draws in that colour.
   //
   // animate draws the strokes in one after the other (the big screen, the
   // first time a drawing appears); wobble makes the lines boil gently, like a
   // hand-drawn cartoon (the big screen only: it costs a filter per avatar).
   import { decode, GRID, PAPER, PENS, strokeLength, toPath, WIDTHS } from './drawing.js';
-  import { markOf } from './mark.js';
+  import { markColor } from './mark.js';
   import { onFrame } from './frame.js';
 
   let {
@@ -27,9 +27,9 @@
 
   const uid = $props.id();
   const strokes = $derived(decode(drawing));
-  // Nobody known (a skeleton): grey rather than some stranger's colours.
-  const SKELETON = { from: '#9aa3b2', to: '#5d6573', angle: 135 };
-  const mark = $derived(userId ? markOf(userId) : SKELETON);
+  // Nobody known (a skeleton): grey rather than some stranger's colour.
+  const SKELETON = '#7b8392';
+  const mark = $derived(userId ? markColor(userId) : SKELETON);
   const initial = $derived((name.trim()[0] ?? '?').toUpperCase());
 
   /** Seconds the draw-in spends per grid unit of line, and at most overall. */
@@ -82,18 +82,6 @@
   aria-hidden={title ? undefined : 'true'}
 >
   <defs>
-    <linearGradient
-      id="mark-{uid}"
-      gradientUnits="userSpaceOnUse"
-      x1="0"
-      y1="0"
-      x2={GRID}
-      y2="0"
-      gradientTransform="rotate({mark.angle - 90} {GRID / 2} {GRID / 2})"
-    >
-      <stop offset="0" stop-color={mark.from} />
-      <stop offset="1" stop-color={mark.to} />
-    </linearGradient>
     <clipPath id="round-{uid}">
       <circle cx={GRID / 2} cy={GRID / 2} r={GRID / 2} />
     </clipPath>
@@ -123,7 +111,7 @@
           <path
             d={toPath(stroke.p)}
             fill="none"
-            stroke={stroke.c === 0 ? `url(#mark-${uid})` : PENS[stroke.c]}
+            stroke={stroke.c === 0 ? mark : PENS[stroke.c]}
             stroke-width={WIDTHS[stroke.w]}
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -136,7 +124,7 @@
       </g>
     </g>
   {:else}
-    <circle cx={GRID / 2} cy={GRID / 2} r={GRID / 2} fill="url(#mark-{uid})" />
+    <circle cx={GRID / 2} cy={GRID / 2} r={GRID / 2} fill={mark} />
     <text x={GRID / 2} y={GRID / 2} class="initial">{initial}</text>
   {/if}
 </svg>

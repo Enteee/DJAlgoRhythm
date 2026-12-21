@@ -178,6 +178,8 @@ export default {
   'people.open': 'Who is here',
   'people.close': 'Close the people list',
   'people.you': '(you)',
+  'people.noCrew': 'Not in a crew',
+  'people.crewUnnamed': 'Crew {number}',
   'people.viaLink': 'Joined with the admin link',
   'people.makeAdmin': 'Make admin',
   'people.removeAdmin': 'Remove admin',
