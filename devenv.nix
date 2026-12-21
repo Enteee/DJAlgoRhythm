@@ -119,6 +119,9 @@ in
       # AI
       claude-code
 
+      # Code intelligence for the web chat UI (Claude Code's typescript-lsp plugin)
+      typescript-language-server
+
       # Appliance image: build-appliance and appliance-vm
       util-linux
       qemu
