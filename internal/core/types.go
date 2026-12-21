@@ -208,6 +208,9 @@ type SpotifyClient interface {
 	// PlayTrack plays the track now. It returns ErrNoActiveDevice when there
 	// is nothing to control.
 	PlayTrack(ctx context.Context, trackID string) error
+	// GetArtistGenres returns the genres Spotify files the artists under,
+	// each once; often none, for artists Spotify has not classified.
+	GetArtistGenres(ctx context.Context, artistIDs []string) ([]string, error)
 }
 
 // LLMProvider defines the interface for interacting with Large Language Model providers.
@@ -230,8 +233,11 @@ type LLMProvider interface {
 	// tell, so a failing AI lets songs through rather than silencing the room.
 	MatchesAvoidedStyle(ctx context.Context, track *Track, styles []string) (string, error)
 	// NameTrackStyle names the track's style in a few words ("big band
-	// swing"), for the room's avoid list.
-	NameTrackStyle(ctx context.Context, track *Track) (string, error)
+	// swing"), for the room's avoid list. genres are what Spotify files its
+	// artists under, which beat the model's memory; known are the styles
+	// already on the list, one of which it answers with when the song fits.
+	// It answers an error rather than guess when it cannot tell.
+	NameTrackStyle(ctx context.Context, track *Track, genres, known []string) (string, error)
 }
 
 // DedupStore defines the interface for a deduplication store to prevent duplicate track additions.

@@ -486,6 +486,56 @@ func (c *Client) GetTrack(ctx context.Context, trackID string) (*core.Track, err
 	return &coreTrack, nil
 }
 
+// maxArtistsPerLookup is how many artists Spotify looks up in one request.
+const maxArtistsPerLookup = 50
+
+// GetArtistGenres returns the genres Spotify files the artists under, each
+// once, in the order they come; none for artists Spotify has not classified.
+func (c *Client) GetArtistGenres(ctx context.Context, artistIDs []string) ([]string, error) {
+	if c.client == nil {
+		return nil, errors.New("client not authenticated")
+	}
+
+	ids := make([]spotify.ID, 0, len(artistIDs))
+	for _, id := range artistIDs {
+		if id != "" && len(ids) < maxArtistsPerLookup {
+			ids = append(ids, spotify.ID(id))
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	artists, err := c.client.GetArtists(ctx, ids...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up artists: %w", err)
+	}
+
+	return genresOf(artists), nil
+}
+
+// genresOf is the artists' genres, each once, in the order they come.
+func genresOf(artists []*spotify.FullArtist) []string {
+	var genres []string
+	seen := map[string]bool{}
+
+	for _, artist := range artists {
+		if artist == nil {
+			continue
+		}
+
+		for _, genre := range artist.Genres {
+			if !seen[genre] {
+				seen[genre] = true
+				genres = append(genres, genre)
+			}
+		}
+	}
+
+	return genres
+}
+
 // IsPlayable reports whether the account can play the track in its own
 // country. It answers true when it cannot tell: without the scope to ask in
 // the account's market, or when the lookup fails.

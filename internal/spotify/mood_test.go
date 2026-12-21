@@ -3,6 +3,7 @@ package spotify
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,5 +155,17 @@ func TestAFailingStyleCheckLetsTheTopCandidateThrough(t *testing.T) {
 	client.llm = judge
 	if picked, _ := client.firstUnavoided(context.Background(), ranked, nil); picked.ID != "first" || len(judge.asked) != 0 {
 		t.Errorf("with no styles picked %q after %d questions", picked.ID, len(judge.asked))
+	}
+}
+
+func TestAnArtistsGenresComeOnceEach(t *testing.T) {
+	artists := []*spotify.FullArtist{
+		{Genres: []string{"schlager", "apres-ski"}},
+		nil,
+		{Genres: []string{"apres-ski", "party schlager"}},
+	}
+
+	if got := genresOf(artists); !slices.Equal(got, []string{"schlager", "apres-ski", "party schlager"}) {
+		t.Errorf("genres = %q", got)
 	}
 }

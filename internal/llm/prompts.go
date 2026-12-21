@@ -316,9 +316,20 @@ IMPORTANT: Keeping a good song out is worse than letting one through. Default to
 func buildStyleNamePrompt() string {
 	return `You name the style of a song for a party DJ's list of styles to avoid.
 
-You get a song (title and artist). Reply with its style in one to four lowercase English words,
-specific enough to recognize similar songs by, general enough to cover more than this one artist:
-for example "big band swing", "crooner standards", "eurodance", "acoustic singer-songwriter".
+You get a song (title and artist, and its album and year when known), the genres Spotify files the
+artist under (when it has any), and the styles already on the list.
 
-Reply with the style only: no artist names, no quotes, no explanation.`
+Reply with its style in one to four lowercase English words, specific enough to recognize similar
+songs by, general enough to cover more than this one artist: for example "big band swing",
+"crooner standards", "eurodance", "acoustic singer-songwriter", "apres-ski schlager".
+
+Rules:
+1. Spotify's genres are facts about the artist: base the style on them, over your own memory.
+2. If the song fits a style already on the list, reply with that style exactly as written.
+3. Without genres, name a style only if you actually know this artist or song. Never guess from
+   how the title or the name sounds: a German party song is not afrobeats because its title is
+   catchy.
+4. When you cannot tell, reply with exactly: unknown
+
+Reply with the style only: no artist names, no quotes, no explanation, no apology.`
 }

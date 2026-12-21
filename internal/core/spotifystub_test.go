@@ -58,6 +58,9 @@ type spotifyStub struct {
 	recentlyPlayed    []string
 	recentlyPlayedErr error
 
+	// artistGenres answers GetArtistGenres, for every artist.
+	artistGenres []string
+
 	// currentTrack is the playing track in full; nil reads as nothing playing.
 	currentTrack *Track
 	// tracks answers GetTrack; an unknown ID is errStubNotProgrammed.
@@ -203,6 +206,10 @@ func (s *spotifyStub) RecommendTrackFor(
 	}
 
 	return s.recommend, "a fresh start", "fresh", nil
+}
+
+func (s *spotifyStub) GetArtistGenres(_ context.Context, _ []string) ([]string, error) {
+	return s.artistGenres, nil
 }
 
 func (s *spotifyStub) IsPlayable(_ context.Context, trackID string) (bool, error) {

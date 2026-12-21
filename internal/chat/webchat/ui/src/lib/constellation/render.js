@@ -421,6 +421,16 @@ export function createPainter(canvas) {
     place(inset, person.x, person.y, person.scale);
     ctx.globalAlpha = person.alpha;
 
+    // Their dance (dance.js): the body turns, leans and squashes, and the
+    // name turns round the dot's centre on its own (nameTurn). The hops and
+    // steps (dx, dy) are already in x and y, so the links meet the dancer.
+    const pose = person.pose;
+    if (pose) {
+      ctx.save();
+      ctx.rotate(pose.tilt);
+      ctx.scale(pose.sx, pose.sy);
+    }
+
     if (person.glow !== null) {
       // The drop-shadow glow, its blur pulsing between 6 and 12 px.
       // A drop-shadow's falloff, roughly: half strength at the dot's edge,
@@ -456,6 +466,10 @@ export function createPainter(canvas) {
         const sprite = avatarSprite(key, drawing, person.id, person.name, size * person.scale * dpr);
         ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
       }
+    }
+    if (pose) {
+      ctx.restore();
+      if (pose.nameTurn) ctx.rotate(pose.nameTurn);
     }
 
     if (person.label) {

@@ -58,7 +58,7 @@ var walliserMessages = map[string]string{
 		"Wart uf d Admin-Freigab – oder reagier unnu mit 👍, wenn dü ds Liäd äü willt " +
 		"(%[7]d+ Reaktionä gäänds fir alli frii).",
 	"admin.denied": "❌ Dr Admin het dä Liädwunsch abglehnt.",
-	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\n" +
+	"admin.approval_prompt": "🎵 **Admin-Freigab nötig**\n\n" +
 		"Vo: %[1]s\nLiäd: [%[2]s](%[3]s)\n\n🎯 Stimmig: %[4]s\n\n" +
 		"Soll ds Liäd in d Playlischta?",
 

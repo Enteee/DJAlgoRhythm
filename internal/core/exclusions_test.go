@@ -35,6 +35,9 @@ type styleAI struct {
 	matches map[string]string // track ID -> avoided style
 	named   string
 	asked   []string
+	// toldGenres and toldKnown are what the style was last named from.
+	toldGenres []string
+	toldKnown  []string
 }
 
 func (s *styleAI) MatchesAvoidedStyle(_ context.Context, track *Track, _ []string) (string, error) {
@@ -42,7 +45,8 @@ func (s *styleAI) MatchesAvoidedStyle(_ context.Context, track *Track, _ []strin
 	return s.matches[track.ID], nil
 }
 
-func (s *styleAI) NameTrackStyle(_ context.Context, _ *Track) (string, error) {
+func (s *styleAI) NameTrackStyle(_ context.Context, _ *Track, genres, known []string) (string, error) {
+	s.toldGenres, s.toldKnown = genres, known
 	if s.named == "" {
 		return "", errors.New("no idea")
 	}
@@ -173,9 +177,11 @@ func TestClearAllEmptiesTheListsButKeepsTheMood(t *testing.T) {
 
 func TestNotThisKindOfMusicBlocksNamesAnnouncesAndSkips(t *testing.T) {
 	ctx := context.Background()
-	spotify := &spotifyStub{currentTrack: sinatra(), playlist: playlistOf("next")}
+	spotify := &spotifyStub{currentTrack: sinatra(), playlist: playlistOf("next"), artistGenres: []string{"easy listening", "vocal jazz"}}
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.llm = &styleAI{named: "Big Band Swing"}
+	ai := &styleAI{named: "Big Band Swing"}
+	dispatcher.llm = ai
+	dispatcher.exclusions.current = Exclusions{Styles: []string{"eurodance"}}
 	frontend := chattest.NewFake()
 	frontend.Room = "room"
 	dispatcher.frontend = frontend
@@ -189,8 +195,13 @@ func TestNotThisKindOfMusicBlocksNamesAnnouncesAndSkips(t *testing.T) {
 		t.Errorf("blocked %+v, want Sinatra", got.Artists)
 	}
 
-	if !slices.Equal(got.Styles, []string{"big band swing"}) {
-		t.Errorf("styles %q, want the named style, lowercase", got.Styles)
+	if !slices.Equal(got.Styles, []string{"eurodance", "big band swing"}) {
+		t.Errorf("styles %q, want the named style added, lowercase", got.Styles)
+	}
+
+	// Named from Spotify's genres for the artist, knowing the list.
+	if !slices.Equal(ai.toldGenres, []string{"easy listening", "vocal jazz"}) || !slices.Equal(ai.toldKnown, []string{"eurodance"}) {
+		t.Errorf("named from genres %q and known styles %q", ai.toldGenres, ai.toldKnown)
 	}
 
 	sent := frontend.Sent()
@@ -377,5 +388,35 @@ func waitUntil(t *testing.T, done func() bool) {
 		}
 
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestVariousArtistsIsNeverBlocked: Spotify's placeholder on compilations is
+// no artist, and blocking it would block every compilation.
+func TestVariousArtistsIsNeverBlocked(t *testing.T) {
+	ctx := context.Background()
+	compilation := &Track{
+		ID: "61NcooPUwSPSwSyzF8UfYv", Title: "Jingle Bells", Artist: "Various Artists",
+		Artists: []ArtistRef{{ID: variousArtistsID, Name: "Various Artists"}},
+	}
+	spotify := &spotifyStub{currentTrack: compilation}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+
+	if err := dispatcher.NotThisMusic(ctx, compilation.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := dispatcher.Exclusions().Artists; len(got) != 0 {
+		t.Errorf("blocked %+v, want nobody", got)
+	}
+
+	// One blocked by an older build matches nothing, by ID or by name.
+	e := Exclusions{Artists: []ArtistRef{{ID: variousArtistsID, Name: "Various Artists"}, {Name: "various artists"}}}
+	if _, blocked := e.Blocks(compilation); blocked {
+		t.Error("a compilation is blocked by its placeholder artist")
+	}
+
+	if _, blocked := e.Blocks(&Track{ID: "x", Artist: "Various Artists"}); blocked {
+		t.Error("a compilation without IDs is blocked by name")
 	}
 }

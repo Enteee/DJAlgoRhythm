@@ -45,7 +45,7 @@ type Client interface {
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error)
 	MatchesAvoidedStyle(ctx context.Context, track *core.Track, styles []string) (string, error)
-	NameTrackStyle(ctx context.Context, track *core.Track) (string, error)
+	NameTrackStyle(ctx context.Context, track *core.Track, genres, known []string) (string, error)
 }
 
 // NewProvider creates a new LLM provider based on the configuration.
@@ -133,9 +133,10 @@ func (p *Provider) MatchesAvoidedStyle(ctx context.Context, track *core.Track, s
 	return p.client.MatchesAvoidedStyle(ctx, track, styles)
 }
 
-// NameTrackStyle names the track's style in a few words.
-func (p *Provider) NameTrackStyle(ctx context.Context, track *core.Track) (string, error) {
-	return p.client.NameTrackStyle(ctx, track)
+// NameTrackStyle names the track's style in a few words, from the artists'
+// genres, reusing a style already on the list when the song fits one.
+func (p *Provider) NameTrackStyle(ctx context.Context, track *core.Track, genres, known []string) (string, error) {
+	return p.client.NameTrackStyle(ctx, track, genres, known)
 }
 
 // parseTrackRanking parses LLM ranking response and returns tracks in ranked order.

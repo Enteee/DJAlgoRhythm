@@ -43,6 +43,7 @@
   import { CYCLE_MS, oneAt } from './cycle.js';
   import { known, pronounOf, PRONOUNS } from './tags.js';
   import { kickLevel } from './visuals/kick.js';
+  import { createGroove, danceAmount, poseOf, stepGroove } from './constellation/dance.js';
   import { BEAT_FLOOR, drive, easeEnergy } from './visuals/energy.js';
   import { FALLBACK_PALETTE } from './visuals/palette.js';
 
@@ -328,6 +329,16 @@
   let bass = 0;
   let bassAverage = 0;
   let lastKick = -Infinity;
+  // The dancing (constellation/dance.js): a beat that follows the kicks, the
+  // kick for the steps at full strength (the mood scales how much everyone
+  // dances, not whether a kick counts), and the highs for a shiver.
+  const groove = createGroove();
+  let danceKick = 0;
+  let high = 0;
+  /** How much more than everyone (danceAmount, by the mood's energy) the playing song's people dance. */
+  const DANCE_GLOW = 2;
+  /** How fast the shiver follows the highs. */
+  const HIGH_FOLLOW = 0.3;
 
   /**
    * The kick through the physics: every dot gets a push away from the middle
@@ -840,6 +851,7 @@
 
     currentEnergy = easeEnergy(currentEnergy, targetEnergy, dt);
     const { pace, punch } = drive(currentEnergy);
+    const danceLevel = danceAmount(currentEnergy);
     danceClock = (danceClock || now) + dtMs * pace;
 
     // The music.
@@ -851,6 +863,9 @@
       bassAverage += (levels.bass - bassAverage) * KICK_AVERAGE_FOLLOW;
       if (hit) lastKick = now;
       kick = kickLevel(kick, hit ? punch : 0, dt);
+      danceKick = kickLevel(danceKick, hit ? 1 : 0, dt);
+      high += (levels.high - high) * HIGH_FOLLOW;
+      stepGroove(groove, now, dtMs, hit);
       mid += (levels.mid - mid) * MID_FOLLOW;
       // Squared, so the loud moments stand out from a bass that is always there.
       bass = levels.bass * levels.bass;
@@ -859,7 +874,11 @@
       kick = 0;
       mid = 0;
       bass = 0;
+      danceKick = 0;
+      high = 0;
+      stepGroove(groove, now, dtMs * pace, false);
     }
+    const music = { kick: danceKick, bass, high, now };
 
     // The wall no longer turns as a whole: everyone moving round together
     // was the dull part. The dancers roam on their own (roam, constellation.js),
@@ -888,6 +907,21 @@
       REQUESTER_MIN_SCALE,
       biggest * REQUESTER_LEAD,
     );
+
+    // Everyone's dance (constellation/dance.js), and their hops and steps
+    // moving the point they are drawn at, so the links, names and cards
+    // follow the dancer instead of the spot the physics has them on.
+    const poses = new Map();
+    if (!reducedMotion) {
+      for (const point of shown) {
+        const glows = w.info.get(point.id)?.glows;
+        const pose = poseOf(hash(point.id), groove.beats, music, danceLevel * (glows ? DANCE_GLOW : 1));
+        const scale = point.id === requester ? requesterScale : point.depth * fit;
+        point.x += pose.dx * scale;
+        point.y += pose.dy * scale;
+        poses.set(point.id, pose);
+      }
+    }
 
     if (now - lastSlow >= SLOW_MS || orderedFor !== w) {
       lastSlow = now;
@@ -1024,6 +1058,7 @@
         r,
         fill: toCss(fill),
         glow: glows ? pulse : null,
+        pose: poses.get(person.id) ?? null,
         avatar,
         label: null,
       };

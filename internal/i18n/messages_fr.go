@@ -54,7 +54,7 @@ var frenchMessages = map[string]string{
 		"J'attends la validation d'un admin — ou réagis avec 👍 ci-dessous si toi aussi tu le veux " +
 		"(%[7]d réactions et plus le valident pour tout le monde).",
 	"admin.denied": "❌ Un admin a refusé la demande.",
-	"admin.approval_prompt": "🎵 *Validation d'un admin requise*\n\n" +
+	"admin.approval_prompt": "🎵 **Validation d'un admin requise**\n\n" +
 		"De : %[1]s\nMorceau : [%[2]s](%[3]s)\n\n🎯 Ambiance : %[4]s\n\n" +
 		"Tu ajoutes ce morceau à la playlist ?",
 

@@ -49,7 +49,7 @@ var italianMessages = map[string]string{
 		"Aspetto l'approvazione di un admin — oppure reagisci con 👍 qui sotto se lo vuoi anche tu " +
 		"(con %[7]d reazioni o più passa per tutti).",
 	"admin.denied": "❌ Un admin ha rifiutato la richiesta.",
-	"admin.approval_prompt": "🎵 *Serve l'approvazione di un admin*\n\n" +
+	"admin.approval_prompt": "🎵 **Serve l'approvazione di un admin**\n\n" +
 		"Da: %[1]s\nBrano: [%[2]s](%[3]s)\n\n🎯 Atmosfera: %[4]s\n\n" +
 		"Aggiungo questo brano alla playlist?",
 

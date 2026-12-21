@@ -53,7 +53,7 @@ var germanMessages = map[string]string{
 		"Warte auf die Admin-Freigabe – oder reagiere unten mit 👍, wenn du den Song auch willst " +
 		"(%[7]d+ Reaktionen geben ihn für alle frei).",
 	"admin.denied": "❌ Der Admin hat den Songwunsch abgelehnt.",
-	"admin.approval_prompt": "🎵 *Admin-Freigabe nötig*\n\n" +
+	"admin.approval_prompt": "🎵 **Admin-Freigabe nötig**\n\n" +
 		"Von: %[1]s\nSong: [%[2]s](%[3]s)\n\n🎯 Stimmung: %[4]s\n\n" +
 		"Soll der Song in die Playlist?",
 

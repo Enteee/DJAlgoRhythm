@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 
 	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/core"
 	"djalgorhythm/internal/i18n"
 )
 
@@ -75,7 +76,7 @@ func (f *Frontend) AwaitAdminApproval(ctx context.Context, origin *chat.Message,
 		return true, nil
 	}
 
-	prompt := i18n.T("admin.approval_prompt", origin.SenderName, songInfo, songURL, trackMood)
+	prompt := i18n.T("admin.approval_prompt", core.EscapeMarkup(origin.SenderName), songInfo, songURL, trackMood)
 
 	question, _ := f.hub.postQuestion(&questionSpec{
 		kind:       questionAdmin,

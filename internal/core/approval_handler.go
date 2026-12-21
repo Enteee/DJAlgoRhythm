@@ -188,7 +188,7 @@ func (d *Dispatcher) prepareTrackForApproval(ctx context.Context, trackID string
 		return nil, "", "", "", err
 	}
 
-	songInfo = fmt.Sprintf("%s - %s", track.Artist, track.Title)
+	songInfo = fmt.Sprintf("%s - %s", escapeMarkup(track.Artist), escapeMarkup(track.Title))
 	songURL = track.URL
 	trackMood = d.getOrGenerateTrackMood(ctx, msgCtx, track, trackID)
 
@@ -226,7 +226,7 @@ func (d *Dispatcher) sendApprovalNotification(ctx context.Context, originalMsg *
 	track *Track, trackMood, avoidedStyle string) string {
 	approvalMessage := d.formatCommunityApprovalMessage(track, trackMood)
 	if avoidedStyle != "" {
-		approvalMessage = i18n.T("admin.approval_avoided_style", avoidedStyle, approvalMessage)
+		approvalMessage = i18n.T("admin.approval_avoided_style", escapeMarkup(avoidedStyle), approvalMessage)
 	}
 	approvalMsgID, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, approvalMessage)
 	if err != nil {

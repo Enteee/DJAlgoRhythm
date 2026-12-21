@@ -95,7 +95,22 @@ func artistsOf(track *Track) []ArtistRef {
 	return artists
 }
 
+// variousArtistsID is Spotify's "Various Artists", the placeholder on
+// compilations: blocking it would block every compilation's songs, so it is
+// never blocked, and one blocked before this never matches.
+const variousArtistsID = "0LyfQWJT6nXafLPZqxe9Of"
+
+// placeholderArtist reports an artist that is no artist: Spotify's "Various
+// Artists", by ID or by name.
+func placeholderArtist(a ArtistRef) bool {
+	return a.ID == variousArtistsID || strings.EqualFold(strings.TrimSpace(a.Name), "Various Artists")
+}
+
 func sameArtist(a, b ArtistRef) bool {
+	if placeholderArtist(a) || placeholderArtist(b) {
+		return false
+	}
+
 	if a.ID != "" && b.ID != "" {
 		return a.ID == b.ID
 	}
@@ -295,7 +310,7 @@ func blockArtists(e *Exclusions, artists []ArtistRef) []ArtistRef {
 	var added []ArtistRef
 
 	for _, artist := range artists {
-		if slices.ContainsFunc(e.Artists, func(a ArtistRef) bool { return sameArtist(a, artist) }) {
+		if placeholderArtist(artist) || slices.ContainsFunc(e.Artists, func(a ArtistRef) bool { return sameArtist(a, artist) }) {
 			continue
 		}
 
@@ -441,9 +456,13 @@ func (d *Dispatcher) nameStyle(ctx context.Context, track *Track) string {
 		return ""
 	}
 
-	named, err := d.llm.NameTrackStyle(ctx, track)
+	genres := d.artistGenres(ctx, track)
+
+	named, err := d.llm.NameTrackStyle(ctx, track, genres, d.Exclusions().Styles)
 	if err != nil {
-		d.logger.Warn("Could not name the song's style", zap.String("trackID", track.ID), zap.Error(err))
+		d.logger.Info("No style named for the song, blocking only its artists",
+			zap.String("title", track.Title), zap.String("artist", track.Artist),
+			zap.Strings("genres", genres), zap.Error(err))
 		return ""
 	}
 
@@ -452,7 +471,34 @@ func (d *Dispatcher) nameStyle(ctx context.Context, track *Track) string {
 		return ""
 	}
 
+	d.logger.Info("Named the song's style",
+		zap.String("title", track.Title), zap.String("artist", track.Artist),
+		zap.Strings("genres", genres), zap.String("style", style))
+
 	return style
+}
+
+// artistGenres is what Spotify files the track's real artists under; none
+// when it cannot say.
+func (d *Dispatcher) artistGenres(ctx context.Context, track *Track) []string {
+	var ids []string
+	for _, artist := range track.Artists {
+		if artist.ID != "" && !placeholderArtist(artist) {
+			ids = append(ids, artist.ID)
+		}
+	}
+
+	if len(ids) == 0 {
+		return nil
+	}
+
+	genres, err := d.spotify.GetArtistGenres(ctx, ids)
+	if err != nil {
+		d.logger.Debug("Could not read the artists' genres", zap.String("trackID", track.ID), zap.Error(err))
+		return nil
+	}
+
+	return genres
 }
 
 // announceNotThisMusic tells the room the playing song's artists are off
@@ -467,9 +513,10 @@ func (d *Dispatcher) announceNotThisMusic(ctx context.Context, track *Track, sty
 		return
 	}
 
-	message := i18n.T("bot.not_this_music", track.Artist)
+	artist := escapeMarkup(track.Artist)
+	message := i18n.T("bot.not_this_music", artist)
 	if style != "" {
-		message = i18n.T("bot.not_this_music_style", track.Artist, style)
+		message = i18n.T("bot.not_this_music_style", artist, escapeMarkup(style))
 	}
 
 	if _, err := d.frontend.SendText(ctx, groupID, "", message); err != nil {

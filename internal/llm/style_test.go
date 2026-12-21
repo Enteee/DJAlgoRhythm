@@ -67,17 +67,67 @@ func TestTheStyleCheckLetsSongsThrough(t *testing.T) {
 func TestTheStyleIsNamedInAFewLowercaseWords(t *testing.T) {
 	client, backend := withReply("\"Big Band Swing.\"\nIt is a classic.")
 
-	got, err := client.NameTrackStyle(context.Background(), crooner())
+	got, err := client.NameTrackStyle(context.Background(), crooner(), nil, nil)
 	if err != nil || got != "big band swing" {
 		t.Fatalf("got %q (%v), want the first line, cleaned and lowercase", got, err)
 	}
 
-	if req := backend.asked[0]; req.kind != callStyleName || req.user != "Let It Snow! by Frank Sinatra" {
+	if req := backend.asked[0]; req.kind != callStyleName || !strings.HasPrefix(req.user, "Let It Snow! by Frank Sinatra\n") {
 		t.Errorf("asked %q as %q", req.user, req.kind)
 	}
 
 	empty, _ := withReply("  ")
-	if _, err := empty.NameTrackStyle(context.Background(), crooner()); err == nil {
+	if _, err := empty.NameTrackStyle(context.Background(), crooner(), nil, nil); err == nil {
 		t.Error("an empty reply gave a style")
+	}
+}
+
+// TestAnApologyIsNoStyle is what put "i don't recognize a specific son" on
+// a room's avoid list: the first line of an explanation, cut short.
+func TestAnApologyIsNoStyle(t *testing.T) {
+	for _, reply := range []string{
+		"I don't recognize a specific song by that title and artist.",
+		"unknown",
+		"Unknown.",
+		"",
+		"Sorry, I cannot tell what this is.",
+	} {
+		client, _ := withReply(reply)
+		if got, err := client.NameTrackStyle(context.Background(), crooner(), nil, nil); got != "" || err == nil {
+			t.Errorf("reply %q gave style %q (%v)", reply, got, err)
+		}
+	}
+}
+
+func TestTheStyleQuestionCarriesTheAlbumAndYear(t *testing.T) {
+	client, backend := withReply("eurodance")
+	track := &core.Track{Title: "Blue", Artist: "Eiffel 65", Album: "Europop", Year: 1999}
+
+	if got, err := client.NameTrackStyle(context.Background(), track, nil, nil); got != "eurodance" || err != nil {
+		t.Fatalf("got %q (%v)", got, err)
+	}
+
+	if want := "Blue by Eiffel 65, from the album Europop (1999)\nSpotify has no genres for the artist."; backend.asked[0].user != want {
+		t.Errorf("asked %q, want %q", backend.asked[0].user, want)
+	}
+}
+
+// TestTheStyleIsNamedFromSpotifysGenresAndTheList: from a title and a name
+// alone the model once called a German apres-ski song "afrobeats party pop".
+func TestTheStyleIsNamedFromSpotifysGenresAndTheList(t *testing.T) {
+	client, backend := withReply("apres-ski schlager party")
+	track := &core.Track{Title: "Saufi saufi", Artist: "Someone"}
+
+	got, err := client.NameTrackStyle(context.Background(), track,
+		[]string{"schlager", "apres-ski"}, []string{"german hard rock", "apres-ski schlager party"})
+	if err != nil || got != "apres-ski schlager party" {
+		t.Fatalf("got %q (%v)", got, err)
+	}
+
+	question := backend.asked[0].user
+	for _, part := range []string{"Spotify files the artist under: schlager, apres-ski", "- apres-ski schlager party"} {
+		if !strings.Contains(question, part) {
+			t.Errorf("question %q lacks %q", question, part)
+		}
 	}
 }

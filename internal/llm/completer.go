@@ -234,26 +234,65 @@ func (c *chatClient) MatchesAvoidedStyle(ctx context.Context, track *core.Track,
 
 // NameTrackStyle names a song's style in a few lowercase words, for the
 // room's avoid list. No fallback: without a name only the artist is blocked.
-func (c *chatClient) NameTrackStyle(ctx context.Context, track *core.Track) (string, error) {
+func (c *chatClient) NameTrackStyle(ctx context.Context, track *core.Track, genres, known []string) (string, error) {
 	if track == nil {
 		return "", errors.New("no song to name the style of")
 	}
 
-	reply, err := c.ask(ctx, completion{
-		kind:   callStyleName,
-		system: buildStyleNamePrompt(),
-		user:   fmt.Sprintf("%s by %s", track.Title, track.Artist),
-	})
+	song := fmt.Sprintf("%s by %s", track.Title, track.Artist)
+	if track.Album != "" {
+		song += ", from the album " + track.Album
+	}
+
+	if track.Year > 0 {
+		song += fmt.Sprintf(" (%d)", track.Year)
+	}
+
+	// Spotify's genres are the ground truth the model is told to trust: from
+	// a title and a name alone it guessed "afrobeats party pop" for a German
+	// apres-ski song.
+	if len(genres) > 0 {
+		song += "\nSpotify files the artist under: " + strings.Join(genres, ", ")
+	} else {
+		song += "\nSpotify has no genres for the artist."
+	}
+
+	if len(known) > 0 {
+		song += "\nStyles already on the list:\n- " + strings.Join(known, "\n- ")
+	}
+
+	reply, err := c.ask(ctx, completion{kind: callStyleName, system: buildStyleNamePrompt(), user: song})
 	if err != nil {
 		return "", err
 	}
 
-	style := strings.ToLower(cleanCrewName(reply))
-	if style == "" {
-		return "", errors.New("the model gave no style")
-	}
+	return styleFrom(reply)
+}
 
-	return style, nil
+// maxStyleWords is the most words a style may have: a model that says more
+// is explaining, not naming.
+const maxStyleWords = 4
+
+// unknownStyle is what the prompt asks for when the model does not know.
+const unknownStyle = "unknown"
+
+// styleFrom reads a style out of a reply: its first line, without quotes or
+// a final full stop, lowercase, one to maxStyleWords words. Anything else
+// (an apology, an explanation, "unknown") is no style at all, rather than a
+// sentence on the room's avoid list.
+func styleFrom(reply string) (string, error) {
+	line, _, _ := strings.Cut(strings.TrimSpace(reply), "\n")
+	style := strings.ToLower(strings.Trim(strings.TrimSpace(line), "\"'“”‘’«»`*."))
+	words := strings.Fields(style)
+
+	switch {
+	case len(words) == 0 || style == unknownStyle:
+		return "", errors.New("the model gave no style")
+	case len(words) > maxStyleWords:
+		return "", fmt.Errorf("the model gave no style, but %q", line)
+	default:
+		return strings.Join(words, " "), nil
+	}
 }
 
 // GenerateTrackMood describes what the room has been playing, as a search

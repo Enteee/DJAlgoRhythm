@@ -323,7 +323,12 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   a requester's crew plays, the wall and the people list show only that crew; the link and glow colours
   come from the cover (`accentOf()`). The wall does not turn: every couple (and anyone without a
   partner) roams it on its own random path (`roam()`, `roamTarget()`), partners circling each
-  other, the playing song's supporters held in front. A downvote that cuts a
+  other, the playing song's supporters held in front. Everyone dances on the beat
+  (`constellation/dance.js`): a groove follows the kicks' tempo, each
+  person has a move of their own (bob, sway, wiggle, pogo), every few bars turns to a new heading,
+  any way up, on their own beat and holds it (now and then with a spin) while their name turns round
+  them on a beat of its own, squashes on the kick and shivers with the highs, as much as the mood's
+  energy says (`danceAmount`): a dinner barely sways, full energy goes wild. A downvote that cuts a
   visible link snaps it red, with the song's cover and 👎 at the break, and one that only weakens
   it makes it shudder (`dislikes()`,
   constellation.js); a dislike alone never draws a line. A new link flashes with its song's title

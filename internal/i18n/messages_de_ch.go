@@ -56,7 +56,7 @@ var swissGermanMessages = map[string]string{
 		"Wart uf d Admin-Freigab – oder reagier unge mit 👍, we du ds Lied o wosch " +
 		"(%[7]d+ Reaktione gä's für aui frei).",
 	"admin.denied": "❌ Dr Admin het dä Liedwunsch abgläht.",
-	"admin.approval_prompt": "🎵 *Admin-Freigab nötig*\n\n" +
+	"admin.approval_prompt": "🎵 **Admin-Freigab nötig**\n\n" +
 		"Vo: %[1]s\nLied: [%[2]s](%[3]s)\n\n🎯 Stimmig: %[4]s\n\n" +
 		"Söu ds Lied id Playlist?",
 

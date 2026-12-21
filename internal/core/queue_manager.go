@@ -564,7 +564,8 @@ func (d *Dispatcher) giveUpOnTrackLocked(ctx context.Context, track *Track, sour
 	d.publishQueue(ctx)
 
 	if groupID := d.roomID(); groupID != "" {
-		notice := i18n.T("bot.track_refused", track.Artist, track.Title, track.URL)
+		artist, title := d.trackNames(track)
+		notice := i18n.T("bot.track_refused", artist, title, track.URL)
 		if _, err := d.frontend.SendText(ctx, groupID, "", notice); err != nil {
 			d.logger.Warn("Failed to tell the room about a refused track", zap.Error(err))
 		}

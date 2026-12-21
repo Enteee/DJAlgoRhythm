@@ -54,7 +54,7 @@ var englishMessages = map[string]string{
 		"Waiting for admin approval or react with 👍 below if you like this as well " +
 		"(%[7]d+ reactions needed for community approval).",
 	"admin.denied": "❌ Admin denied the song request.",
-	"admin.approval_prompt": "🎵 *Admin Approval Required*\n\n" +
+	"admin.approval_prompt": "🎵 **Admin Approval Required**\n\n" +
 		"User: %[1]s\nSong: [%[2]s](%[3]s)\n\n🎯 Track mood: %[4]s\n\n" +
 		"Do you approve adding this song to the playlist?",
 

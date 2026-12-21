@@ -199,6 +199,12 @@ func escapeMarkup(name string) string {
 	return markupEscaper.Replace(name)
 }
 
+// EscapeMarkup makes a name (a song's, an artist's, a person's) show as
+// written when a frontend puts it into a bot message.
+func EscapeMarkup(name string) string {
+	return escapeMarkup(name)
+}
+
 // formatCommunityApprovalMessage formats the community approval message with track details (for channel).
 func (d *Dispatcher) formatCommunityApprovalMessage(track *Track, trackMood string) i18n.Text {
 	artist, title := d.trackNames(track)
