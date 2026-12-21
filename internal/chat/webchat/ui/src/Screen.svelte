@@ -188,11 +188,14 @@
 <div class="screen" style:padding-bottom={lyricsHeight ? `calc(${lyricsHeight}px + 0.5rem)` : null}>
   <section class="now" aria-label={t('screen.nowPlaying')}>
     <!-- The room's mood, which the admins set; it picks the looks and their
-         energy. In the cover's top-left corner, taking no room. -->
-    <p class="mood" title={t(moodKey(mood.code))}>
-      <span aria-hidden="true">{mood.emoji}</span>
-      {t(moodKey(mood.code))}
-    </p>
+         energy. In the cover's top-left corner, taking no room; with nothing
+         playing there is no cover, and it would sit on the idle line. -->
+    {#if track}
+      <p class="mood" title={t(moodKey(mood.code))}>
+        <span aria-hidden="true">{mood.emoji}</span>
+        {t(moodKey(mood.code))}
+      </p>
+    {/if}
 
     <SpotifyBanner />
 
