@@ -236,6 +236,7 @@ export default {
   'mood.party': 'Party',
   'mood.full-energy': 'Volle Energie',
   'mood.cooldown': 'Ausklang',
+  'mood.christmas': 'Weihnachten',
   'settings.clearPlaylist': 'Playlist leeren',
   'settings.clearPlaylistHint':
     'Leert die Playlist und die Queue. Der KI-DJ wählt einen Song, der zum Laufenden passt, und der läuft sofort; alles Weitere geht von dort aus weiter.',

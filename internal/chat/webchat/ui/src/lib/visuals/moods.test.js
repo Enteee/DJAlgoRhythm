@@ -8,6 +8,10 @@ import { bokehRenderer } from './looks/bokeh.js';
 import { nightskyRenderer } from './looks/nightsky.js';
 import { silkRenderer } from './looks/silk.js';
 import { HIT_COOLDOWN, LIFE, shockwaves } from './looks/shockwave.js';
+import { fairylightsRenderer } from './looks/fairylights.js';
+import { ornamentsRenderer } from './looks/ornaments.js';
+import { snowfallRenderer } from './looks/snowfall.js';
+import { treeRenderer } from './looks/tree.js';
 
 test('every mood has at least ten looks, and every look serves a mood', () => {
   for (const mood of MOODS) assert.ok(looksFor(mood.code).length >= 10, `${mood.code}: ${looksFor(mood.code)}`);
@@ -67,6 +71,18 @@ test('a calm mood lets no beat through, a lively one does', () => {
   assert.equal(swayed(loud, party).beat, true);
 });
 
+test('Christmas is calm: no beat gets through, and the snow and lights still move', () => {
+  const christmas = MOODS.find((mood) => mood.code === 'christmas');
+  assert.ok(christmas, 'there is a Christmas mood');
+  assert.ok(drive(christmas.energy).punch < BEAT_FLOOR);
+  assert.equal(swayed({ bass: 1, mid: 1, high: 1, beat: true }, christmas.energy).beat, false);
+
+  const own = ['snowfall', 'fairylights', 'tree', 'ornaments', 'snowflakes', 'frost', 'candles'];
+  for (const name of own) assert.deepEqual(LOOK_MOODS[name], ['christmas'], name);
+  for (const name of ['bokeh', 'nightsky', 'aurora', 'silk', 'ripples']) assert.ok(LOOK_MOODS[name].includes('christmas'), name);
+  assert.deepEqual(looksFor('christmas').sort(), [...own, 'bokeh', 'nightsky', 'aurora', 'silk', 'ripples'].sort());
+});
+
 test('a new mood eases in rather than jumping', () => {
   let energy = 0.1;
   energy = easeEnergy(energy, 1, 1 / 60);
@@ -102,7 +118,17 @@ test('the new canvas looks draw frames in every mood', () => {
     [240, 200, 90],
     [120, 60, 160],
   ];
-  for (const make of [bokehRenderer, silkRenderer, nightskyRenderer]) {
+  const canvasLooks = [
+    bokehRenderer,
+    silkRenderer,
+    nightskyRenderer,
+    snowfallRenderer,
+    fairylightsRenderer,
+    treeRenderer,
+    ornamentsRenderer,
+    LOOKS.snowfall,
+  ];
+  for (const make of canvasLooks) {
     const renderer = make(fakeCanvas());
     for (const mood of MOODS) {
       const { pace } = drive(mood.energy);
@@ -126,7 +152,7 @@ test('the new canvas looks draw frames in every mood', () => {
 
 test('the shader looks step aside where there is no WebGL', () => {
   const canvas = { width: 1, height: 1, getContext: () => null };
-  for (const name of ['aurora', 'lava', 'ripples', 'ink', 'shockwave', 'discofloor']) {
+  for (const name of ['aurora', 'lava', 'ripples', 'ink', 'shockwave', 'discofloor', 'snowflakes', 'frost', 'candles']) {
     assert.equal(LOOKS[name](canvas), null, name);
   }
 });

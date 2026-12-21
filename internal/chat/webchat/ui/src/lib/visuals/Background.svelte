@@ -6,6 +6,7 @@
   import { LOOKS } from './looks.js';
   import { FALLBACK_PALETTE, loadCover } from './palette.js';
   import { drive, easeEnergy, swayed } from './energy.js';
+  import { walled } from './looks/wall.js';
   import { onFrame } from '../frame.js';
 
   /**
@@ -69,7 +70,7 @@
     // ?look=off: no background at all, for measuring the rest of the screen.
     if (!canvas || look === 'off') return;
 
-    const renderer = LOOKS[look]?.(canvas) || blobRenderer(canvas);
+    const renderer = LOOKS[look]?.(canvas) || walled(blobRenderer)(canvas);
     if (!renderer) return;
 
     // At most a full HD screen's pixels times the look's own scale: a 4K
@@ -138,7 +139,7 @@
       draw(performance.now());
       const redraw = setInterval(() => {
         current = target.map((colour) => [...colour]);
-        draw(performance.now());
+          draw(performance.now());
       }, 2000);
 
       return () => {

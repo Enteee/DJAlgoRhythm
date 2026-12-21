@@ -15,6 +15,7 @@ export const MOODS = Object.freeze([
   { code: 'party', emoji: '🎉', energy: 0.7 },
   { code: 'full-energy', emoji: '⚡', energy: 1 },
   { code: 'cooldown', emoji: '🌙', energy: 0.25 },
+  { code: 'christmas', emoji: '🎄', energy: 0.3 },
 ]);
 
 /** The mood a room is in until the server says otherwise. */

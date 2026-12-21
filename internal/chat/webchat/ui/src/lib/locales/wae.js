@@ -245,6 +245,7 @@ export default {
   'mood.party': 'Party',
   'mood.full-energy': 'Volli Energii',
   'mood.cooldown': 'Üssklang',
+  'mood.christmas': 'Wiänacht',
   'settings.clearPlaylist': 'Playlischta läären',
   'settings.clearPlaylistHint':
     'Läärt d Playlischta und d Queue. Dr KI-DJ süächt äs Liäd üss, wa zu dem passt, wa grad lauft, und das lauft grad; alls Wytere geit vo dert üss wyter.',

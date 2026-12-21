@@ -29,39 +29,57 @@ import { nightskyRenderer } from './looks/nightsky.js';
 import { ripplesRenderer } from './looks/ripples.js';
 import { shockwaveRenderer } from './looks/shockwave.js';
 import { silkRenderer } from './looks/silk.js';
+import { candlesRenderer } from './looks/candles.js';
+import { fairylightsRenderer } from './looks/fairylights.js';
+import { walled } from './looks/wall.js';
+import { frostRenderer } from './looks/frost.js';
+import { ornamentsRenderer } from './looks/ornaments.js';
+import { snowfallRenderer } from './looks/snowfall.js';
+import { snowflakesRenderer } from './looks/snowflakes.js';
+import { treeRenderer } from './looks/tree.js';
 
 /**
  * Each takes a canvas and returns {scale, draw(scene), destroy()} (plus
  * `waveform: n` when it wants n samples of the sound), or null where it
- * cannot run; the blobs are the fallback that always can.
+ * cannot run; the blobs are the fallback that always can. Every one has the
+ * wall behind it (looks/wall.js: walled() for a 2D look, gl.js for a shader).
+ * New looks go at the end (the Christmas ones came last), so the other moods'
+ * songs keep theirs.
  */
 export const LOOKS = Object.freeze({
-  blobs: blobRenderer,
-  shader: shaderRenderer,
-  spectrum: spectrumRenderer,
-  particles: particleRenderer,
-  waterfall: waterfallRenderer,
-  ridges: ridgeRenderer,
-  tunnel: tunnelRenderer,
-  outrun: outrunRenderer,
-  hyperspace: hyperspaceRenderer,
-  flythrough: flythroughRenderer,
-  moire: moireRenderer,
-  scope: scopeRenderer,
-  laser: laserRenderer,
-  kaleidoscope: kaleidoscopeRenderer,
-  chladni: chladniRenderer,
-  julia: juliaRenderer,
-  newton: newtonRenderer,
-  aurora: auroraRenderer,
-  bokeh: bokehRenderer,
-  lava: lavaRenderer,
-  silk: silkRenderer,
-  ripples: ripplesRenderer,
-  ink: inkRenderer,
-  nightsky: nightskyRenderer,
-  shockwave: shockwaveRenderer,
-  discofloor: discofloorRenderer,
+  blobs: walled(blobRenderer),
+  shader: walled(shaderRenderer),
+  spectrum: walled(spectrumRenderer),
+  particles: walled(particleRenderer),
+  waterfall: walled(waterfallRenderer),
+  ridges: walled(ridgeRenderer),
+  tunnel: walled(tunnelRenderer),
+  outrun: walled(outrunRenderer),
+  hyperspace: walled(hyperspaceRenderer),
+  flythrough: walled(flythroughRenderer),
+  moire: walled(moireRenderer),
+  scope: walled(scopeRenderer),
+  laser: walled(laserRenderer),
+  kaleidoscope: walled(kaleidoscopeRenderer),
+  chladni: walled(chladniRenderer),
+  julia: walled(juliaRenderer),
+  newton: walled(newtonRenderer),
+  aurora: walled(auroraRenderer),
+  bokeh: walled(bokehRenderer),
+  lava: walled(lavaRenderer),
+  silk: walled(silkRenderer),
+  ripples: walled(ripplesRenderer),
+  ink: walled(inkRenderer),
+  nightsky: walled(nightskyRenderer),
+  shockwave: walled(shockwaveRenderer),
+  discofloor: walled(discofloorRenderer),
+  snowfall: walled(snowfallRenderer),
+  fairylights: walled(fairylightsRenderer),
+  tree: walled(treeRenderer),
+  ornaments: walled(ornamentsRenderer),
+  snowflakes: walled(snowflakesRenderer),
+  frost: walled(frostRenderer),
+  candles: walled(candlesRenderer),
 });
 
 /** The look names, in a fixed order. */
@@ -69,6 +87,7 @@ export const LOOK_NAMES = Object.freeze(Object.keys(LOOKS));
 
 const CALM = ['dinner', 'lounge', 'cooldown'];
 const LIVELY = ['party', 'full-energy'];
+const CHRISTMAS = ['christmas'];
 
 /**
  * The moods each look is made for (mood.js has the codes). A song's look
@@ -92,15 +111,22 @@ export const LOOK_MOODS = Object.freeze({
   chladni: ['lounge', 'party', 'full-energy'],
   julia: [...CALM, 'full-energy'],
   newton: ['lounge', 'party', 'full-energy'],
-  aurora: CALM,
-  bokeh: ['dinner', 'lounge'],
+  aurora: [...CALM, 'christmas'],
+  bokeh: ['dinner', 'lounge', 'christmas'],
   lava: CALM,
-  silk: CALM,
-  ripples: CALM,
+  silk: [...CALM, 'christmas'],
+  ripples: [...CALM, 'christmas'],
   ink: ['lounge', 'cooldown'],
-  nightsky: ['dinner', 'cooldown'],
+  nightsky: ['dinner', 'cooldown', 'christmas'],
   shockwave: LIVELY,
   discofloor: LIVELY,
+  snowfall: CHRISTMAS,
+  fairylights: CHRISTMAS,
+  tree: CHRISTMAS,
+  ornaments: CHRISTMAS,
+  snowflakes: CHRISTMAS,
+  frost: CHRISTMAS,
+  candles: CHRISTMAS,
 });
 
 /**

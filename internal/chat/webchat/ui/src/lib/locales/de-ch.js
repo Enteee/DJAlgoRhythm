@@ -250,6 +250,7 @@ export default {
   'mood.party': 'Party',
   'mood.full-energy': 'Vou Energie',
   'mood.cooldown': 'Usklang',
+  'mood.christmas': 'Wiehnachte',
   'settings.clearPlaylist': 'Playlist läre',
   'settings.clearPlaylistHint':
     'Leert d Playlist und d Queue. Dr KI-DJ suecht es Lied us, wo zu däm passt, wo grad louft, und das louft grad; aues Wytere geit vo dert us wyter.',

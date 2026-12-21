@@ -12,13 +12,14 @@ const (
 	MoodParty      Mood = "party"
 	MoodFullEnergy Mood = "full-energy"
 	MoodCooldown   Mood = "cooldown"
+	MoodChristmas  Mood = "christmas"
 )
 
 // DefaultMood is what a party starts in unless the flag says otherwise.
 const DefaultMood = MoodParty
 
 // Moods lists every mood in menu order.
-var Moods = []Mood{MoodLounge, MoodDinner, MoodParty, MoodFullEnergy, MoodCooldown}
+var Moods = []Mood{MoodLounge, MoodDinner, MoodParty, MoodFullEnergy, MoodCooldown, MoodChristmas}
 
 // moodInfo is what each mood means to the bot.
 type moodInfo struct {
@@ -59,6 +60,12 @@ var moodInfos = map[Mood]moodInfo{
 		guidance: "the cooldown at the end of the night: mellow, dreamy and slower songs; " +
 			"ambient, chillout, soft indie and slow jams that let people wind down",
 		fallback: "chillout after party playlist",
+	},
+	MoodChristmas: {
+		emoji: "🎄",
+		guidance: "Christmas time: mostly Christmas and holiday songs, classic and modern pop hits, crooners, " +
+			"jazz and rock covers people sing along to, mixed with cozy winter and feel-good songs; warm, mid-low energy",
+		fallback: "christmas hits playlist",
 	},
 }
 

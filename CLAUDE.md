@@ -359,9 +359,16 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   gets its own by hash (`songLook`); an admin can pick another for the playing song from the
   Visuals panel (`setLook`, `internal/chat/webchat/looks.go`), which ends when the song does.
   The server keeps only the name and the track, never a list; `chooseLook` decides on the screen,
-  and the panel's previews (`visuals/previews.js`) are real frames in the cover's colours
+  and the panel's previews (`visuals/previews.js`) are real frames in the cover's colours. New
+  looks go at the end of `LOOKS`, so other moods' songs keep theirs. Every look has the wall
+  behind it (`visuals/looks/wall.js`): four soft fields in the palette's colours drifting on the
+  scene clock, laid with `lighten` after a 2D look's frame (`walled()`) and with `max()` after a
+  shader's (`gl.js` renames the look's `main` to `lookMain`). A look only paints its own dark
+  ground; the wall lifts only what is darker than it, and `WALL_MAX_LUMA` caps it (fields take
+  the brighter, never the sum) so the looks and the guests' drawings over it stand out. Every
+  mood, Christmas included, uses the cover's own colours
 - **Mood** (`internal/core/mood.go`, `ui/src/lib/mood.js`, kept equal by `mood_catalog_test.go`) - A
-  live setting (`--mood`, default party): Lounge, Dinner, Party, Full Energy, Cooldown. The AI DJ
+  live setting (`--mood`, default party): Lounge, Dinner, Party, Full Energy, Cooldown, Christmas. The AI DJ
   gets the mood's guidance in its mood prompt (`GenerateTrackMoodToward`) and its ranking query
   (`rankingQuery`), and searches the mood's own phrase without an AI. On the wall, each look lists
   its moods (`LOOK_MOODS`, at least ten per mood, a test checks) and a song hashes into its mood's

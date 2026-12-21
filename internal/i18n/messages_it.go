@@ -31,6 +31,7 @@ var italianMessages = map[string]string{
 	"format.mood_party":       "Festa",
 	"format.mood_full_energy": "Massima energia",
 	"format.mood_cooldown":    "Defaticamento",
+	"format.mood_christmas":   "Natale",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Artista sconosciuto",
 	"format.unknown_title":    "Brano sconosciuto",

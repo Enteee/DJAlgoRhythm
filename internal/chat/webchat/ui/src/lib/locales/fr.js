@@ -237,6 +237,7 @@ export default {
   'mood.party': 'Fête',
   'mood.full-energy': 'Pleine énergie',
   'mood.cooldown': 'Retour au calme',
+  'mood.christmas': 'Noël',
   'settings.clearPlaylist': 'Vider la playlist',
   'settings.clearPlaylistHint':
     'Vide la playlist et la file. Le DJ IA choisit une chanson qui va avec ce qui passe, elle démarre tout de suite ; la suite repart de là.',

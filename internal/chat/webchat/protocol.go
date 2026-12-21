@@ -481,7 +481,7 @@ type wireSettings struct {
 	ScreenLanguages []string `json:"screenLanguages"`
 	// PrivateMessages lets guests write to each other privately.
 	PrivateMessages bool `json:"privateMessages"`
-	// Mood is the room's mood: lounge, dinner, party, full-energy or cooldown.
+	// Mood is the room's mood: lounge, dinner, party, full-energy, cooldown or christmas.
 	Mood string `json:"mood"`
 	// SocialPlaylist lets guests chat, request and vote; off, the DJ plays on
 	// its own and only admins chat. A pointer so a client that does not know

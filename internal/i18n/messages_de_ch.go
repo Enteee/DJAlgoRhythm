@@ -38,6 +38,7 @@ var swissGermanMessages = map[string]string{
 	"format.mood_party":       "Party",
 	"format.mood_full_energy": "Vou Energie",
 	"format.mood_cooldown":    "Usklang",
+	"format.mood_christmas":   "Wiehnachte",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannte Künschtler",
 	"format.unknown_title":    "Unbekannte Titu",

@@ -36,6 +36,7 @@ var frenchMessages = map[string]string{
 	"format.mood_party":       "Fête",
 	"format.mood_full_energy": "Pleine énergie",
 	"format.mood_cooldown":    "Retour au calme",
+	"format.mood_christmas":   "Noël",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Artiste inconnu",
 	"format.unknown_title":    "Morceau inconnu",

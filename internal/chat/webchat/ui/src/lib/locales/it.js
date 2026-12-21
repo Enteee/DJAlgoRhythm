@@ -233,6 +233,7 @@ export default {
   'mood.party': 'Festa',
   'mood.full-energy': 'Massima energia',
   'mood.cooldown': 'Defaticamento',
+  'mood.christmas': 'Natale',
   'settings.clearPlaylist': 'Svuota playlist',
   'settings.clearPlaylistHint':
     'Svuota la playlist e la coda. Il DJ IA sceglie una canzone adatta a quella in corso e parte subito; il resto continua da lì.',

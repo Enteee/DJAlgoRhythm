@@ -40,6 +40,7 @@ var walliserMessages = map[string]string{
 	"format.mood_party":       "Party",
 	"format.mood_full_energy": "Volli Energii",
 	"format.mood_cooldown":    "Üssklang",
+	"format.mood_christmas":   "Wiänacht",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannta Kinschtler",
 	"format.unknown_title":    "Unbekannta Titel",

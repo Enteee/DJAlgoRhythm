@@ -36,6 +36,7 @@ var englishMessages = map[string]string{
 	"format.mood_party":       "Party",
 	"format.mood_full_energy": "Full Energy",
 	"format.mood_cooldown":    "Cooldown",
+	"format.mood_christmas":   "Christmas",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unknown artist",
 	"format.unknown_title":    "Unknown track",

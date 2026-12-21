@@ -258,6 +258,7 @@ export default {
   'mood.party': 'Party',
   'mood.full-energy': 'Full Energy',
   'mood.cooldown': 'Cooldown',
+  'mood.christmas': 'Christmas',
   'settings.clearPlaylist': 'Clear playlist',
   'settings.clearPlaylistHint':
     'Empties the playlist and the queue. The AI DJ picks one song that fits what’s playing and it plays right away; everything after carries on from there.',

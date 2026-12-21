@@ -35,6 +35,7 @@ var germanMessages = map[string]string{
 	"format.mood_party":       "Party",
 	"format.mood_full_energy": "Volle Energie",
 	"format.mood_cooldown":    "Ausklang",
+	"format.mood_christmas":   "Weihnachten",
 	"format.mention":          "%[1]s %[2]s",
 	"format.unknown_artist":   "Unbekannter Künstler",
 	"format.unknown_title":    "Unbekannter Titel",

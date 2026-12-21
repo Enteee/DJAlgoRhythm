@@ -11,6 +11,12 @@
 //   uniform sampler2D spectrum;   64 log-spaced bands in .r, low notes at x = 0
 //   uniform sampler2D cover;      the album cover (or a 1x1 palette pixel)
 //   uniform float hasCover;       1 when cover is the real artwork
+//
+// Behind every look is the wall (looks/wall.js): a look's main() is renamed
+// lookMain() and run first, then each pixel becomes the brighter of the look
+// and the wall. A look only paints its own dark ground, as before.
+
+import { WALL_GLSL } from './looks/wall.js';
 
 const VERTEX = `
 attribute vec2 position;
@@ -30,6 +36,7 @@ uniform vec3 c0;
 uniform vec3 c1;
 uniform vec3 c2;
 uniform vec3 c3;
+uniform float wallShare;
 `;
 
 /** Shared GLSL helpers: hash noise, fbm, and a colour along the palette. */
@@ -64,6 +71,14 @@ vec3 palette(float t) {
   if (t < 2.0) return mix(c1, c2, t - 1.0);
   if (t < 3.0) return mix(c2, c3, t - 2.0);
   return mix(c3, c0, t - 3.0);
+}
+`;
+
+/** The real main(): the look's, then the wall under whatever it left dark. */
+const LIFT = `
+void main() {
+  lookMain();
+  gl_FragColor.rgb = max(gl_FragColor.rgb, wall(gl_FragCoord.xy / resolution) * wallShare);
 }
 `;
 
@@ -111,10 +126,12 @@ function makeTexture(gl) {
  *   spectrum?: boolean,
  *   cover?: boolean,
  *   uniforms?: Record<string, {type: 'float' | 'vec2' | 'vec3' | 'vec4', value: (scene: object) => number | number[]}>,
+ *   wall?: number,
  * }} options source is the fragment shader body after PRELUDE; uniforms
- *   declares extra uniforms and how to get each one's value from a scene
+ *   declares extra uniforms and how to get each one's value from a scene;
+ *   wall (0-1) dims the wall behind it, for a look that wants a darker one
  */
-export function fragmentRenderer(canvas, { source, scale, spectrum = false, cover = false, uniforms = {} }) {
+export function fragmentRenderer(canvas, { source, scale, spectrum = false, cover = false, uniforms = {}, wall = 1 }) {
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false });
   if (!gl) return null;
 
@@ -127,7 +144,10 @@ export function fragmentRenderer(canvas, { source, scale, spectrum = false, cove
     .join('\n');
 
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, `${PRELUDE}${textureUniforms}\n${extra}\n${CONSTANTS}${HELPERS}${source}`);
+  // The look's own main() becomes lookMain(), and the wall (looks/wall.js)
+  // lifts whatever it leaves darker than the wall.
+  const body = `${CONSTANTS}${HELPERS}${WALL_GLSL}\n#define main lookMain\n${source}\n#undef main\n${LIFT}`;
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, `${PRELUDE}${textureUniforms}\n${extra}\n${body}`);
   if (!vertex || !fragment) return null;
 
   const program = gl.createProgram();
@@ -137,6 +157,7 @@ export function fragmentRenderer(canvas, { source, scale, spectrum = false, cove
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
 
   gl.useProgram(program);
+  gl.uniform1f(gl.getUniformLocation(program, 'wallShare'), wall);
 
   // One triangle that covers the screen.
   const buffer = gl.createBuffer();
