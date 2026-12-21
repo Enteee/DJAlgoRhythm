@@ -91,9 +91,13 @@ var englishMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify would not play [%[2]s - %[1]s](%[3]s)" +
 		", so it left the queue. Maybe ask for another version?",
-	"bot.mood_changed": "%[1]s The mood is now %[2]s. The AI DJ and the big screen follow.",
-	"bot.social_off":   "🎧 The DJ plays on its own for now. Requests, votes and chat are paused: just enjoy the music.",
-	"bot.social_on":    "🎉 The social playlist is back: ask for songs, vote and chat again.",
+	"bot.mood_changed":             "%[1]s The mood is now %[2]s. The AI DJ and the big screen follow.",
+	"bot.not_this_music":           "🚫 Not tonight: no more %[1]s.",
+	"bot.not_this_music_style":     "🚫 Not tonight: no more %[1]s, and the DJ steers clear of %[2]s from now on.",
+	"bot.request_blocked_artist":   "🚫 %[1]s is off tonight's list. Try something else?",
+	"admin.approval_avoided_style": "🚫 This sounds like %[1]s, which tonight's avoid list keeps out, so it needs a yes first.\n\n%[2]s",
+	"bot.social_off":               "🎧 The DJ plays on its own for now. Requests, votes and chat are paused: just enjoy the music.",
+	"bot.social_on":                "🎉 The social playlist is back: ask for songs, vote and chat again.",
 	"bot.playlist_cleared": "🧹 Fresh start! The playlist is cleared. On now: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"🎯 Mood: %[4]s\n\n" +
 		"Request away, the AI DJ carries on from here.",

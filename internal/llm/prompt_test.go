@@ -27,6 +27,8 @@ func TestPromptsCarryNoGoSyntax(t *testing.T) {
 		"help request":       buildHelpRequestPrompt(),
 		"ranking system":     rankingSystemPrompt,
 		"ranking request":    buildRankingRequest("a query", []core.Track{{Title: "T", Artist: "A"}}),
+		"style check":        buildStyleCheckPrompt(),
+		"style name":         buildStyleNamePrompt(),
 	}
 
 	// Fragments that only appear if Go source leaked into the text.

@@ -71,6 +71,8 @@ const (
 	eventSettings = "settings"
 	// eventDrawing carries someone's new drawing, or that it is gone.
 	eventDrawing = "drawing"
+	// eventExclusions carries the styles and artists the room keeps out.
+	eventExclusions = "exclusions"
 )
 
 // Client-to-server envelope types.
@@ -122,6 +124,23 @@ const (
 	actionSetDrawing = "setDrawing"
 	// actionRemoveDrawing takes someone's drawing away. Administrators only.
 	actionRemoveDrawing = "removeDrawing"
+	// actionAvoidStyle puts a style (style) on the avoid list.
+	// Administrators only.
+	actionAvoidStyle = "avoidStyle"
+	// actionForgetStyle takes a style (style) off the avoid list.
+	// Administrators only.
+	actionForgetStyle = "forgetStyle"
+	// actionUnblockArtist takes an artist (artistId: its Spotify ID, or its
+	// name for one without) off the blocklist. Administrators only.
+	actionUnblockArtist = "unblockArtist"
+	// actionClearExclusions empties the avoid list and the blocklist.
+	// Administrators only.
+	actionClearExclusions = "clearExclusions"
+	// actionNotThisMusic is "not this kind of music" for a song (trackId),
+	// the playing one or one in the queue: its artists are blocked, its style
+	// avoided, and it goes: skipped, taken out of the queue, or skipped when
+	// it starts if Spotify already has it. Administrators only.
+	actionNotThisMusic = "notThisMusic"
 )
 
 // wireUser is a participant as seen by clients.
@@ -255,9 +274,12 @@ type wireNowPlaying struct {
 type wireQueueEntry struct {
 	// ID identifies the entry for voting and removal. It is empty for committed
 	// entries, which cannot be acted on.
-	ID     string `json:"id,omitempty"`
-	Title  string `json:"title"`
-	Artist string `json:"artist"`
+	ID string `json:"id,omitempty"`
+	// TrackID is the song, for an admin's "not this kind of music", which
+	// works on committed entries too.
+	TrackID string `json:"trackId"`
+	Title   string `json:"title"`
+	Artist  string `json:"artist"`
 	// ArtPath is the same-origin cover path, as for now-playing.
 	ArtPath string `json:"artPath,omitempty"`
 	// RequestedBy is empty when the bot queued the track to keep music going.
@@ -388,6 +410,9 @@ type serverEvent struct {
 	// Settings are sent in hello and whenever an admin changes them. Nothing
 	// in them is secret; only admins get the panel to change them.
 	Settings *wireSettings `json:"settings,omitempty"`
+	// Exclusions are what the room keeps out, sent in hello and on change,
+	// like Settings.
+	Exclusions *wireExclusions `json:"exclusions,omitempty"`
 	// Spotify is sent in hello and whenever the login state changes.
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.
@@ -469,6 +494,25 @@ type clientAction struct {
 
 	// Settings is the whole new set for setSettings.
 	Settings *wireSettings `json:"settings,omitempty"`
+
+	// Style is the style avoidStyle and forgetStyle apply to, ArtistID the
+	// artist unblockArtist does, and TrackID the song notThisMusic means.
+	Style    string `json:"style,omitempty"`
+	ArtistID string `json:"artistId,omitempty"`
+	TrackID  string `json:"trackId,omitempty"`
+}
+
+// wireExclusions are the styles and artists the room keeps out. Both lists
+// are always present, so a client can tell "none" from "not told".
+type wireExclusions struct {
+	Styles  []string     `json:"styles"`
+	Artists []wireArtist `json:"artists"`
+}
+
+// wireArtist is a blocked artist. ID is empty for one remembered by name only.
+type wireArtist struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // wireSettings are the settings admins can change mid-party.

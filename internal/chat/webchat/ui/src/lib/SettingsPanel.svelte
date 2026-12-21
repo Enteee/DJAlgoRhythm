@@ -1,13 +1,13 @@
 <script>
   // The settings an admin can change mid-party: admin approval, community
   // approval, the flood limit, the big screen's lyrics, private messages
-  // and the languages the big screen rotates through. They start from
+  // and the languages the big screen rotates through. The mood has a panel
+  // of its own (MoodPanel.svelte), with what the room keeps out. They start from
   // the box's startup settings and last until it restarts. The panel always
   // shows what the server last said, so two admins never see different
   // values; every change sends all of them at once.
   import { room } from './room.svelte.js';
   import { LANGUAGES, t } from './i18n.svelte.js';
-  import { MOODS, moodKey, moodOf } from './mood.js';
 
   let { onclose } = $props();
 
@@ -17,7 +17,6 @@
   const MAX_FLOOD = 60;
 
   const settings = $derived(room.settings);
-  const mood = $derived(moodOf(settings?.mood).code);
 
   /** Sends the settings with one field changed. */
   function change(field, value) {
@@ -77,27 +76,6 @@
     <p class="hint">{t('settings.loading')}</p>
   {:else}
     <ul>
-      <li class="row moods-row">
-        <span class="text">
-          <strong id="mood-label">{t('settings.mood')}</strong>
-          <span class="hint">{t('settings.moodHint')}</span>
-        </span>
-        <span class="moods" role="radiogroup" aria-labelledby="mood-label">
-          {#each MOODS as each (each.code)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mood === each.code}
-              class:active={mood === each.code}
-              onclick={() => change('mood', each.code)}
-            >
-              <span class="emoji" aria-hidden="true">{each.emoji}</span>
-              {t(moodKey(each.code))}
-            </button>
-          {/each}
-        </span>
-      </li>
-
       <li>
         <label class="row">
           <span class="text">
@@ -331,36 +309,6 @@
     width: 1.25rem;
     height: 1.25rem;
     accent-color: var(--accent);
-  }
-
-  /* The moods, like the languages, take the row's full width. */
-  .moods-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .moods {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  .moods button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--panel);
-    color: inherit;
-  }
-
-  .moods button.active {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
-    font-weight: 600;
   }
 
   /* The languages need the row's full width under their label. */

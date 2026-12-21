@@ -63,6 +63,8 @@ type Dispatcher struct {
 	queue   queueState
 	// settings are what an administrator can change mid-party.
 	settings settingsState
+	// exclusions are the styles and artists the room keeps out.
+	exclusions exclusionsState
 	// taste is who stood behind which songs, for the big screen's taste map.
 	taste tasteState
 

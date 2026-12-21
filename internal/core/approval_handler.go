@@ -104,9 +104,9 @@ func (d *Dispatcher) handleEnhancedApproval(ctx context.Context, msgCtx *Message
 
 	// Find the best matching track (should be the same as our enhanced result)
 	var trackID string
-	for _, track := range tracks {
-		if track.Artist == best.Artist && track.Title == best.Title {
-			trackID = track.ID
+	for i := range tracks {
+		if tracks[i].Artist == best.Artist && tracks[i].Title == best.Title {
+			trackID = tracks[i].ID
 			break
 		}
 	}
@@ -173,7 +173,7 @@ func (d *Dispatcher) awaitAdminApproval(ctx context.Context, msgCtx *MessageCont
 		return
 	}
 
-	approvalMsgID := d.sendApprovalNotification(ctx, originalMsg, track, trackMood)
+	approvalMsgID := d.sendApprovalNotification(ctx, originalMsg, track, trackMood, msgCtx.AvoidedStyle)
 
 	d.executeApprovalStrategy(ctx, msgCtx, originalMsg, trackID, songInfo, songURL, trackMood,
 		approvalMsgID)
@@ -223,8 +223,11 @@ func (d *Dispatcher) getOrGenerateTrackMood(ctx context.Context, msgCtx *Message
 
 // sendApprovalNotification sends the approval notification message and adds reactions.
 func (d *Dispatcher) sendApprovalNotification(ctx context.Context, originalMsg *chat.Message,
-	track *Track, trackMood string) string {
+	track *Track, trackMood, avoidedStyle string) string {
 	approvalMessage := d.formatCommunityApprovalMessage(track, trackMood)
+	if avoidedStyle != "" {
+		approvalMessage = i18n.T("admin.approval_avoided_style", avoidedStyle, approvalMessage)
+	}
 	approvalMsgID, err := d.frontend.SendText(ctx, originalMsg.ChatID, originalMsg.ID, approvalMessage)
 	if err != nil {
 		d.logger.Error("Failed to notify user about admin approval", zap.Error(err))

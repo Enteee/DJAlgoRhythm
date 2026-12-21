@@ -105,7 +105,7 @@ func (d *Dispatcher) pickFreshStart(ctx context.Context) (*Track, string, error)
 		exclude[seeds[i].ID] = true
 	}
 
-	trackID, _, mood, err := d.spotify.RecommendTrackFor(ctx, seeds, exclude, d.Settings().Mood)
+	trackID, _, mood, err := d.spotify.RecommendTrackFor(ctx, seeds, exclude, d.steering())
 	if err != nil {
 		return nil, "", fmt.Errorf("could not find a song to start afresh with: %w", err)
 	}

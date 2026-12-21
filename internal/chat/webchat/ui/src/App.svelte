@@ -14,6 +14,7 @@
   import DevicesPanel from './lib/DevicesPanel.svelte';
   import VisualsPanel from './lib/VisualsPanel.svelte';
   import SettingsPanel from './lib/SettingsPanel.svelte';
+  import MoodPanel from './lib/MoodPanel.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
@@ -34,6 +35,7 @@
   let devicesOpen = $state(false);
   let visualsOpen = $state(false);
   let settingsOpen = $state(false);
+  let moodOpen = $state(false);
   /** @type {HTMLElement | undefined} */
   let log = $state();
 
@@ -173,6 +175,7 @@
     devicesOpen = false;
     visualsOpen = false;
     settingsOpen = false;
+    moodOpen = false;
   }
 
   // Both panels sit beside the chat on a wide screen, so both can be open. On a
@@ -189,6 +192,7 @@
       devicesOpen = false;
       visualsOpen = false;
       settingsOpen = false;
+      moodOpen = false;
     }
   }
 
@@ -202,6 +206,7 @@
       devicesOpen = false;
       visualsOpen = false;
       settingsOpen = false;
+      moodOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -214,6 +219,7 @@
       devicesOpen = false;
       visualsOpen = false;
       settingsOpen = false;
+      moodOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -226,6 +232,7 @@
       peopleOpen = false;
       visualsOpen = false;
       settingsOpen = false;
+      moodOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -238,6 +245,7 @@
       peopleOpen = false;
       devicesOpen = false;
       settingsOpen = false;
+      moodOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -254,6 +262,21 @@
       peopleOpen = false;
       devicesOpen = false;
       visualsOpen = false;
+      moodOpen = false;
+      if (narrow?.matches) queueOpen = false;
+    }
+  }
+
+  // The mood and what the room keeps out, opened from the mood's emoji.
+  function toggleMood() {
+    moodOpen = !moodOpen;
+
+    if (moodOpen) {
+      invitesOpen = false;
+      peopleOpen = false;
+      devicesOpen = false;
+      visualsOpen = false;
+      settingsOpen = false;
       if (narrow?.matches) queueOpen = false;
     }
   }
@@ -268,6 +291,9 @@
   });
   $effect(() => {
     if (!room.isAdmin) settingsOpen = false;
+  });
+  $effect(() => {
+    if (!room.isAdmin) moodOpen = false;
   });
 
   /**
@@ -327,6 +353,7 @@
         devicesOpen = false;
         visualsOpen = false;
         settingsOpen = false;
+        moodOpen = false;
         picker = null;
       }
     }
@@ -372,8 +399,16 @@
   {/if}
 
   {#if room.isAdmin}
-    <!-- Admins change it in Settings, so the emoji opens them. -->
-    <button type="button" class="chip mood" aria-label={moodLabel} title={moodLabel} onclick={toggleSettings}>
+    <!-- Admins change it in the Mood panel, so the emoji opens it. -->
+    <button
+      type="button"
+      class="chip mood"
+      class:active={moodOpen}
+      aria-expanded={moodOpen}
+      aria-label={moodLabel}
+      title={moodLabel}
+      onclick={toggleMood}
+    >
       {mood.emoji}
     </button>
   {:else}
@@ -632,7 +667,13 @@
     </aside>
   {/if}
 
-  {#if queueOpen || invitesOpen || peopleOpen || devicesOpen || visualsOpen || settingsOpen}
+  {#if moodOpen}
+    <aside class="side invites">
+      <MoodPanel onclose={() => (moodOpen = false)} />
+    </aside>
+  {/if}
+
+  {#if queueOpen || invitesOpen || peopleOpen || devicesOpen || visualsOpen || settingsOpen || moodOpen}
     <!-- Only rendered as a dimming layer in the drawer layout; see the media
          query. Shared by both panels, so tapping away closes whichever is open. -->
     <div

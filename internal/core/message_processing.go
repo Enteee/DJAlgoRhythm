@@ -167,12 +167,12 @@ func (d *Dispatcher) performTargetedSpotifySearch(ctx context.Context, rankedTra
 	const maxRankedCandidates = 3
 	var allSpotifyTracks []Track
 
-	for i, track := range rankedTracks {
+	for i := range rankedTracks {
 		if i >= maxRankedCandidates {
 			break
 		}
 
-		tracks := d.searchSpotifyForLLMCandidate(ctx, &track)
+		tracks := d.searchSpotifyForLLMCandidate(ctx, &rankedTracks[i])
 		allSpotifyTracks = append(allSpotifyTracks, tracks...)
 	}
 

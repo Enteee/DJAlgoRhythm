@@ -158,6 +158,7 @@ func (d *Dispatcher) publishNowPlaying(ctx context.Context) {
 	// leaves the "Up next" list here rather than at the next queue tick.
 	if next != nil {
 		d.settlePlayingRequest(ctx, next.TrackID)
+		d.skipIfUnwanted(ctx, next.TrackID)
 	}
 
 	d.nowPlaying.mu.Lock()

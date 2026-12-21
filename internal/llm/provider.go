@@ -44,6 +44,8 @@ type Client interface {
 	GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error)
+	MatchesAvoidedStyle(ctx context.Context, track *core.Track, styles []string) (string, error)
+	NameTrackStyle(ctx context.Context, track *core.Track) (string, error)
 }
 
 // NewProvider creates a new LLM provider based on the configuration.
@@ -125,6 +127,17 @@ func (p *Provider) NameCrew(ctx context.Context, tracks []core.Track, avoid []st
 	return p.client.NameCrew(ctx, tracks, avoid)
 }
 
+// MatchesAvoidedStyle reports which of the avoided styles the track falls
+// under, or "" for none.
+func (p *Provider) MatchesAvoidedStyle(ctx context.Context, track *core.Track, styles []string) (string, error) {
+	return p.client.MatchesAvoidedStyle(ctx, track, styles)
+}
+
+// NameTrackStyle names the track's style in a few words.
+func (p *Provider) NameTrackStyle(ctx context.Context, track *core.Track) (string, error) {
+	return p.client.NameTrackStyle(ctx, track)
+}
+
 // parseTrackRanking parses LLM ranking response and returns tracks in ranked order.
 func parseTrackRanking(rankingText string, originalTracks []core.Track, logger *zap.Logger) []core.Track {
 	// Expected format: "3,1,5,2,4" (comma-separated track numbers)
@@ -145,9 +158,9 @@ func parseTrackRanking(rankingText string, originalTracks []core.Track, logger *
 	}
 
 	// Add any tracks that weren't included in the ranking (fallback)
-	for i, track := range originalTracks {
+	for i := range originalTracks {
 		if !usedIndices[i] {
-			rankedTracks = append(rankedTracks, track)
+			rankedTracks = append(rankedTracks, originalTracks[i])
 		}
 	}
 
@@ -193,8 +206,9 @@ func (p *Provider) Probe(ctx context.Context) {
 	if _, err := p.client.IsNotMusicRequest(ctx, probeMessage); err != nil {
 		p.logger.Error("The AI provider could not be reached. The bot will still run, but every "+
 			"AI feature will quietly degrade: requests will be searched for exactly as typed, "+
-			"priority requests will not be recognized, help will not be answered and the autodj "+
-			"will only find generic recommendations. Check the provider, the model name and the "+
+			"priority requests will not be recognized, help will not be answered, songs will not "+
+			"be checked against the avoid list and the autodj will only find generic "+
+			"recommendations. Check the provider, the model name and the "+
 			"API key.",
 			append(fields, zap.Error(err))...)
 

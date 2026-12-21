@@ -69,8 +69,10 @@ type spotifyStub struct {
 	recommendErr     error
 	recommendSeeds   []Track
 	recommendExclude map[string]bool
-	// recommendMoods records the mood every recommendation was asked for.
-	recommendMoods []Mood
+	// recommendMoods records the mood every recommendation was asked for,
+	// and recommendSteers all it was steered by.
+	recommendMoods  []Mood
+	recommendSteers []Steering
 
 	// replacedWith records ReplacePlaylist calls, and replaceErr fails them.
 	replacedWith []string
@@ -185,9 +187,10 @@ func (s *spotifyStub) GetCurrentTrack(_ context.Context) (*Track, error) {
 }
 
 func (s *spotifyStub) RecommendTrackFor(
-	_ context.Context, seeds []Track, exclude map[string]bool, mood Mood,
+	_ context.Context, seeds []Track, exclude map[string]bool, steer Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
-	s.recommendMoods = append(s.recommendMoods, mood)
+	s.recommendMoods = append(s.recommendMoods, steer.Mood)
+	s.recommendSteers = append(s.recommendSteers, steer)
 	s.recommendSeeds = seeds
 	s.recommendExclude = exclude
 
@@ -234,9 +237,10 @@ func (s *spotifyStub) ExtractTrackID(_ string) (string, error) {
 func (s *spotifyStub) SetTargetPlaylist(_ string) {}
 
 func (s *spotifyStub) GetRecommendedTrack(
-	_ context.Context, mood Mood,
+	_ context.Context, steer Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
-	s.recommendMoods = append(s.recommendMoods, mood)
+	s.recommendMoods = append(s.recommendMoods, steer.Mood)
+	s.recommendSteers = append(s.recommendSteers, steer)
 
 	return "", "", "", errStubNotProgrammed
 }

@@ -91,9 +91,13 @@ var frenchMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify n'a pas voulu jouer [%[2]s de %[1]s](%[3]s)" +
 		", il a donc quitté la file. Peut-être demander une autre version ?",
-	"bot.mood_changed": "%[1]s L’ambiance est maintenant : %[2]s. Le DJ IA et le grand écran suivent.",
-	"bot.social_off":   "🎧 Le DJ joue seul pour l’instant. Demandes, votes et chat sont en pause : profitez de la musique.",
-	"bot.social_on":    "🎉 La playlist sociale est de retour : demandez des chansons, votez et discutez à nouveau.",
+	"bot.mood_changed":             "%[1]s L’ambiance est maintenant : %[2]s. Le DJ IA et le grand écran suivent.",
+	"bot.not_this_music":           "🚫 Pas ce soir : plus de %[1]s.",
+	"bot.not_this_music_style":     "🚫 Pas ce soir : plus de %[1]s, et le DJ évite désormais %[2]s.",
+	"bot.request_blocked_artist":   "🚫 %[1]s n'est pas au programme ce soir. Tu tentes autre chose ?",
+	"admin.approval_avoided_style": "🚫 Ça ressemble à %[1]s, que la soirée préfère éviter : il faut d'abord un oui.\n\n%[2]s",
+	"bot.social_off":               "🎧 Le DJ joue seul pour l’instant. Demandes, votes et chat sont en pause : profitez de la musique.",
+	"bot.social_on":                "🎉 La playlist sociale est de retour : demandez des chansons, votez et discutez à nouveau.",
 	"bot.playlist_cleared": "🧹 Nouveau départ ! La playlist est vidée. En ce moment : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"🎯 Ambiance : %[4]s\n\n" +
 		"Demandez vos chansons, le DJ IA continue à partir d'ici.",

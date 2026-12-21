@@ -97,15 +97,15 @@ func (a *anthropicCompleter) model() string {
 
 // maxTokens is the room each question gets to answer in.
 //
-// A switch rather than a map so that exhaustive refuses an eighth question
+// A switch rather than a map so that exhaustive refuses a tenth question
 // nobody has budgeted for. No temperature appears here, and none can: the
 // Messages API rejects temperature, top_p and top_k outright from API version
 // 2026-10-21, and this SDK does not offer the fields at all.
 func (a *anthropicCompleter) maxTokens(kind callKind) int64 {
 	switch kind {
-	case callChatter, callPriority, callHelp:
+	case callChatter, callPriority, callHelp, callStyleCheck:
 		return anthropicMaxTokensClassify
-	case callMood, callCrewName:
+	case callMood, callCrewName, callStyleName:
 		return anthropicMaxTokensMood
 	case callRanking:
 		return anthropicMaxTokensRanking

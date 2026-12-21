@@ -12,7 +12,7 @@ import (
 	"djalgorhythm/internal/core"
 )
 
-// callKind names the seven questions the bot ever asks.
+// callKind names the nine questions the bot ever asks.
 //
 // The kind crosses the seam instead of a temperature and a token budget,
 // because those do not mean the same thing to every backend and one of them
@@ -21,7 +21,7 @@ import (
 // shared struct with a temperature in it compiles, passes every test against
 // a fake, and fails only in production.
 //
-// A switch rather than a map, so the exhaustive linter makes an eighth
+// A switch rather than a map, so the exhaustive linter makes a tenth
 // question impossible to add without tuning it in every backend.
 type callKind uint8
 
@@ -33,28 +33,32 @@ const (
 	callRanking
 	callExtraction
 	callCrewName
+	callStyleCheck
+	callStyleName
 )
+
+// callNames are the calls' names for logs, in callKind order. A table rather
+// than a switch: naming needs no exhaustiveness, and a test checks every
+// kind has a name of its own.
+var callNames = [...]string{
+	callChatter:    "chatter detection",
+	callPriority:   "priority detection",
+	callHelp:       "help detection",
+	callMood:       "track mood",
+	callRanking:    "track ranking",
+	callExtraction: "song extraction",
+	callCrewName:   "crew name",
+	callStyleCheck: "style check",
+	callStyleName:  "style name",
+}
 
 // String names the call for logs.
 func (k callKind) String() string {
-	switch k {
-	case callChatter:
-		return "chatter detection"
-	case callPriority:
-		return "priority detection"
-	case callHelp:
-		return "help detection"
-	case callMood:
-		return "track mood"
-	case callRanking:
-		return "track ranking"
-	case callExtraction:
-		return "song extraction"
-	case callCrewName:
-		return "crew name"
-	default:
-		return "unknown"
+	if int(k) < len(callNames) {
+		return callNames[k]
 	}
+
+	return "unknown"
 }
 
 // completion is one question put to a model.
@@ -118,19 +122,23 @@ func (c *chatClient) ask(ctx context.Context, req completion) (string, error) {
 	return strings.TrimSpace(reply), nil
 }
 
-// classifierAnswer is how all three classifier prompts reply.
+// classifierAnswer is how all four classifier prompts reply.
 //
-// One shape rather than three near-identical ones, because the three differ
-// only in what they call the verdict and each prompt fills in exactly the
-// field it was asked about. Three structs meant three methods that read
-// identically, which the duplication linter noticed and which the old code
-// answered with three suppressions.
+// One shape rather than four near-identical ones, because they differ only
+// in what they call the verdict and each prompt fills in exactly the field it
+// was asked about. Separate structs meant methods that read identically,
+// which the duplication linter noticed and which the old code answered with
+// suppressions.
 type classifierAnswer struct {
-	IsNotMusicRequest bool    `json:"is_not_music_request"`
-	IsPriorityRequest bool    `json:"is_priority_request"`
-	IsHelpRequest     bool    `json:"is_help_request"`
-	Confidence        float64 `json:"confidence"`
-	Reasoning         string  `json:"reasoning,omitempty"`
+	IsNotMusicRequest bool `json:"is_not_music_request"`
+	IsPriorityRequest bool `json:"is_priority_request"`
+	IsHelpRequest     bool `json:"is_help_request"`
+	// MatchesAvoidedStyle and Style answer the style check: whether the song
+	// falls under one of the avoided styles, and which.
+	MatchesAvoidedStyle bool    `json:"matches_avoided_style"`
+	Style               string  `json:"style,omitempty"`
+	Confidence          float64 `json:"confidence"`
+	Reasoning           string  `json:"reasoning,omitempty"`
 }
 
 // classify asks a yes/no question whose answer comes back as a JSON object.
@@ -195,6 +203,57 @@ func (c *chatClient) IsHelpRequest(ctx context.Context, text string) (bool, erro
 	}
 
 	return answer.IsHelpRequest, nil
+}
+
+// MatchesAvoidedStyle reports which of the avoided styles a song falls
+// under, or "" for none. With no styles it asks nothing. Like the other
+// classifiers it answers no when it cannot tell: a failing AI lets songs
+// through rather than keeping the room quiet. A style the model names that
+// is not on the list counts as the first one, since it said yes.
+func (c *chatClient) MatchesAvoidedStyle(ctx context.Context, track *core.Track, styles []string) (string, error) {
+	if track == nil || len(styles) == 0 {
+		return "", nil
+	}
+
+	question := fmt.Sprintf("Song: %s by %s\nAvoided styles:\n- %s",
+		track.Title, track.Artist, strings.Join(styles, "\n- "))
+
+	answer, err := c.classify(ctx, callStyleCheck, buildStyleCheckPrompt(), question)
+	if err != nil || !answer.MatchesAvoidedStyle {
+		return "", err
+	}
+
+	for _, style := range styles {
+		if strings.EqualFold(strings.TrimSpace(answer.Style), style) {
+			return style, nil
+		}
+	}
+
+	return styles[0], nil
+}
+
+// NameTrackStyle names a song's style in a few lowercase words, for the
+// room's avoid list. No fallback: without a name only the artist is blocked.
+func (c *chatClient) NameTrackStyle(ctx context.Context, track *core.Track) (string, error) {
+	if track == nil {
+		return "", errors.New("no song to name the style of")
+	}
+
+	reply, err := c.ask(ctx, completion{
+		kind:   callStyleName,
+		system: buildStyleNamePrompt(),
+		user:   fmt.Sprintf("%s by %s", track.Title, track.Artist),
+	})
+	if err != nil {
+		return "", err
+	}
+
+	style := strings.ToLower(cleanCrewName(reply))
+	if style == "" {
+		return "", errors.New("the model gave no style")
+	}
+
+	return style, nil
 }
 
 // GenerateTrackMood describes what the room has been playing, as a search

@@ -585,7 +585,7 @@ func (d *Dispatcher) PlayQueueEntryNext(ctx context.Context, entryID string) err
 // Spotify. A track the account cannot play comes back as ErrUnplayable,
 // recorded so it is not picked again.
 func (d *Dispatcher) queueOneRecommendationLocked(ctx context.Context) (*Track, error) {
-	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
+	trackID, _, _, err := d.spotify.GetRecommendedTrack(ctx, d.steering())
 	if err != nil {
 		d.logger.Warn("Could not find a track to fill the gap after a skip", zap.Error(err))
 

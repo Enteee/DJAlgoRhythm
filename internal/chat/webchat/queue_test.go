@@ -39,6 +39,11 @@ type recordingControl struct {
 
 	clears   int
 	clearErr error
+
+	// exclusions records the avoid-list actions as "kind:argument", and
+	// exclusionErr fails them all.
+	exclusions   []string
+	exclusionErr error
 	// clearGate, when set, holds ClearPlaylist until it is closed, the way the
 	// AI DJ's pick takes seconds.
 	clearGate chan struct{}
@@ -118,6 +123,35 @@ func (c *recordingControl) SkipCurrentTrack(_ context.Context) error {
 	c.skips++
 
 	return nil
+}
+
+func (c *recordingControl) recordExclusion(call string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.exclusions = append(c.exclusions, call)
+
+	return c.exclusionErr
+}
+
+func (c *recordingControl) AvoidStyle(_ context.Context, style string) error {
+	return c.recordExclusion("avoid:" + style)
+}
+
+func (c *recordingControl) ForgetStyle(_ context.Context, style string) error {
+	return c.recordExclusion("forget:" + style)
+}
+
+func (c *recordingControl) UnblockArtist(_ context.Context, id string) error {
+	return c.recordExclusion("unblock:" + id)
+}
+
+func (c *recordingControl) ClearExclusions(_ context.Context) error {
+	return c.recordExclusion("clear:")
+}
+
+func (c *recordingControl) NotThisMusic(_ context.Context, trackID string) error {
+	return c.recordExclusion("notThis:" + trackID)
 }
 
 // UpdateSettings checks the bounds as the dispatcher does, records the

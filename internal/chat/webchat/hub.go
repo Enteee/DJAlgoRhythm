@@ -155,6 +155,14 @@ type QueueController interface {
 	ClearPlaylist(ctx context.Context) error
 	// UpdateSettings replaces the settings admins can change mid-party.
 	UpdateSettings(ctx context.Context, settings core.RoomSettings) error
+	// AvoidStyle, ForgetStyle, UnblockArtist and ClearExclusions change what
+	// the room keeps out; NotThisMusic blocks the playing song's artists,
+	// avoids its style and skips it.
+	AvoidStyle(ctx context.Context, style string) error
+	ForgetStyle(ctx context.Context, style string) error
+	UnblockArtist(ctx context.Context, idOrName string) error
+	ClearExclusions(ctx context.Context) error
+	NotThisMusic(ctx context.Context, trackID string) error
 }
 
 // Hub owns all room state: connected clients, message history, reactions and
@@ -196,6 +204,8 @@ type Hub struct {
 	look *wireLook
 	// settings are the latest live settings, for hello.
 	settings *wireSettings
+	// exclusions are what the room keeps out, for hello.
+	exclusions *wireExclusions
 	// artKnown reports whether a track's cover was announced, so a bot
 	// message about it can carry the cover; nil shows none.
 	artKnown func(trackID string) bool

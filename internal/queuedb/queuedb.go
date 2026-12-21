@@ -19,7 +19,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 6
+const queueSchemaVersion = 7
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -82,6 +82,15 @@ CREATE TABLE IF NOT EXISTS chat_devices (
 	user_id    TEXT    NOT NULL,
 	updated_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS avoid_styles (
+	position INTEGER PRIMARY KEY,
+	style    TEXT    NOT NULL
+);
+CREATE TABLE IF NOT EXISTS blocked_artists (
+	position  INTEGER PRIMARY KEY,
+	artist_id TEXT    NOT NULL,
+	name      TEXT    NOT NULL
+);
 `
 
 // addedColumn is a column a later version added to an existing table.
@@ -122,15 +131,18 @@ const (
 	counterSequence = "sequence"
 )
 
-// DB keeps the room's queue and who is who in a SQLite file. It implements
-// core.QueueStore and chat.IdentityStore.
+// DB keeps the room's queue, who is who and what the room keeps out in a
+// SQLite file. It implements core.QueueStore, chat.IdentityStore and
+// core.ExclusionStore. Version 7 added the avoid list and the blocked artists,
+// as tables of their own.
 type DB struct {
 	db *sql.DB
 }
 
 var (
-	_ core.QueueStore    = (*DB)(nil)
-	_ chat.IdentityStore = (*DB)(nil)
+	_ core.QueueStore     = (*DB)(nil)
+	_ chat.IdentityStore  = (*DB)(nil)
+	_ core.ExclusionStore = (*DB)(nil)
 )
 
 // Open opens, or creates, the queue database at path.

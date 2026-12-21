@@ -150,6 +150,15 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 		ArtworkURL: p.covers + "/cover/1.png", Duration: 228 * time.Second, RequestedBy: "Lena",
 	})
 	frontend.UpdateQueue(p.queue())
+	// The admins' Settings and Mood panels read these; without them they wait.
+	frontend.UpdateSettings(core.RoomSettings{
+		FloodLimitPerMinute: core.DefaultFloodLimitPerMinute, ScreenLanguages: i18n.GetSupportedLanguages(),
+		Mood: core.DefaultMood, Lyrics: true, PrivateMessages: true, SocialPlaylist: true,
+	})
+	frontend.UpdateExclusions(core.Exclusions{
+		Styles:  []string{"big band", "crooner standards"},
+		Artists: []core.ArtistRef{{ID: "demo-artist", Name: "The Velvet Crooners"}},
+	})
 	go p.stageTaste(ctx, frontend)
 
 	_, _ = frontend.SendText(ctx, webchat.RoomID, "", i18n.T("bot.startup", "https://open.spotify.com/playlist/demo"))

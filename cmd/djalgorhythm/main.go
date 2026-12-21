@@ -472,6 +472,9 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 	if queueDB != nil {
 		dispatcher.SetQueueStore(queueDB)
+		// The avoid list and blocked artists outlive a restart, unlike the
+		// settings: a reboot mid-party must not bring the crooners back.
+		dispatcher.SetExclusionStore(ctx, queueDB)
 	}
 
 	// The playback polls stay idle until something registers interest, which is
@@ -482,6 +485,7 @@ func initializeServices(ctx context.Context) (*services, error) {
 	// Called at once with the starting values, so lyrics and the admins'
 	// panel start in step with the flags.
 	dispatcher.SetSettingsObserver(selected.settingsTo)
+	dispatcher.SetExclusionsObserver(selected.exclusionsTo)
 	selected.controlWith(dispatcher)
 
 	return &services{
@@ -505,6 +509,7 @@ type chatFrontend struct {
 	queueTo      func(*core.QueueView)
 	tasteTo      func(*core.TasteView)
 	settingsTo   func(core.RoomSettings)
+	exclusionsTo func(core.Exclusions)
 	// controlWith hands the frontend the dispatcher once it exists, which is how
 	// the queue panel's vote, remove and skip buttons reach playback.
 	controlWith func(webchat.QueueController)
@@ -587,6 +592,7 @@ func createWebchatFrontend(ctx context.Context, position playback.Source, identi
 		queueTo:      frontend.UpdateQueue,
 		tasteTo:      frontend.UpdateTaste,
 		settingsTo:   frontend.UpdateSettings,
+		exclusionsTo: frontend.UpdateExclusions,
 		controlWith:  frontend.SetQueueController,
 	}, nil
 }

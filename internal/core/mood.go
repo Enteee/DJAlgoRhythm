@@ -1,5 +1,7 @@
 package core
 
+import "strings"
+
 // Mood is the room's mood, set by an administrator: it steers the AI DJ's
 // picks and the big screen's looks and energy. The web chat's
 // ui/src/lib/mood.js holds the same codes and emojis; a test keeps them equal.
@@ -63,7 +65,7 @@ var moodInfos = map[Mood]moodInfo{
 	},
 	MoodChristmas: {
 		emoji: "🎄",
-		guidance: "Christmas time: mostly Christmas and holiday songs, classic and modern pop hits, crooners, " +
+		guidance: "Christmas time: mostly Christmas and holiday songs, classic and modern pop hits, " +
 			"jazz and rock covers people sing along to, mixed with cozy winter and feel-good songs; warm, mid-low energy",
 		fallback: "christmas hits playlist",
 	},
@@ -96,4 +98,27 @@ func moodKeySuffix(m Mood) string {
 	}
 
 	return string(m)
+}
+
+// Steering is what the AI DJ follows when it picks a song itself: the room's
+// mood, and the styles and artists the room keeps out.
+type Steering struct {
+	Mood       Mood
+	Exclusions Exclusions
+}
+
+// Guidance is the mood's guidance for the AI DJ, in English, with the
+// avoided styles after it; "" for no mood and nothing avoided.
+func (s *Steering) Guidance() string {
+	guidance := s.Mood.Guidance()
+	if len(s.Exclusions.Styles) == 0 {
+		return guidance
+	}
+
+	never := "never play " + strings.Join(s.Exclusions.Styles, ", ") + " (this overrides the mood)"
+	if guidance == "" {
+		return never
+	}
+
+	return guidance + "; " + never
 }

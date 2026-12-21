@@ -371,6 +371,7 @@ func (f *Frontend) UpdateQueue(view *core.QueueView) {
 	for i := range view.Committed {
 		committed := &view.Committed[i]
 		entries = append(entries, wireQueueEntry{
+			TrackID:     committed.Track.ID,
 			Title:       committed.Track.Title,
 			Artist:      committed.Track.Artist,
 			ArtPath:     f.art.announce(committed.Track.ID, committed.Track.ArtworkURL),
@@ -389,6 +390,7 @@ func (f *Frontend) UpdateQueue(view *core.QueueView) {
 		pending := &view.Pending[i]
 		entries = append(entries, wireQueueEntry{
 			ID:          pending.ID,
+			TrackID:     pending.Track.ID,
 			Title:       pending.Track.Title,
 			Artist:      pending.Track.Artist,
 			ArtPath:     f.art.announce(pending.Track.ID, pending.Track.ArtworkURL),

@@ -53,6 +53,9 @@ const (
 	MaxTotalCandidates = 12
 	// MaxPlaylistsForCandidates limits playlists used for candidate track collection.
 	MaxPlaylistsForCandidates = 3
+	// MaxStyleChecks is how many of the ranked candidates the AI is asked about
+	// before the pick gives up on finding one in no avoided style.
+	MaxStyleChecks = 4
 	// ReleaseDateYearLength is the expected length of a release date year string.
 	ReleaseDateYearLength = 4
 	// preferredArtworkSize is the album cover width we aim for, in pixels.
@@ -784,8 +787,10 @@ func (c *Client) checkSettingsCompliance(state *spotify.PlayerState, compliance 
 }
 
 // GetRecommendedTrack gets a track ID using LLM-enhanced search based on recent
-// playlist tracks, steered toward the room's mood.
-func (c *Client) GetRecommendedTrack(ctx context.Context, mood core.Mood) (trackID, searchQuery, newTrackMood string, err error) {
+// playlist tracks, steered toward the room's mood and away from what it avoids.
+func (c *Client) GetRecommendedTrack(
+	ctx context.Context, steer core.Steering,
+) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
 	}
@@ -803,7 +808,7 @@ func (c *Client) GetRecommendedTrack(ctx context.Context, mood core.Mood) (track
 	// Get recent tracks for search context (simple approach)
 	recentTracks := c.getRecentTracksForSearch(playlistTracks, RecommendationSeedTracks)
 
-	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil), mood)
+	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil), &steer)
 }
 
 // RecommendTrackFor picks a track the way GetRecommendedTrack does, but
@@ -811,7 +816,7 @@ func (c *Client) GetRecommendedTrack(ctx context.Context, mood core.Mood) (track
 // never one of the excluded IDs. It is how a fresh start finds its first song
 // while the playlist is about to be emptied.
 func (c *Client) RecommendTrackFor(
-	ctx context.Context, seeds []core.Track, exclude map[string]bool, mood core.Mood,
+	ctx context.Context, seeds []core.Track, exclude map[string]bool, steer core.Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
@@ -821,19 +826,20 @@ func (c *Client) RecommendTrackFor(
 		return "", "", "", errors.New("no tracks to seed a recommendation from")
 	}
 
-	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude), mood)
+	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude), &steer)
 }
 
 // recommendFrom asks for a mood from the seeds, leaning toward the room's
-// mood, finds a track for it that is not excluded and names that track's own
-// mood. The room's mood also goes into the ranking, so a candidate that
-// clashes with it ranks lower.
+// mood and away from the styles it avoids, finds a track for it that is not
+// excluded, by no blocked artist and in no avoided style, and names that
+// track's own mood. The room's guidance also goes into the ranking, so a
+// candidate that clashes with it ranks lower.
 func (c *Client) recommendFrom(
-	ctx context.Context, seeds []core.Track, exclude map[string]struct{}, mood core.Mood,
+	ctx context.Context, seeds []core.Track, exclude map[string]struct{}, steer *core.Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
-	searchQuery = c.generateSearchQuery(ctx, seeds, mood)
+	searchQuery = c.generateSearchQuery(ctx, seeds, steer)
 
-	trackID, err = c.findTrackFromSearch(ctx, searchQuery, rankingQuery(searchQuery, mood), exclude)
+	trackID, err = c.findTrackFromSearch(ctx, searchQuery, rankingQuery(searchQuery, steer), exclude, &steer.Exclusions)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -844,8 +850,8 @@ func (c *Client) recommendFrom(
 // trackIDSet is the IDs of the tracks together with the extra ones.
 func trackIDSet(tracks []core.Track, extra map[string]bool) map[string]struct{} {
 	set := make(map[string]struct{}, len(tracks)+len(extra))
-	for _, track := range tracks {
-		set[track.ID] = struct{}{}
+	for i := range tracks {
+		set[tracks[i].ID] = struct{}{}
 	}
 	for id, excluded := range extra {
 		if excluded {
@@ -856,9 +862,9 @@ func trackIDSet(tracks []core.Track, extra map[string]bool) map[string]struct{} 
 }
 
 // rankingQuery is what candidates are ranked against: the search phrase and,
-// with a mood set, what the mood asks for.
-func rankingQuery(searchQuery string, mood core.Mood) string {
-	if guidance := mood.Guidance(); guidance != "" {
+// with a mood set or styles avoided, what the room asks for.
+func rankingQuery(searchQuery string, steer *core.Steering) string {
+	if guidance := steer.Guidance(); guidance != "" {
 		return searchQuery + "; the room's mood: " + guidance
 	}
 
@@ -876,18 +882,19 @@ func fallbackSearch(mood core.Mood) string {
 }
 
 // generateSearchQuery generates a search query using LLM, steered toward the
-// room's mood, or falls back to the mood's own search.
-func (c *Client) generateSearchQuery(ctx context.Context, recentTracks []core.Track, mood core.Mood) string {
+// room's mood and away from what it avoids, or falls back to the mood's own
+// search.
+func (c *Client) generateSearchQuery(ctx context.Context, recentTracks []core.Track, steer *core.Steering) string {
 	if c.llm != nil && len(recentTracks) > 0 {
-		phrase, err := c.llm.GenerateTrackMoodToward(ctx, recentTracks, mood.Guidance())
+		phrase, err := c.llm.GenerateTrackMoodToward(ctx, recentTracks, steer.Guidance())
 		if err != nil {
 			c.logger.Warn("Failed to generate track mood, using fallback", zap.Error(err))
-			return fallbackSearch(mood)
+			return fallbackSearch(steer.Mood)
 		}
 		return phrase
 	}
 	c.logger.Debug("Using fallback search query (no LLM or no tracks)")
-	return fallbackSearch(mood)
+	return fallbackSearch(steer.Mood)
 }
 
 // generateNewTrackMood generates mood for a new track or returns a fallback.
@@ -954,12 +961,13 @@ func (c *Client) collectCandidateTracksFromPlaylists(
 		}
 
 		// Add unique tracks from this sample
-		for _, track := range sample {
+		for i := range sample {
+			track := &sample[i]
 			if _, duplicate := seen[track.ID]; duplicate {
 				continue
 			}
 			seen[track.ID] = struct{}{}
-			candidates = append(candidates, track)
+			candidates = append(candidates, *track)
 
 			if len(candidates) >= maxCandidates {
 				break // Early stop when we have enough candidates
@@ -976,6 +984,56 @@ func (c *Client) collectCandidateTracksFromPlaylists(
 		zap.Int("totalCandidates", len(candidates)))
 
 	return candidates, nil
+}
+
+// withoutBlocked is the candidates by no blocked artist.
+func withoutBlocked(candidates []core.Track, keepOut *core.Exclusions) []core.Track {
+	if len(keepOut.Artists) == 0 {
+		return candidates
+	}
+
+	kept := candidates[:0:0]
+	for i := range candidates {
+		if _, blocked := keepOut.Blocks(&candidates[i]); !blocked {
+			kept = append(kept, candidates[i])
+		}
+	}
+
+	return kept
+}
+
+// firstUnavoided walks the ranked tracks and returns the first the AI says is
+// in none of the avoided styles, asking about at most MaxStyleChecks of them;
+// core.ErrAllAvoided when every one it asked about is. With no styles, or no
+// AI, it is the top-ranked track. A check that fails lets its track through.
+func (c *Client) firstUnavoided(ctx context.Context, ranked []core.Track, styles []string) (core.Track, error) {
+	if c.llm == nil || len(styles) == 0 {
+		return ranked[0], nil
+	}
+
+	for i := range ranked {
+		if i >= MaxStyleChecks {
+			break
+		}
+
+		style, err := c.llm.MatchesAvoidedStyle(ctx, &ranked[i], styles)
+		if err != nil {
+			c.logger.Warn("Could not check a candidate's style, letting it through",
+				zap.String("trackID", ranked[i].ID), zap.Error(err))
+			return ranked[i], nil
+		}
+
+		if style == "" {
+			return ranked[i], nil
+		}
+
+		c.logger.Info("Skipped a candidate in an avoided style",
+			zap.String("title", ranked[i].Title),
+			zap.String("artist", ranked[i].Artist),
+			zap.String("style", style))
+	}
+
+	return core.Track{}, core.ErrAllAvoided
 }
 
 // selectRandomPlaylists selects up to maxCount playlists with bias towards earlier playlists.
@@ -1023,9 +1081,10 @@ func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) 
 	return selected
 }
 
-// findTrackFromSearch searches for playlists and uses AI to select the best matching track.
+// findTrackFromSearch searches for playlists and uses AI to select the best
+// matching track, by no blocked artist and in no avoided style.
 func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery string,
-	exclude map[string]struct{}) (string, error) {
+	exclude map[string]struct{}, keepOut *core.Exclusions) (string, error) {
 	// Search for playlists
 	playlists, err := c.SearchPlaylist(ctx, searchQuery)
 	if err != nil {
@@ -1045,6 +1104,7 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery
 		return "", fmt.Errorf("failed to collect candidate tracks: %w", err)
 	}
 
+	candidates = withoutBlocked(candidates, keepOut)
 	if len(candidates) == 0 {
 		return "", fmt.Errorf("no candidate tracks found in any of the %d playlists", len(playlists))
 	}
@@ -1059,8 +1119,11 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery
 		return "", errors.New("no ranked tracks available")
 	}
 
-	// Select the top-ranked track
-	selectedTrack := rankedTracks[0]
+	// The best-ranked track in no avoided style.
+	selectedTrack, err := c.firstUnavoided(ctx, rankedTracks, keepOut.Styles)
+	if err != nil {
+		return "", err
+	}
 
 	c.logger.Info("Selected AI-ranked track for queue management",
 		zap.String("searchQuery", searchQuery),
@@ -1379,8 +1442,10 @@ func extractTrackIDFromPath(path string) string {
 
 func (c *Client) convertSpotifyTrack(track *spotify.FullTrack) core.Track {
 	artists := make([]string, 0, len(track.Artists))
+	refs := make([]core.ArtistRef, 0, len(track.Artists))
 	for _, artist := range track.Artists {
 		artists = append(artists, artist.Name)
+		refs = append(refs, core.ArtistRef{ID: string(artist.ID), Name: artist.Name})
 	}
 
 	var year int
@@ -1396,6 +1461,7 @@ func (c *Client) convertSpotifyTrack(track *spotify.FullTrack) core.Track {
 		ID:         string(track.ID),
 		Title:      track.Name,
 		Artist:     strings.Join(artists, ", "),
+		Artists:    refs,
 		Album:      track.Album.Name,
 		Year:       year,
 		Duration:   time.Duration(track.Duration) * time.Millisecond,
@@ -1447,9 +1513,9 @@ func (c *Client) rankTracks(tracks []core.Track, originalQuery string) []core.Tr
 
 	scored := make([]scoredTrack, 0, len(tracks))
 
-	for _, track := range tracks {
-		score := c.calculateRelevanceScore(&track, normalizedQuery)
-		scored = append(scored, scoredTrack{track: track, score: score})
+	for i := range tracks {
+		score := c.calculateRelevanceScore(&tracks[i], normalizedQuery)
+		scored = append(scored, scoredTrack{track: tracks[i], score: score})
 	}
 
 	for i := range len(scored) - 1 {
@@ -1461,8 +1527,8 @@ func (c *Client) rankTracks(tracks []core.Track, originalQuery string) []core.Tr
 	}
 
 	rankedTracks := make([]core.Track, 0, len(scored))
-	for _, item := range scored {
-		rankedTracks = append(rankedTracks, item.track)
+	for i := range scored {
+		rankedTracks = append(rankedTracks, scored[i].track)
 	}
 
 	return rankedTracks

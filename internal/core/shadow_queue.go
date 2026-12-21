@@ -211,6 +211,13 @@ func (d *Dispatcher) queueToSpotifyLocked(ctx context.Context, track *Track, sou
 		anchor = ""
 	}
 
+	// A song by a blocked artist that nobody asked for is never handed over
+	// either. It counts as unplayable too, so every loop that moves on past an
+	// unplayable track moves on past it.
+	if d.keptOut(track, source == sourceRequest || source == sourcePriority) {
+		return fmt.Errorf("%w: %w", ErrExcluded, ErrUnplayable)
+	}
+
 	// Spotify takes an unplayable track into its queue without a word and then
 	// stops dead when it comes up, so it is never handed over.
 	if ok, err := d.spotify.IsPlayable(ctx, track.ID); err == nil && !ok {

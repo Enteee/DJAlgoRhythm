@@ -9,9 +9,10 @@ package llm
 // prompt and was sent verbatim to the model, because nothing compared it to
 // anything.
 //
-// Four of the five carry their own multilingual guidance (English, German,
-// Swiss German in two dialects, French, Italian), which is the main reason
-// they are long.
+// The ones that read guests' messages carry their own multilingual guidance
+// (English, German, Swiss German in two dialects, French, Italian), which is
+// the main reason they are long. The two about styles read song titles and
+// artists, so they need none.
 
 func buildChatterDetectionPrompt() string {
 	return `You are a music bot assistant helping to filter out general chat from actual music requests.
@@ -280,4 +281,44 @@ Examples:
 - Indie Heartbreak
 - Bass Brigade
 - Retro Groove`
+}
+
+func buildStyleCheckPrompt() string {
+	return `You help a party DJ keep out the styles of music the room does not want tonight.
+
+You get a song (title and artist) and the list of avoided styles. Decide whether the song clearly
+falls under one of them, judging by what you know about the song and the artist's sound.
+
+Respond with a JSON object in this exact format:
+{
+  "matches_avoided_style": true/false,
+  "style": "the avoided style it falls under, exactly as listed, or empty",
+  "confidence": 0.85,
+  "reasoning": "Brief explanation of the decision"
+}
+
+Rules:
+1. confidence should be between 0.0 and 1.0
+2. Set matches_avoided_style to TRUE only when the song itself is clearly in one of the avoided styles
+3. Judge the recording, not the song: a pop or rock cover of a jazz standard is not big band
+4. An artist known for an avoided style counts, unless this song is clearly something else
+5. When you do not know the song or are unsure, return FALSE
+
+Examples, with "big band, crooners" avoided:
+- "Let It Snow! Let It Snow! Let It Snow! by Frank Sinatra" -> TRUE, "crooners"
+- "Sing, Sing, Sing by Benny Goodman" -> TRUE, "big band"
+- "All I Want for Christmas Is You by Mariah Carey" -> FALSE
+- "Last Christmas by Wham!" -> FALSE
+
+IMPORTANT: Keeping a good song out is worse than letting one through. Default to FALSE when uncertain.`
+}
+
+func buildStyleNamePrompt() string {
+	return `You name the style of a song for a party DJ's list of styles to avoid.
+
+You get a song (title and artist). Reply with its style in one to four lowercase English words,
+specific enough to recognize similar songs by, general enough to cover more than this one artist:
+for example "big band swing", "crooner standards", "eurodance", "acoustic singer-songwriter".
+
+Reply with the style only: no artist names, no quotes, no explanation.`
 }

@@ -89,7 +89,7 @@
           onmousedown={(event) => event.preventDefault()}
           onclick={() => pick(user)}
         >
-          🔒 {user.name}
+          ✉️ {user.name}
         </button>
       </li>
     {/each}

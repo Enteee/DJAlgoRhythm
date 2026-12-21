@@ -26,30 +26,22 @@ func (d *Dispatcher) addToPlaylist(ctx context.Context, msgCtx *MessageContext, 
 
 	// Check if this is a priority request from an admin
 	isAdmin := d.isUserAdmin(ctx, originalMsg)
-	isPriority := false
-
-	if isAdmin && d.llm != nil {
-		var err error
-		isPriority, err = d.llm.IsPriorityRequest(ctx, originalMsg.Text)
-		if err != nil {
-			d.logger.Warn("Failed to check priority status, treating as regular request",
-				zap.Error(err),
-				zap.String("text", originalMsg.Text))
-		}
-
-		d.logger.Debug("Priority request check completed",
-			zap.Bool("isAdmin", isAdmin),
-			zap.Bool("isPriority", isPriority),
-			zap.String("text", originalMsg.Text))
-	}
+	isPriority := d.isPriorityRequest(ctx, isAdmin, originalMsg)
 
 	// Store priority flag in message context for approval workflow
 	msgCtx.IsPriority = isPriority
 
+	// What the room keeps out: a blocked artist is refused, an avoided style
+	// waits for approval. Admins are trusted, unless they need approval too.
+	checked := !isAdmin || d.isAdminNeedsApproval()
+	if checked && d.keepOutRequest(ctx, msgCtx, originalMsg, trackID) {
+		return
+	}
+
 	// Check if admin approval is required
 	// If AdminNeedsApproval is enabled, even admins need approval
 	// Otherwise, only non-admins need approval when AdminApproval is enabled
-	needsApproval := d.isAdminApprovalRequired() && (!isAdmin || d.isAdminNeedsApproval())
+	needsApproval := (d.isAdminApprovalRequired() || msgCtx.AvoidedStyle != "") && checked
 	if needsApproval {
 		d.awaitAdminApproval(ctx, msgCtx, originalMsg, trackID)
 		return
@@ -62,6 +54,28 @@ func (d *Dispatcher) addToPlaylist(ctx context.Context, msgCtx *MessageContext, 
 	}
 
 	d.executePlaylistAddWithReaction(ctx, msgCtx, originalMsg, trackID)
+}
+
+// isPriorityRequest reports whether an administrator asked for the song now;
+// never for anyone else, and no when the AI cannot tell.
+func (d *Dispatcher) isPriorityRequest(ctx context.Context, isAdmin bool, originalMsg *chat.Message) bool {
+	if !isAdmin || d.llm == nil {
+		return false
+	}
+
+	isPriority, err := d.llm.IsPriorityRequest(ctx, originalMsg.Text)
+	if err != nil {
+		d.logger.Warn("Failed to check priority status, treating as regular request",
+			zap.Error(err),
+			zap.String("text", originalMsg.Text))
+	}
+
+	d.logger.Debug("Priority request check completed",
+		zap.Bool("isAdmin", isAdmin),
+		zap.Bool("isPriority", isPriority),
+		zap.String("text", originalMsg.Text))
+
+	return isPriority
 }
 
 // executePriorityQueue adds priority track to queue and playlist.
@@ -479,7 +493,10 @@ func (d *Dispatcher) refusals() *pushFailures {
 // same way. It must be called with pushMutex held.
 func (d *Dispatcher) pushCandidateLocked(ctx context.Context, track *Track, source, playing string) error {
 	if err := d.queueToSpotifyLocked(ctx, track, source); err != nil {
-		if errors.Is(err, ErrUnplayable) {
+		if errors.Is(err, ErrExcluded) {
+			// Kept out on purpose, not refused: used up quietly.
+			d.committed.commit(track.ID, commitReasonRefused, source == sourceWalk)
+		} else if errors.Is(err, ErrUnplayable) {
 			// No point trying again at the next song: it will never play here.
 			d.giveUpOnTrackLocked(ctx, track, source)
 		} else {
@@ -715,8 +732,9 @@ func (d *Dispatcher) walkPlaylist(playlist []Track) []Track {
 	}
 
 	pending := make(map[string]bool)
-	for _, track := range d.pendingTracks() {
-		pending[track.ID] = true
+	waiting := d.pendingTracks()
+	for i := range waiting {
+		pending[waiting[i].ID] = true
 	}
 
 	candidates := walkCandidates(playlist, d.committed, pending, maxTracksToFetch)
@@ -759,7 +777,7 @@ func (d *Dispatcher) fillQueueToTargetDuration(ctx context.Context, targetDurati
 	autoApprove := flow.RejectionCount >= d.config.App.MaxQueueTrackReplacements
 
 	// Always use the unified approval workflow
-	trackID, searchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
+	trackID, searchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.steering())
 	if err != nil {
 		d.logger.Warn("Failed to get queue-filling track", zap.Error(err))
 		// Nothing was ever suggested, so the flow would otherwise sit there
@@ -994,7 +1012,7 @@ func (d *Dispatcher) findAndSuggestReplacementTrack(ctx context.Context, flow *Q
 	autoApprove := rejectionCount >= d.config.App.MaxQueueTrackReplacements
 
 	// Always use the unified approval workflow
-	newTrackID, newSearchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.Settings().Mood)
+	newTrackID, newSearchQuery, newTrackMood, err := d.spotify.GetRecommendedTrack(ctx, d.steering())
 	if err != nil {
 		d.logger.Warn("Failed to get replacement queue track", zap.Error(err))
 		// There is nothing more to answer, so the flow has to go or it holds the

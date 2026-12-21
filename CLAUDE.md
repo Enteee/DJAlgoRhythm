@@ -375,7 +375,21 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   looks; the mood's energy is applied once in `Background.svelte` through `visuals/energy.js`
   (`drive`: pace scales dt and the clock, punch the beat pulse, sway the levels, glow the canvas's
   opacity), so a look needs no per-mood code, and the constellation dances on a clock at the
-  mood's pace. A change eases in over a few seconds and the bot announces it
+  mood's pace. A change eases in over a few seconds and the bot announces it. Admins set it in
+  the Mood panel (`ui/src/lib/MoodPanel.svelte`, opened from the mood's emoji in the bar)
+- **What the room keeps out** (`internal/core/exclusions.go`, Mood panel) - An avoid list of
+  styles in words and a blocklist of Spotify artists, kept in `--queue-db` (queuedb schema 7) until
+  Clear all, unlike the settings, and kept out of `RoomSettings` (its own actions and `exclusions`
+  event, so a tab re-sending the settings cannot blank them). The AI DJ gets them as `Steering`
+  (mood + exclusions, `Steering.Guidance()` adds "never play …") in its search and ranking, drops
+  candidates by blocked artists, and walks the ranked list asking the AI's style check
+  (`MatchesAvoidedStyle`, at most `MaxStyleChecks`) for one in no avoided style (`ErrAllAvoided`
+  otherwise). A guest's request by a blocked artist is refused (`refuseBlocked`); one the style
+  check matches needs approval like admin approval, its message saying why. Songs nobody asked for
+  by a blocked artist are never pushed (`keptOut`: `ErrExcluded`, wrapped with `ErrUnplayable` so
+  every retry loop moves on). An admin's "🚫 Not this kind of music" (`NotThisMusic`) blocks the
+  playing song's artists (`Track.Artists`, with Spotify IDs), adds the style the AI names
+  (`NameTrackStyle`), tells the room and skips
 - **Lyrics and playback position** (`internal/lyrics`, `internal/playback`) - LRCLIB lookups and where
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
@@ -424,29 +438,31 @@ A provider is a transport and nothing else. The prompts, the parsing and
 the fallbacks live once in `chatClient` (`internal/llm/completer.go`), and a
 backend implements only `completer`: answer a question, name your model,
 name yourself. Adding Ollama is about 60 lines of that interface; do not add
-a second copy of the seven methods.
+a second copy of the nine methods.
 
 What crosses the seam is a `callKind`, not a temperature and a token
 budget. Those do not mean the same thing to both providers and one of them
 rejects temperature outright — the Anthropic Messages API returns 400 for
 `temperature`, `top_p` or `top_k` at any value, and the Go SDK does not
-offer the fields. Each backend maps the seven kinds to its own tuning in an
-exhaustive switch, so an eighth call site cannot be added without tuning it
+offer the fields. Each backend maps the nine kinds to its own tuning in an
+exhaustive switch, so a tenth call site cannot be added without tuning it
 everywhere.
 
 Anthropic specifics worth knowing before touching `anthropic.go`: thinking
 is on by default and its tokens count against `max_tokens`, so the budgets
 there are much larger than the answers need, and a reply arrives as a
 thinking block plus a text block — `answerFrom` takes only the text. A reply
-with no text at all is an error rather than an empty string, because all seven
+with no text at all is an error rather than an empty string, because all nine
 callers read an empty reply as a graceful failure.
 
 ### Why the LLM layer is written defensively
 
-Every one of the seven AI calls degrades gracefully and independently: the
-classifiers answer "no", the mood falls back to a generic search, ranking
-keeps Spotify's order, extraction searches for the text as typed, and a crew
-the AI could not name is shown without a name. That is
+Every one of the nine AI calls degrades gracefully and independently: the
+classifiers answer "no" (the style check included, so a song is let through),
+the mood falls back to a generic search, ranking keeps Spotify's order,
+extraction searches for the text as typed, a crew the AI could not name is
+shown without a name, and a song whose style it could not name only has its
+artist blocked. That is
 correct behaviour individually and a trap in aggregate — a retired default
 model once made every AI call 404 while the bot looked completely healthy,
 and the only visible symptom was that priority requests had silently stopped
@@ -526,7 +542,7 @@ Two things exist because of that, and should not be removed:
   `DJALGORHYTHM_LLM_API_KEY`. One method so the validation that says a key is
   present and the client that sends one cannot disagree about which key that
   is. A key is never lent across providers — sending the wrong one would be
-  rejected on every call, which all seven call sites read as a graceful failure.
+  rejected on every call, which all nine call sites read as a graceful failure.
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,

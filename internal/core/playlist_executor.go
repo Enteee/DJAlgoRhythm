@@ -23,8 +23,8 @@ func (d *Dispatcher) loadPlaylistSnapshot(ctx context.Context) error {
 
 	// Extract track IDs for dedup store
 	trackIDs := make([]string, len(tracks))
-	for i, track := range tracks {
-		trackIDs[i] = track.ID
+	for i := range tracks {
+		trackIDs[i] = tracks[i].ID
 	}
 
 	d.dedup.Load(trackIDs)

@@ -101,17 +101,19 @@ func (o *openaiCompleter) model() string {
 
 // tuning is what each question is worth to OpenAI.
 //
-// A switch rather than a map so that exhaustive refuses an eighth question
+// A switch rather than a map so that exhaustive refuses a tenth question
 // nobody has tuned.
 func (o *openaiCompleter) tuning(kind callKind) (temperature float64, maxTokens int) {
 	switch kind {
-	case callChatter:
+	case callChatter, callStyleCheck:
+		// The style check is a yes/no verdict in the same JSON shape.
 		return defaultTemperature, maxTokensChatter
 	case callPriority:
 		return defaultTemperature, maxTokensPriority
 	case callHelp:
 		return defaultTemperature, maxTokensHelpRequest
-	case callMood:
+	case callMood, callStyleName:
+		// A style is a few words, like a mood.
 		return moodTemperature, maxTokensMood
 	case callRanking:
 		return rankingTemperature, maxTokensTrackRanking

@@ -105,6 +105,14 @@ class Room {
    */
   settings = $state(null);
   /**
+   * What the room keeps out, as the server last said: avoided styles and
+   * blocked artists (an artist without an ID is remembered by name). A
+   * snapshot in hello and whole on every change.
+   *
+   * @type {{styles: string[], artists: {id: string, name: string}[]} | null}
+   */
+  exclusions = $state(null);
+  /**
    * Whether the bot is logged into Spotify. loginUrl is only ever sent to
    * administrators, who get the button that starts the login.
    *
@@ -408,6 +416,9 @@ class Room {
         this.settings = event.settings ?? null;
         if (!this.privateOn) this.privateTo = null;
         break;
+      case 'exclusions':
+        this.exclusions = event.exclusions ?? null;
+        break;
       case 'look':
         this.look = event.look ?? null;
         break;
@@ -491,6 +502,9 @@ class Room {
     }
     if (event.settings) {
       this.settings = event.settings;
+    }
+    if (event.exclusions) {
+      this.exclusions = event.exclusions;
     }
     if (event.lyrics) {
       this.lyrics = event.lyrics;
@@ -850,6 +864,42 @@ class Room {
    */
   setSettings(settings) {
     this.#send({ type: 'setSettings', settings });
+  }
+  /**
+   * Puts a style on the avoid list. Admins only; the server checks it and
+   * tells everyone the lists as they then stand.
+   *
+   * @param {string} style
+   */
+  avoidStyle(style) {
+    this.#send({ type: 'avoidStyle', style });
+  }
+  /** Takes a style off the avoid list. Admins only. @param {string} style */
+  forgetStyle(style) {
+    this.#send({ type: 'forgetStyle', style });
+  }
+  /**
+   * Takes an artist off the blocklist, by its Spotify ID, or by name for one
+   * without. Admins only.
+   *
+   * @param {string} artistId
+   */
+  unblockArtist(artistId) {
+    this.#send({ type: 'unblockArtist', artistId });
+  }
+  /** Empties the avoid list and the blocklist; the mood stays. Admins only. */
+  clearExclusions() {
+    this.#send({ type: 'clearExclusions' });
+  }
+  /**
+   * "Not this kind of music" for the playing song: its artists are blocked,
+   * its style avoided, and it is skipped. The track ID is the song the admin
+   * saw, so a press that arrives after it changed blocks nothing. Admins only.
+   *
+   * @param {string} trackId
+   */
+  notThisMusic(trackId) {
+    this.#send({ type: 'notThisMusic', trackId });
   }
   /**
    * Makes another participant an admin, or a member again. Admins only; the

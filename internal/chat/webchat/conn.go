@@ -263,6 +263,6 @@ func (h *Hub) handleAdminPanelAction(ctx context.Context, c *connection, action 
 	case actionClearPlaylist:
 		return h.clearPlaylist(ctx, c)
 	default:
-		return errUnknownAction
+		return h.handleExclusionAction(ctx, c.userID, action)
 	}
 }

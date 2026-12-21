@@ -40,6 +40,8 @@ const (
 	codeDrawingRemoved     = "drawingRemoved"
 	codeNothingToGoOn      = "nothingToGoOn"
 	codeUnplayable         = "unplayable"
+	codeInvalidExclusion   = "invalidExclusion"
+	codeSongChanged        = "songChanged"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -71,6 +73,8 @@ var errorCodes = map[error]string{
 	errQueueActionFailed:  codeQueueActionFailed,
 	errNothingToGoOn:      codeNothingToGoOn,
 	errUnplayable:         codeUnplayable,
+	errInvalidExclusion:   codeInvalidExclusion,
+	errSongChanged:        codeSongChanged,
 	errUnknownUser:        codeUnknownUser,
 	errOwnRole:            codeOwnRole,
 	errLinkAdmin:          codeLinkAdmin,

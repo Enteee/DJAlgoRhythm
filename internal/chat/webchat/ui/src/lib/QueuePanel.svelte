@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
 
@@ -25,6 +26,50 @@
   function vote(entry, direction) {
     room.voteQueue(entry.id, direction);
   }
+
+  // "Not this kind of music", for the playing song and for every song in the
+  // queue: it blocks the artist and avoids the style for the rest of the
+  // night, so the first tap only asks. The song's other controls then give
+  // way to one wide button that says what will happen, and a cancel. armed
+  // is what is being asked about: the playing song ('playing') or a queued
+  // song's track ID.
+  const CONFIRM_MS = 6000;
+  let armed = $state('');
+  let armedTimer;
+
+  const playing = $derived(room.nowPlaying?.trackId ? room.nowPlaying : null);
+
+  /** Asks to confirm "not this kind of music" for key. */
+  function ask(key) {
+    clearTimeout(armedTimer);
+    armed = key;
+    armedTimer = setTimeout(() => (armed = ''), CONFIRM_MS);
+  }
+
+  /** Stops asking. */
+  function cancel() {
+    clearTimeout(armedTimer);
+    armed = '';
+  }
+
+  /** Confirmed: sends it for the song. */
+  function confirm(trackId) {
+    cancel();
+    if (trackId) room.notThisMusic(trackId);
+  }
+
+  // A new song playing disarms the header's button, so the second tap never
+  // blocks a song the first was not for. Only the song is tracked: arming
+  // itself must not disarm.
+  let armedFor = '';
+  $effect(() => {
+    const trackId = playing?.trackId ?? '';
+    if (trackId === armedFor) return;
+    armedFor = trackId;
+    untrack(() => {
+      if (armed === 'playing') armed = '';
+    });
+  });
 </script>
 
 <!-- Layout (sidebar on wide screens, drawer on narrow) is owned by App.svelte;
@@ -44,7 +89,20 @@
     <!-- Nothing to control or close on the big screen. -->
   {:else if room.isAdmin}
     <!-- Admin-only, because it changes what the whole room hears. -->
-    <button type="button" class="skip" onclick={() => room.skipTrack()}>{t('queue.skip')}</button>
+    {#if armed === 'playing' && playing}
+      {@render confirmRow(t('queue.notThisTitle', { artist: playing.artist }), playing.trackId, 'header-confirm')}
+    {:else}
+      <button
+        type="button"
+        class="skip not-this"
+        disabled={!playing}
+        title={playing ? t('queue.notThisTitle', { artist: playing.artist }) : ''}
+        onclick={() => ask('playing')}
+      >
+        {t('queue.notThis')}
+      </button>
+      <button type="button" class="skip" onclick={() => room.skipTrack()}>{t('queue.skip')}</button>
+    {/if}
   {/if}
   {#if !readonly}
     <button type="button" class="close" aria-label={t('queue.close')} onclick={onclose}>✕</button>
@@ -78,13 +136,22 @@
           </span>
         </span>
 
-        {#if entry.committed}
+        {#if !readonly && room.isAdmin && armed && armed === entry.trackId}
+          {@render confirmRow(
+            t('queue.notThisEntry', { title: entry.title, artist: entry.artist }),
+            entry.trackId,
+            'entry-confirm',
+          )}
+        {:else if entry.committed}
           <!-- No controls on purpose: Spotify's queue is append-only, so once a
                track is handed over it can only be skipped. Saying so stops the
                missing buttons reading as a bug. -->
           <span class="lock" title={t('queue.lockedTitle')}>
             {t('queue.locked')}
           </span>
+          {#if room.isAdmin && !readonly}
+            {@render notThisButton(entry)}
+          {/if}
         {:else if readonly || !room.canInteract}
           {#if social}
             <span class="votes">
@@ -137,6 +204,7 @@
               >
                 ✕
               </button>
+              {@render notThisButton(entry)}
             {/if}
           </span>
         {/if}
@@ -153,6 +221,32 @@
   {/if}
 </div>
 
+{#snippet notThisButton(entry)}
+  <!-- Blocks the artist and avoids the style, then drops the song: taken out
+       of the queue, or skipped when it starts if Spotify already has it. -->
+  <button
+    type="button"
+    class="not-this-entry"
+    title={t('queue.notThisEntry', { title: entry.title, artist: entry.artist })}
+    aria-label={t('queue.notThisEntry', { title: entry.title, artist: entry.artist })}
+    onclick={() => ask(entry.trackId)}
+  >
+    🚫
+  </button>
+{/snippet}
+
+{#snippet confirmRow(what, trackId, where)}
+  <!-- The second step, where the song's other controls were: a short, loud
+       yes beside the song it is about (what it does in full on hover and
+       for screen readers), and a way back. -->
+  <span class="confirm {where}" role="group">
+    <button type="button" class="confirm-yes" title={what} aria-label={what} onclick={() => confirm(trackId)}>
+      {t('queue.notThisConfirm')}
+    </button>
+    <button type="button" class="confirm-no" onclick={cancel}>{t('queue.notThisCancel')}</button>
+  </span>
+{/snippet}
+
 <style>
   /* Drawer handle; only visible in the narrow-screen layout. */
   .grip {
@@ -168,7 +262,7 @@
   header {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
     padding: 0.75rem 1rem 0.5rem;
     flex: none;
   }
@@ -177,6 +271,7 @@
     margin: 0;
     font-size: 1rem;
     flex: 1;
+    white-space: nowrap;
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
@@ -195,17 +290,98 @@
   }
 
   .skip {
+    flex: none;
     background: var(--panel-raised);
     border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 0.2rem 0.6rem;
-    font-size: 0.78em;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.75em;
+    white-space: nowrap;
     color: var(--dim);
   }
 
   .skip:hover {
     border-color: var(--accent);
     color: var(--fg);
+  }
+
+  .skip.not-this:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+
+  .skip:disabled {
+    opacity: 0.4;
+  }
+
+  /* The queued songs' 🚫: dim until hovered, red once armed. */
+  .not-this-entry {
+    flex: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.3rem;
+    font-size: 0.7em;
+    padding: 0.2rem 0.3rem;
+    line-height: 1;
+    opacity: 0.55;
+    filter: grayscale(1);
+  }
+
+  .not-this-entry:hover {
+    opacity: 1;
+    filter: none;
+  }
+
+  /* The confirmation takes the place of the controls it hides, on the same
+     line: beside the header's title, and beside the song's name, which
+     gives up room and shortens with an ellipsis. */
+  .confirm {
+    min-width: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 0.4rem;
+  }
+
+  .header-confirm {
+    flex: 1;
+  }
+
+  header:has(.header-confirm) h2 {
+    flex: none;
+  }
+
+  .entry-confirm {
+    flex: none;
+  }
+
+  /* While a row asks, its song gets less room: one line of meta, cut short. */
+  li:has(.entry-confirm) .meta {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  .confirm-yes {
+    flex: 1;
+    min-width: 0;
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--danger);
+    background: var(--danger);
+    color: var(--danger-ink);
+    font-weight: 600;
+    font-size: 0.85em;
+    white-space: nowrap;
+  }
+
+  .confirm-no {
+    flex: none;
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--fg);
+    font-size: 0.85em;
   }
 
   .close {

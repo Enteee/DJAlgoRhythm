@@ -86,9 +86,13 @@ var italianMessages = map[string]string{
 	// Queue management messages
 	"bot.track_refused": "⚠️ Spotify non ha voluto riprodurre [%[2]s di %[1]s](%[3]s)" +
 		", quindi è uscito dalla coda. Magari chiedi un'altra versione?",
-	"bot.mood_changed": "%[1]s Ora l’atmosfera è: %[2]s. Il DJ IA e il grande schermo si adeguano.",
-	"bot.social_off":   "🎧 Per ora il DJ suona da solo. Richieste, voti e chat sono in pausa: godetevi la musica.",
-	"bot.social_on":    "🎉 La playlist sociale è tornata: chiedete canzoni, votate e chattate di nuovo.",
+	"bot.mood_changed":             "%[1]s Ora l’atmosfera è: %[2]s. Il DJ IA e il grande schermo si adeguano.",
+	"bot.not_this_music":           "🚫 Non stasera: niente più %[1]s.",
+	"bot.not_this_music_style":     "🚫 Non stasera: niente più %[1]s, e d'ora in poi il DJ evita %[2]s.",
+	"bot.request_blocked_artist":   "🚫 %[1]s stasera non è in scaletta. Provi con qualcos'altro?",
+	"admin.approval_avoided_style": "🚫 Sembra %[1]s, che stasera resta fuori: prima serve un sì.\n\n%[2]s",
+	"bot.social_off":               "🎧 Per ora il DJ suona da solo. Richieste, voti e chat sono in pausa: godetevi la musica.",
+	"bot.social_on":                "🎉 La playlist sociale è tornata: chiedete canzoni, votate e chattate di nuovo.",
 	"bot.playlist_cleared": "🧹 Si ricomincia! La playlist è stata svuotata. Ora suona: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"🎯 Atmosfera: %[4]s\n\n" +
 		"Richiedete pure, il DJ IA continua da qui.",

@@ -48,11 +48,26 @@ var ErrUnplayable = errors.New("track not playable for this account")
 // song's mood from: nothing is playing and the playlist is empty.
 var ErrNothingToGoOn = errors.New("nothing playing and nothing in the playlist to go on")
 
+// ErrAllAvoided reports that every candidate the AI DJ looked at sounds like
+// a style the room avoids (Exclusions); a later try picks from new ones.
+var ErrAllAvoided = errors.New("every candidate is in an avoided style")
+
+// ErrExcluded reports a track whose artist the room has blocked: it is never
+// handed to Spotify, unless a guest asked for it and the room let it in. It
+// comes wrapped together with ErrUnplayable, so whatever moves on past a song
+// that cannot play here moves on past it too.
+var ErrExcluded = errors.New("track by a blocked artist")
+
 // Track represents a music track with its metadata and identifiers.
 type Track struct {
-	ID       string
-	Title    string
-	Artist   string
+	ID    string
+	Title string
+	// Artist is every artist's name, joined with ", ", for showing.
+	Artist string
+	// Artists are the track's artists one by one, with their Spotify IDs,
+	// for the room's artist blocklist. Empty for a track restored from the
+	// queue database, which keeps only Artist.
+	Artists  []ArtistRef
 	Album    string
 	Year     int
 	Duration time.Duration
@@ -139,6 +154,9 @@ type MessageContext struct {
 	// SearchQuery is what the request was searched for: the song the model
 	// read out of the message, or the message itself.
 	SearchQuery string
+	// AvoidedStyle is the avoided style the AI said the request falls under,
+	// which is why it waits for approval; "" when it does not.
+	AvoidedStyle string
 }
 
 // SpotifyClient defines the interface for interacting with the Spotify Web API.
@@ -164,8 +182,9 @@ type SpotifyClient interface {
 	ExtractTrackID(url string) (string, error)
 	SetTargetPlaylist(playlistID string)
 	// GetRecommendedTrack picks a track that follows the playlist's last
-	// songs, steered toward the room's mood.
-	GetRecommendedTrack(ctx context.Context, mood Mood) (trackID, searchQuery, newTrackMood string, err error)
+	// songs, steered toward the room's mood and away from what it avoids.
+	// It returns ErrAllAvoided when every candidate sounds like an avoided style.
+	GetRecommendedTrack(ctx context.Context, steer Steering) (trackID, searchQuery, newTrackMood string, err error)
 	CheckPlaybackCompliance(ctx context.Context) (*PlaybackCompliance, error)
 	SetShuffle(ctx context.Context, shuffle bool) error
 	SetRepeat(ctx context.Context, state string) error
@@ -174,7 +193,7 @@ type SpotifyClient interface {
 	// RecommendTrackFor picks a track that fits the seeds, never one of the
 	// excluded IDs, the way GetRecommendedTrack does from the playlist.
 	RecommendTrackFor(
-		ctx context.Context, seeds []Track, exclude map[string]bool, mood Mood,
+		ctx context.Context, seeds []Track, exclude map[string]bool, steer Steering,
 	) (trackID, searchQuery, newTrackMood string, err error)
 	// ReplacePlaylist makes the playlist hold exactly the one track.
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
@@ -206,6 +225,13 @@ type LLMProvider interface {
 	// share, other than any name in avoid (the names on the wall, and the
 	// crew's former ones).
 	NameCrew(ctx context.Context, tracks []Track, avoid []string) (string, error)
+	// MatchesAvoidedStyle reports which of the avoided styles the track falls
+	// under, or "" for none. It answers "" with the error when it cannot
+	// tell, so a failing AI lets songs through rather than silencing the room.
+	MatchesAvoidedStyle(ctx context.Context, track *Track, styles []string) (string, error)
+	// NameTrackStyle names the track's style in a few words ("big band
+	// swing"), for the room's avoid list.
+	NameTrackStyle(ctx context.Context, track *Track) (string, error)
 }
 
 // DedupStore defines the interface for a deduplication store to prevent duplicate track additions.

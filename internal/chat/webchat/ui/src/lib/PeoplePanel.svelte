@@ -86,7 +86,7 @@
           onclick={() => {
             room.startPrivate(user);
             onclose?.();
-          }}>🔒</button
+          }}>✉️</button
         >
       {/if}
 

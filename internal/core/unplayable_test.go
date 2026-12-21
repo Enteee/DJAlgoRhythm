@@ -53,7 +53,9 @@ type pickingStub struct {
 	picks []string
 }
 
-func (s *pickingStub) GetRecommendedTrack(_ context.Context, _ Mood) (trackID, searchQuery, newTrackMood string, err error) {
+func (s *pickingStub) GetRecommendedTrack(
+	_ context.Context, _ Steering,
+) (trackID, searchQuery, newTrackMood string, err error) {
 	if len(s.picks) == 0 {
 		return "", "", "", errStubNotProgrammed
 	}
