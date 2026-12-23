@@ -13,6 +13,10 @@
 # (appliance/seal.nix). Neither the password nor the env ever enters
 # /nix/store, and no root is needed until the final write to the device.
 #
+# Everything that asks something comes first (the device, the disk password,
+# sudo), so the long build afterwards runs unattended: the sudo credential is
+# refreshed in the background until the write is done.
+#
 # The wiper stick is not the appliance: it erases every disk of the machine it
 # boots on except itself (random overwrite, then the drive's own secure erase)
 # and powers off. It needs no env file and no password (appliance/wiper.nix).
@@ -222,6 +226,32 @@ confirm_device() {
 	[[ "${answer}" == "${device}" ]] || die "aborted"
 }
 
+# device_identity: what tells this stick from another one put in its place.
+device_identity() {
+	lsblk -dno SERIAL,MODEL,SIZE "${device}" | tr -s ' '
+}
+
+# hold_sudo: ask for sudo now and keep the credential fresh until the script
+# exits, so the write at the end does not stop and wait for a password the
+# user, who walked away from the build, is not there to type.
+keeper=""
+hold_sudo() {
+	sudo -v -p "Password for sudo (to write ${device} at the end): " || die "sudo is needed to write ${device}"
+	(
+		while sleep 60; do
+			sudo -n -v 2>/dev/null || exit 0
+		done
+	) &
+	keeper=$!
+}
+
+cleanup() {
+	if [[ -n "${keeper}" ]]; then
+		kill "${keeper}" 2>/dev/null || true
+	fi
+	rm -rf "${work}"
+}
+
 if [[ "${wiper}" == false ]]; then
 	check_env
 fi
@@ -244,7 +274,7 @@ fi
 cache="${XDG_CACHE_HOME:-${HOME}/.cache}/djalgorhythm-appliance"
 mkdir -p "${cache}"
 work=$(mktemp -d "${cache}/build.XXXXXX")
-trap 'rm -rf "${work}"' EXIT
+trap cleanup EXIT
 chmod 0700 "${work}"
 
 # ask_password: the disk password into ${work}/password, asked twice unless
@@ -270,9 +300,17 @@ ask_password() {
 	printf '%s' "${first}" >"${work}/password"
 }
 
+if [[ -n "${device}" ]]; then
+	confirm_device
+	identity=$(device_identity)
+fi
 if [[ "${wiper}" == false ]]; then
 	ask_password
 	chmod 0600 "${work}/password"
+fi
+if [[ -n "${device}" ]]; then
+	hold_sudo
+	echo "Nothing more to answer: the stick is written when the build is done."
 fi
 
 echo "Building the ${medium} image (${version})..."
@@ -305,7 +343,11 @@ if [[ "${image_bytes}" -gt "${device_bytes}" ]]; then
 	die "the image ($((image_bytes / 1024 / 1024)) MiB) does not fit on ${device} ($((device_bytes / 1024 / 1024)) MiB)"
 fi
 
-confirm_device
+# The stick was confirmed before the build; make sure it is still the same
+# one, and still unused, before overwriting it.
+check_device
+current=$(device_identity)
+[[ "${current}" == "${identity}" ]] || die "${device} is no longer the stick you confirmed; nothing was written"
 
 # No partprobe afterwards: the kernel rereads the table when the device is
 # closed, and a stick that is about to be unplugged gains nothing from it.

@@ -46,7 +46,7 @@ let
         exit 1
       }
 
-      clear || true
+      printf '\033[H\033[2J\033[3J' # clear the console; no ncurses needed
       printf 'DJAlgoRhythm installer\n'
 
       # The password typed at boot, while systemd still has it cached.
