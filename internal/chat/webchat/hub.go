@@ -213,6 +213,13 @@ type Hub struct {
 	settings *wireSettings
 	// exclusions are what the room keeps out, for hello.
 	exclusions *wireExclusions
+	// quiz is how the song quiz stands; quizHidden is the track a round
+	// hides and quizMasked its stand-in, for masking the playback position.
+	// playbackRaw is the last position as read, before masking.
+	quiz        *wireQuiz
+	quizHidden  string
+	quizMasked  string
+	playbackRaw *wirePlayback
 	// artKnown reports whether a track's cover was announced, so a bot
 	// message about it can carry the cover; nil shows none.
 	artKnown func(trackID string) bool
@@ -821,8 +828,23 @@ func (h *Hub) publishLyrics(lyrics *wireLyrics) {
 // publishPlayback records a moment of playback and sends it to every client.
 func (h *Hub) publishPlayback(state *wirePlayback) {
 	h.mu.Lock()
+	h.playbackRaw = state
+	state = h.maskPlaybackLocked(state)
 	h.playback = state
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventPlayback, Playback: state})
+}
+
+// maskPlaybackLocked names a song quiz round's stand-in instead of the track
+// it hides. Callers hold h.mu.
+func (h *Hub) maskPlaybackLocked(state *wirePlayback) *wirePlayback {
+	if state == nil || h.quizMasked == "" || state.TrackID != h.quizHidden {
+		return state
+	}
+
+	masked := *state
+	masked.TrackID = h.quizMasked
+
+	return &masked
 }

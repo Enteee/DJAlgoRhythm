@@ -154,7 +154,7 @@ func TestEveryQuestionHasRoomToAnswerInOnAnthropic(t *testing.T) {
 
 	for _, kind := range []callKind{
 		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction, callCrewName,
-		callStyleCheck, callStyleName,
+		callStyleCheck, callStyleName, callGuess,
 	} {
 		if got := backend.maxTokens(kind); got < roomForThinking {
 			t.Errorf("%q gets %d tokens, too few to think and still answer", kind, got)

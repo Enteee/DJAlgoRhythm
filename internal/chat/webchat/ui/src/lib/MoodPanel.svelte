@@ -88,6 +88,21 @@
         </span>
       </li>
 
+      <li>
+        <label class="row switch">
+          <span class="text">
+            <strong>{t('moodPanel.quiz')}</strong>
+            <span class="hint">{t('moodPanel.quizHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.songQuiz === true}
+            onchange={(event) => room.setSettings({ ...settings, songQuiz: event.currentTarget.checked })}
+          />
+        </label>
+      </li>
+
       <li class="row column">
         <span class="text">
           <strong id="avoid-label">{t('moodPanel.avoid')}</strong>
@@ -219,6 +234,20 @@
     padding: 0.6rem 0.75rem;
     border-radius: var(--radius);
     background: var(--panel-raised);
+  }
+
+  /* The song quiz's switch, like the Settings panel's. */
+  .switch {
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+
+  .switch input {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    accent-color: var(--accent);
   }
 
   .column {

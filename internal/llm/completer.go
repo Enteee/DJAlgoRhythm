@@ -35,6 +35,7 @@ const (
 	callCrewName
 	callStyleCheck
 	callStyleName
+	callGuess
 )
 
 // callNames are the calls' names for logs, in callKind order. A table rather
@@ -50,6 +51,7 @@ var callNames = [...]string{
 	callCrewName:   "crew name",
 	callStyleCheck: "style check",
 	callStyleName:  "style name",
+	callGuess:      "quiz guess",
 }
 
 // String names the call for logs.
@@ -139,6 +141,10 @@ type classifierAnswer struct {
 	Style               string  `json:"style,omitempty"`
 	Confidence          float64 `json:"confidence"`
 	Reasoning           string  `json:"reasoning,omitempty"`
+	// TitleCorrect, ArtistCorrect and Year answer the song quiz judge.
+	TitleCorrect  bool `json:"title_correct"`
+	ArtistCorrect bool `json:"artist_correct"`
+	Year          int  `json:"year"`
 }
 
 // classify asks a yes/no question whose answer comes back as a JSON object.
@@ -230,6 +236,25 @@ func (c *chatClient) MatchesAvoidedStyle(ctx context.Context, track *core.Track,
 	}
 
 	return styles[0], nil
+}
+
+// JudgeGuess reports which parts of the playing song a song quiz guess
+// names: the title, an artist, and the year it says. Leniently, since people
+// type fast and from memory. The zero verdict when it cannot tell: the quiz
+// then goes by its own matching alone.
+func (c *chatClient) JudgeGuess(ctx context.Context, track *core.Track, guess string) (core.GuessVerdict, error) {
+	if track == nil {
+		return core.GuessVerdict{}, errors.New("no song to judge the guess against")
+	}
+
+	question := fmt.Sprintf("Song: %s\nArtist: %s\nGuess: %s", track.Title, track.Artist, guess)
+
+	answer, err := c.classify(ctx, callGuess, buildGuessJudgePrompt(), question)
+	if err != nil {
+		return core.GuessVerdict{}, err
+	}
+
+	return core.GuessVerdict{Title: answer.TitleCorrect, Artist: answer.ArtistCorrect, Year: answer.Year}, nil
 }
 
 // NameTrackStyle names a song's style in a few lowercase words, for the

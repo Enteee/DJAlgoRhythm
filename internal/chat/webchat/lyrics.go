@@ -116,7 +116,7 @@ func (t *lyricsTracker) lookUpPlaying(ctx context.Context) {
 	id, track, enabled := t.current, t.track, t.enabled
 	t.mu.Unlock()
 
-	if t.finder == nil || !enabled || track == nil || id == "" {
+	if t.finder == nil || !enabled || track == nil || id == "" || track.Title == "" {
 		return
 	}
 
@@ -158,7 +158,9 @@ func (t *lyricsTracker) trackChanged(ctx context.Context, track *core.NowPlaying
 	// The new track's position right away, for the progress bar.
 	go t.poll(ctx)
 
-	if t.finder == nil || !enabled {
+	// A song quiz round's stand-in has no title: nothing to look up, and
+	// nothing that would give the song away.
+	if t.finder == nil || !enabled || track.Title == "" {
 		return
 	}
 

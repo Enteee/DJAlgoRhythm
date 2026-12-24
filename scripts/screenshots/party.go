@@ -41,6 +41,8 @@ type party struct {
 	// crowdSize is how many made-up guests join besides the named ones
 	// (-guests), for measuring the big screen with a big party.
 	crowdSize int
+	// quiz stages a song quiz round (-quiz guessing or revealed).
+	quiz string
 
 	mu  sync.Mutex
 	ids map[string]string // message text, or "reply:<title>", to its ID
@@ -218,7 +220,40 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 
 	time.Sleep(time.Second)
 
+	p.stageQuiz(frontend)
+
 	return nil
+}
+
+// stageQuiz shows a song quiz round, for looking at the big screen and the
+// phone during one: hidden while guessed, or revealed with Lena as winner.
+func (p *party) stageQuiz(frontend *webchat.Frontend) {
+	if p.quiz == "" {
+		return
+	}
+
+	frontend.UpdateSettings(core.RoomSettings{
+		FloodLimitPerMinute: core.DefaultFloodLimitPerMinute, ScreenLanguages: i18n.GetSupportedLanguages(),
+		Mood: core.DefaultMood, Lyrics: true, PrivateMessages: true, SocialPlaylist: true, SongQuiz: true,
+	})
+	frontend.UpdateQueue(&core.QueueView{})
+
+	state := &core.QuizState{
+		On: true, Round: 3, HiddenID: playingID,
+		Scores: []core.QuizScore{{UserID: "lena", Name: "Lena", Points: 5}, {UserID: "noah", Name: "Noah", Points: 3}},
+	}
+	if p.quiz == core.QuizGuessing {
+		state.Phase, state.MaskedID = core.QuizGuessing, "quiz-3"
+		state.GuessEndsAt = time.Now().Add(72 * time.Second)
+		frontend.UpdateQuiz(state)
+		frontend.UpdateNowPlaying(&core.NowPlaying{TrackID: "quiz-3", Duration: 228 * time.Second})
+
+		return
+	}
+
+	state.Phase, state.Year, state.WinnerID, state.WinnerName = core.QuizRevealed, 2024, "lena", "Lena"
+	state.SkipAt = time.Now().Add(20 * time.Second)
+	frontend.UpdateQuiz(state)
 }
 
 func (p *party) queue() *core.QueueView {

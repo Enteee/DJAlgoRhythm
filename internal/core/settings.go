@@ -54,20 +54,29 @@ type RoomSettings struct {
 	ScreenOff bool
 	// VisualsOff leaves out the big screen's music-reactive background.
 	VisualsOff bool
+	// SongQuiz plays the song quiz: the AI DJ picks hidden songs and the
+	// room guesses them in the chat (quiz.go).
+	SongQuiz bool
 }
 
 // Equal reports whether two sets of settings are the same.
 func (s RoomSettings) Equal(o RoomSettings) bool {
-	return s.AdminApproval == o.AdminApproval &&
-		s.CommunityApproval == o.CommunityApproval &&
+	return s.CommunityApproval == o.CommunityApproval &&
 		s.FloodLimitPerMinute == o.FloodLimitPerMinute &&
+		s.Mood == o.Mood &&
+		slices.Equal(s.ScreenLanguages, o.ScreenLanguages) &&
+		s.sameSwitches(o)
+}
+
+// sameSwitches reports whether two sets of settings have every switch alike.
+func (s RoomSettings) sameSwitches(o RoomSettings) bool {
+	return s.AdminApproval == o.AdminApproval &&
 		s.Lyrics == o.Lyrics &&
 		s.PrivateMessages == o.PrivateMessages &&
 		s.SocialPlaylist == o.SocialPlaylist &&
 		s.ScreenOff == o.ScreenOff &&
 		s.VisualsOff == o.VisualsOff &&
-		s.Mood == o.Mood &&
-		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
+		s.SongQuiz == o.SongQuiz
 }
 
 // clone returns a copy that shares no slice with s.
@@ -180,6 +189,7 @@ func (d *Dispatcher) seedSettingsLocked() {
 		SocialPlaylist:      d.config.Webchat.SocialPlaylist,
 		ScreenOff:           d.config.Webchat.ScreenOff,
 		VisualsOff:          d.config.Webchat.VisualsOff,
+		SongQuiz:            d.config.App.SongQuiz,
 		Mood:                mood,
 	}
 }
@@ -227,6 +237,7 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 	d.seedSettingsLocked()
 	previousMood := d.settings.current.Mood
 	previousSocial := d.settings.current.SocialPlaylist
+	previousQuiz := d.settings.current.SongQuiz
 	if next.Mood == "" {
 		next.Mood = previousMood
 	}
@@ -247,6 +258,7 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 		zap.Bool("socialPlaylist", next.SocialPlaylist),
 		zap.Bool("screenOff", next.ScreenOff),
 		zap.Bool("visualsOff", next.VisualsOff),
+		zap.Bool("songQuiz", next.SongQuiz),
 		zap.Strings("screenLanguages", next.ScreenLanguages),
 		zap.String("mood", string(next.Mood)))
 
@@ -260,6 +272,10 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 
 	if next.SocialPlaylist != previousSocial {
 		d.announceSocial(ctx, next.SocialPlaylist)
+	}
+
+	if next.SongQuiz != previousQuiz {
+		d.switchQuiz(ctx, next.SongQuiz)
 	}
 
 	return nil

@@ -97,7 +97,17 @@ var englishMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s is off tonight's list. Try something else?",
 	"admin.approval_avoided_style": "🚫 This sounds like %[1]s, which tonight's avoid list keeps out, so it needs a yes first.\n\n%[2]s",
 	"bot.social_off":               "🎧 The DJ plays on its own for now. Requests, votes and chat are paused: just enjoy the music.",
-	"bot.social_on":                "🎉 The social playlist is back: ask for songs, vote and chat again.",
+	"bot.quiz_on": "🎲 Song quiz! The next songs play hidden. " +
+		"Guess title and artist in the chat; the year earns a bonus point. Requests wait until the quiz is over.",
+	"bot.quiz_round":           "🎲 Round %[1]d: who knows this one?",
+	"bot.quiz_winner":          "🎉 %[1]s got it: [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Nobody got it: [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s knew the year: +%[2]d",
+	"bot.quiz_off":             "🏁 Song quiz over! The scores:\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Song quiz over. Requests are back.",
+	"bot.quiz_requests_paused": "🎲 The song quiz is on: requests wait until it's over.",
+	"format.quiz_place":        "%[1]d. %[2]s: %[3]d\n",
+	"bot.social_on":            "🎉 The social playlist is back: ask for songs, vote and chat again.",
 	"bot.playlist_cleared": "🧹 Fresh start! The playlist is cleared. On now: [%[1]s - %[2]s](%[3]s)\n\n" +
 		"🎯 Mood: %[4]s\n\n" +
 		"Request away, the AI DJ carries on from here.",

@@ -114,6 +114,13 @@ class Room {
    */
   exclusions = $state(null);
   /**
+   * How the song quiz stands: {on, round, phase ('guessing'|'revealed'),
+   * guessEndsAtMs, skipAtMs, year, winnerId, winnerName, yearBy, scores:
+   * [{userId, name, points}]}, or null before the server said. While a round
+   * is guessed the server sends no title, artist, cover or lyrics at all.
+   */
+  quiz = $state(null);
+  /**
    * Whether the bot is logged into Spotify. loginUrl is only ever sent to
    * administrators, who get the button that starts the login.
    *
@@ -437,6 +444,9 @@ class Room {
       case 'exclusions':
         this.exclusions = event.exclusions ?? null;
         break;
+      case 'quiz':
+        this.quiz = event.quiz ?? null;
+        break;
       case 'look':
         this.look = event.look ?? null;
         break;
@@ -534,6 +544,9 @@ class Room {
     }
     if (event.exclusions) {
       this.exclusions = event.exclusions;
+    }
+    if (event.quiz) {
+      this.quiz = event.quiz;
     }
     if (event.lyrics) {
       this.lyrics = event.lyrics;

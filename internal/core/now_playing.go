@@ -27,6 +27,8 @@ type NowPlaying struct {
 	Title   string
 	Artist  string
 	Album   string
+	// Year is the release year, 0 when unknown (the song quiz's bonus).
+	Year int
 	// ArtworkURL is the album cover, empty when the release has none.
 	ArtworkURL string
 	// Duration is the track's length. Lyrics are matched by it: the versions
@@ -161,6 +163,10 @@ func (d *Dispatcher) publishNowPlaying(ctx context.Context) {
 		d.skipIfUnwanted(ctx, next.TrackID)
 	}
 
+	// Before anything is shown: a new song during the song quiz is a new
+	// round, and frontends then see only its stand-in.
+	d.quizTrackChanged(ctx, next)
+
 	d.nowPlaying.mu.Lock()
 	unchanged := sameNowPlaying(d.nowPlaying.current, next)
 	if !unchanged {
@@ -174,7 +180,7 @@ func (d *Dispatcher) publishNowPlaying(ctx context.Context) {
 		return
 	}
 
-	observer(next)
+	observer(d.quizDisplay(next))
 }
 
 // readNowPlaying fetches current playback. The second return is false when the
@@ -198,6 +204,7 @@ func (d *Dispatcher) readNowPlaying(ctx context.Context) (*NowPlaying, bool) {
 		Title:       track.Title,
 		Artist:      track.Artist,
 		Album:       track.Album,
+		Year:        track.Year,
 		ArtworkURL:  track.ArtworkURL,
 		Duration:    track.Duration,
 		RequestedBy: requester.Name,

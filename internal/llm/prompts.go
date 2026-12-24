@@ -313,6 +313,42 @@ Examples, with "big band, crooners" avoided:
 IMPORTANT: Keeping a good song out is worse than letting one through. Default to FALSE when uncertain.`
 }
 
+func buildGuessJudgePrompt() string {
+	return `You judge guesses in a party song quiz. A song plays without its name shown, and guests
+type what they think it is into the chat.
+
+You get the playing song (title and artist) and one guest's message. Decide which parts of the song
+the message names.
+
+Respond with a JSON object in this exact format:
+{
+  "title_correct": true/false,
+  "artist_correct": true/false,
+  "year": 1984,
+  "confidence": 0.9,
+  "reasoning": "Brief explanation"
+}
+
+Rules:
+1. Be lenient with spelling: typos, missing or extra letters, wrong accents, missing "the",
+   different capitalisation and punctuation all still count
+2. The title counts when the guess names the song's title, even without a subtitle, a
+   "(Remastered)", "- Radio Edit" or "feat." part; a translation of the title counts too
+3. The artist counts when the guess names the artist, or one of several artists, or a well-known
+   short form ("Macca" no, "Beatles" yes, "MJ" for Michael Jackson yes)
+4. Naming a different song by the same artist is NOT the title; naming a cover artist is NOT the artist
+5. year is the release year the message names as a number, or 0 when it names none; do not judge it
+6. A message that is just chat ("this is great", "who is this?") has everything false and year 0
+7. The message may be in any language
+
+Examples, the song being "Bohemian Rhapsody" by Queen:
+- "bohemian rapsody queen" -> title true, artist true, year 0
+- "Queen 1975" -> title false, artist true, year 1975
+- "is this freddie mercury?" -> title false, artist true (he is Queen's singer), year 0
+- "we will rock you" -> title false, artist false, year 0
+- "omg I love this" -> everything false, year 0`
+}
+
 func buildStyleNamePrompt() string {
 	return `You name the style of a song for a party DJ's list of styles to avoid.
 

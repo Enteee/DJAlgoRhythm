@@ -96,7 +96,17 @@ var germanMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s ist heute gestrichen. Wünsch dir doch etwas anderes?",
 	"admin.approval_avoided_style": "🚫 Das klingt nach %[1]s, und das bleibt heute draussen – darum braucht es zuerst ein Ja.\n\n%[2]s",
 	"bot.social_off":               "🎧 Der DJ spielt jetzt allein. Wünsche, Abstimmungen und Chat ruhen: einfach die Musik geniessen.",
-	"bot.social_on":                "🎉 Die Social-Playlist ist zurück: wünscht euch wieder Songs, stimmt ab und chattet.",
+	"bot.quiz_on": "🎲 Song-Quiz! Die nächsten Songs laufen verdeckt. " +
+		"Errate Titel und Interpret im Chat, das Jahr gibt einen Bonuspunkt. Wünsche warten, bis das Quiz vorbei ist.",
+	"bot.quiz_round":           "🎲 Runde %[1]d: Wer kennt diesen Song?",
+	"bot.quiz_winner":          "🎉 %[1]s hat's: [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Niemand hat's erraten: [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s wusste das Jahr: +%[2]d",
+	"bot.quiz_off":             "🏁 Song-Quiz vorbei! Die Punkte:\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Song-Quiz vorbei. Wünsche sind wieder offen.",
+	"bot.quiz_requests_paused": "🎲 Das Song-Quiz läuft: Wünsche warten, bis es vorbei ist.",
+	"format.quiz_place":        "%[1]d. %[2]s: %[3]d\n",
+	"bot.social_on":            "🎉 Die Social-Playlist ist zurück: wünscht euch wieder Songs, stimmt ab und chattet.",
 	"bot.playlist_cleared": "🧹 Neuanfang! Die Playlist ist geleert. Jetzt läuft: [%[2]s von %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmung: %[4]s\n\n" +
 		"Wünscht euch was, der KI-DJ macht von hier aus weiter.",

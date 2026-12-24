@@ -85,7 +85,13 @@ func (d *Dispatcher) publishQueue(ctx context.Context) {
 		return
 	}
 
-	observer(d.QueueSnapshot(ctx))
+	view := d.QueueSnapshot(ctx)
+	if d.QuizOn() {
+		// The songs handed to Spotify are the song quiz's coming rounds.
+		view.Committed = nil
+	}
+
+	observer(view)
 }
 
 // QueueSnapshot builds the current queue view.
@@ -445,6 +451,11 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 		// Already ours, and Spotify's queue is append-only, so adding more
 		// would only push the room's choice further away.
 		return true
+	}
+
+	// The song quiz's next round is the AI DJ's pick, never a request.
+	if d.QuizOn() {
+		return d.queueRecommendationLocked(ctx)
 	}
 
 	candidates, source, err := d.nextCandidates(ctx)

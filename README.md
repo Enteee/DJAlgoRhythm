@@ -68,6 +68,9 @@ Remote access: click **Tailscale** in the box's panel and scan the code. Your ta
 chat and `ssh root@djalgorhythm`, even from the phone that gives the box its internet. Whoever
 approves the code gets root, so join it before the guests arrive.
 
+Song quiz: switch it on in the chat's Mood panel. The AI DJ plays songs without showing them, and
+whoever names title and artist first in the chat wins the round (the year is a bonus point).
+
 Bluetooth speakers: click **Bluetooth** in the panel and pair them. The music moves to them while
 they're connected, and back to the TV when they go.
 
@@ -122,6 +125,7 @@ Flags:
       --shadow-queue-maintenance-interval-mins int   Shadow queue maintenance interval in minutes (default 5)
       --shadow-queue-max-age-mins int                Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes (default 30)
       --social-playlist                              Let guests chat, request and vote; off, the DJ plays on its own and only admins chat; admins can switch it in the chat (default true)
+      --song-quiz                                    Start with the song quiz on: the AI DJ plays hidden songs and the room guesses them in the chat; admins can switch it in the chat
       --spotify-client-id string                     Spotify client ID
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)

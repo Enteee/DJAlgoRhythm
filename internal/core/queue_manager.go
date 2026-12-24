@@ -392,6 +392,14 @@ func (d *Dispatcher) acquireQueueManagementLock() bool {
 // whole point of pushing one track at the last moment is that everything behind
 // it stays in our own pending queue, where the room can still vote on it.
 func (d *Dispatcher) performQueueManagement(ctx context.Context) {
+	// The song quiz plays the AI DJ's songs only, and hidden: no approval
+	// prompt, which would name the song to the room.
+	if d.QuizOn() {
+		d.quizPush(ctx)
+
+		return
+	}
+
 	if !d.tryPushNext(ctx) {
 		return
 	}
@@ -405,6 +413,24 @@ func (d *Dispatcher) performQueueManagement(ctx context.Context) {
 	// message to the room and resolves later, and there is nothing to push until
 	// it does.
 	d.prepareAutoQueuedTrack(ctx)
+}
+
+// quizPush hands Spotify the AI DJ's next song during the song quiz, at the
+// same last moment as any push. Requests wait in the pending queue until the
+// quiz ends.
+func (d *Dispatcher) quizPush(ctx context.Context) {
+	d.pushMutex.Lock()
+	defer d.pushMutex.Unlock()
+
+	if d.ownsWhatPlaysNext(ctx) {
+		return
+	}
+
+	if remaining := d.currentTrackRemaining(ctx); remaining > d.queuePushLead() {
+		return
+	}
+
+	d.queueRecommendationLocked(ctx)
 }
 
 // tryPushNext hands Spotify the next track if one is due, and reports whether

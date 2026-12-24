@@ -432,7 +432,7 @@ func TestEveryQuestionHasAName(t *testing.T) {
 
 	for _, kind := range []callKind{
 		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction, callCrewName,
-		callStyleCheck, callStyleName,
+		callStyleCheck, callStyleName, callGuess,
 	} {
 		name := kind.String()
 		if name == "unknown" || name == "" {
@@ -458,7 +458,7 @@ func TestEveryQuestionIsTunedForOpenAI(t *testing.T) {
 
 	for _, kind := range []callKind{
 		callChatter, callPriority, callHelp, callMood, callRanking, callExtraction, callCrewName,
-		callStyleCheck, callStyleName,
+		callStyleCheck, callStyleName, callGuess,
 	} {
 		temperature, maxTokens := backend.tuning(kind)
 

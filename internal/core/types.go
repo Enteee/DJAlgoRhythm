@@ -240,6 +240,19 @@ type LLMProvider interface {
 	// already on the list, one of which it answers with when the song fits.
 	// It answers an error rather than guess when it cannot tell.
 	NameTrackStyle(ctx context.Context, track *Track, genres, known []string) (string, error)
+	// JudgeGuess reports which parts of the playing song a song quiz guess
+	// names, forgiving typos and partial names. It answers the zero verdict
+	// with the error when it cannot tell, so the quiz falls back to its own
+	// matching.
+	JudgeGuess(ctx context.Context, track *Track, guess string) (GuessVerdict, error)
+}
+
+// GuessVerdict is what a song quiz guess got right: the title, an artist,
+// and the release year it names (0 for none).
+type GuessVerdict struct {
+	Title  bool
+	Artist bool
+	Year   int
 }
 
 // DedupStore defines the interface for a deduplication store to prevent duplicate track additions.

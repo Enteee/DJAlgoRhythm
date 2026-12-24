@@ -66,6 +66,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 		Look:            h.look,
 		Settings:        h.settings,
 		Exclusions:      h.exclusions,
+		Quiz:            h.quiz,
 		LookKnown:       true,
 		Spotify:         spotifyStatus(h.spotifyLogin, user.role.IsAdmin()),
 		Wifi:            h.wifi,

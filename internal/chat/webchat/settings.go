@@ -69,6 +69,7 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		SocialPlaylist:    &s.SocialPlaylist,
 		BigScreen:         boolRef(!s.ScreenOff),
 		Visuals:           boolRef(!s.VisualsOff),
+		SongQuiz:          boolRef(s.SongQuiz),
 	}
 }
 
@@ -85,6 +86,7 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		SocialPlaylist:      s.SocialPlaylist != nil && *s.SocialPlaylist,
 		ScreenOff:           s.BigScreen != nil && !*s.BigScreen,
 		VisualsOff:          s.Visuals != nil && !*s.Visuals,
+		SongQuiz:            s.SongQuiz != nil && *s.SongQuiz,
 	}
 }
 
@@ -106,5 +108,8 @@ func (h *Hub) keepScreenSettings(sent *wireSettings, next *core.RoomSettings) {
 	}
 	if sent.Visuals == nil && current.Visuals != nil {
 		next.VisualsOff = !*current.Visuals
+	}
+	if sent.SongQuiz == nil && current.SongQuiz != nil {
+		next.SongQuiz = *current.SongQuiz
 	}
 }

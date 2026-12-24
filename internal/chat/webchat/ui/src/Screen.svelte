@@ -22,6 +22,7 @@
   import { AudioLevels } from './lib/visuals/audio.js';
   import { chooseLook, LOOK_NAMES } from './lib/visuals/looks.js';
   import { moodKey, moodOf } from './lib/mood.js';
+  import { clock, guessing, places, revealed, secondsUntil } from './lib/quiz.js';
   import { room } from './lib/room.svelte.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { typedAddress, wifiPayload } from './lib/wifi.js';
@@ -94,6 +95,27 @@
     const name = person?.name ?? track?.requestedBy ?? '';
     return name ? { id: requesterId, name, tags: person?.tags ?? [] } : null;
   });
+
+  // The song quiz: while a round is guessed the server sends no title,
+  // artist or cover, and the cover's place shows the riddle and the time
+  // left; once revealed, whoever got it goes over the cover instead of the
+  // requester, and the night's scores take the queue's place.
+  const quizOn = $derived(!!room.quiz?.on);
+  const hidden = $derived(guessing(room.quiz));
+  const winner = $derived.by(() => {
+    if (!revealed(room.quiz) || !room.quiz.winnerId) return null;
+    const person = room.personOf(room.quiz.winnerId);
+    return { id: room.quiz.winnerId, name: person?.name ?? room.quiz.winnerName, tags: person?.tags ?? [] };
+  });
+  const leaders = $derived(quizOn ? places(room.quiz.scores, 5) : []);
+  let quizNow = $state(Date.now());
+  $effect(() => {
+    if (!hidden) return;
+    quizNow = Date.now();
+    const timer = setInterval(() => (quizNow = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+  const quizLeft = $derived(hidden ? clock(secondsUntil(room.quiz.guessEndsAtMs, quizNow)) : '');
 
   // Its language rotates on its own and must not drag the admin chat along,
   // which on the appliance is the same person (see room.connect).
@@ -214,8 +236,19 @@
 
     <SpotifyBanner />
 
-    {#if track}
-      {#key track.artPath || track.title}
+    {#if track && hidden}
+      {#key track.trackId}
+        <div class="track" in:fade={{ duration: CROSSFADE_MS }}>
+          <div class="cover-wrap">
+            <div class="cover placeholder riddle" aria-hidden="true">?</div>
+          </div>
+          <ProgressBar {track} />
+          <h1 class="title">🎲 {t('quiz.guess')}</h1>
+          <p class="artist">{t('screen.quizRound', { round: room.quiz.round })} · {quizLeft}</p>
+        </div>
+      {/key}
+    {:else if track}
+      {#key track.trackId}
         <div class="track" in:fade={{ duration: CROSSFADE_MS }}>
           <div class="cover-wrap">
             {#if track.artPath}
@@ -223,7 +256,14 @@
             {:else}
               <div class="cover placeholder" aria-hidden="true">♪</div>
             {/if}
-            {#if requester && social}
+            {#if winner}
+              <CoverProfile
+                userId={winner.id}
+                name={winner.name}
+                drawing={room.drawings[winner.id]}
+                tags={winner.tags}
+              />
+            {:else if requester && social && !quizOn}
               <CoverProfile
                 userId={requester.id}
                 name={requester.name}
@@ -234,7 +274,12 @@
           </div>
           <ProgressBar {track} />
           <h1 class="title">{track.title}</h1>
-          <p class="artist">{track.artist}</p>
+          <p class="artist">{track.artist}{#if revealed(room.quiz) && room.quiz.year}{` · ${room.quiz.year}`}{/if}</p>
+          {#if revealed(room.quiz)}
+            <p class="quiz-result">
+              {winner ? t('quiz.gotItPoints', { name: winner.name }) : t('quiz.nobody')}
+            </p>
+          {/if}
         </div>
       {/key}
     {:else if room.spotify.connected}
@@ -243,9 +288,24 @@
       <p class="idle">{t('screen.nothingPlaying')}</p>
     {/if}
 
-    <div class="queue">
-      <QueuePanel readonly {social} />
-    </div>
+    {#if quizOn}
+      <div class="leaderboard">
+        <h2>🏆 {t('quiz.scores')}</h2>
+        {#if leaders.length}
+          <ol>
+            {#each leaders as leader (leader.userId)}
+              <li><span class="place">{leader.place}.</span> <span class="name">{leader.name}</span> <span class="points">{leader.points}</span></li>
+            {/each}
+          </ol>
+        {:else}
+          <p class="hint">{t('quiz.noScores')}</p>
+        {/if}
+      </div>
+    {:else}
+      <div class="queue">
+        <QueuePanel readonly {social} />
+      </div>
+    {/if}
 
     {#if !social && !room.connected}
       <p class="offline">{t('bar.reconnecting')}</p>
@@ -414,6 +474,70 @@
     background: var(--panel-raised);
     color: var(--accent);
     font-size: 6rem;
+  }
+
+  /* The song quiz's riddle in the cover's place. */
+  .riddle {
+    font-size: 10rem;
+    font-weight: 800;
+    animation: riddle 2.4s ease-in-out infinite;
+  }
+
+  @keyframes riddle {
+    50% {
+      transform: scale(1.06);
+    }
+  }
+
+  .quiz-result {
+    margin: 0.4rem 0 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 60%);
+  }
+
+  /* The night's quiz scores, in the queue's place. */
+  .leaderboard {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius);
+    background: var(--veil);
+    font-size: 1.25rem;
+  }
+
+  .leaderboard h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.2em;
+  }
+
+  .leaderboard ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .leaderboard li {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+  }
+
+  .leaderboard .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .leaderboard .points {
+    font-weight: 700;
+    color: var(--accent);
   }
 
   .title {

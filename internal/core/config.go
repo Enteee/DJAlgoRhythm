@@ -201,6 +201,9 @@ type AppConfig struct {
 	// Mood is the room's starting mood, which admins can change in the chat.
 	Mood                   Mood
 	NowPlayingIntervalSecs int // How often to refresh the now-playing display
+	// SongQuiz starts the night with the song quiz on; admins can switch it
+	// in the chat's Mood panel.
+	SongQuiz bool
 }
 
 // DefaultConfig returns a new Config instance with sensible default values.

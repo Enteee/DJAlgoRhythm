@@ -105,8 +105,9 @@ func (o *openaiCompleter) model() string {
 // nobody has tuned.
 func (o *openaiCompleter) tuning(kind callKind) (temperature float64, maxTokens int) {
 	switch kind {
-	case callChatter, callStyleCheck:
-		// The style check is a yes/no verdict in the same JSON shape.
+	case callChatter, callStyleCheck, callGuess:
+		// The style check and the quiz judge are verdicts in the same JSON
+		// shape.
 		return defaultTemperature, maxTokensChatter
 	case callPriority:
 		return defaultTemperature, maxTokensPriority

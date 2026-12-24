@@ -103,7 +103,7 @@ func (a *anthropicCompleter) model() string {
 // 2026-10-21, and this SDK does not offer the fields at all.
 func (a *anthropicCompleter) maxTokens(kind callKind) int64 {
 	switch kind {
-	case callChatter, callPriority, callHelp, callStyleCheck:
+	case callChatter, callPriority, callHelp, callStyleCheck, callGuess:
 		return anthropicMaxTokensClassify
 	case callMood, callCrewName, callStyleName:
 		return anthropicMaxTokensMood

@@ -99,7 +99,17 @@ var swissGermanMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s isch hüt gstriche. Wünsch dr doch öppis angers?",
 	"admin.approval_avoided_style": "🚫 Das tönt nach %[1]s, u das blybt hüt dusse – drum bruchts zersch es Ja.\n\n%[2]s",
 	"bot.social_off":               "🎧 Dr DJ spiut itz elei. Wünsch, Abstimme und Chat si pausiert: gniesset eifach d Musig.",
-	"bot.social_on":                "🎉 D Social-Playlist isch zrügg: dir chöit wider Lieder wünsche, abstimme und chatte.",
+	"bot.quiz_on": "🎲 Lieder-Quiz! Di nächschte Lieder louffe versteckt. " +
+		"Rätet Titu und Interpret im Chat, ds Jahr git e Bonuspunkt. Wünsch warte, bis ds Quiz fertig isch.",
+	"bot.quiz_round":           "🎲 Rundi %[1]d: Wär kennt das Lied?",
+	"bot.quiz_winner":          "🎉 %[1]s het's: [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Niemer het's usegfunge: [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s het ds Jahr gwüsst: +%[2]d",
+	"bot.quiz_off":             "🏁 Lieder-Quiz fertig! D Pünkt:\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Lieder-Quiz fertig. Wünsch si wider offe.",
+	"bot.quiz_requests_paused": "🎲 Ds Lieder-Quiz louft: Wünsch warte, bis es fertig isch.",
+	"format.quiz_place":        "%[1]d. %[2]s: %[3]d\n",
+	"bot.social_on":            "🎉 D Social-Playlist isch zrügg: dir chöit wider Lieder wünsche, abstimme und chatte.",
 	"bot.playlist_cleared": "🧹 Nöistart! D Playlist isch läär gmacht. Itz louft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Wünschet öich öppis, dr KI-DJ macht vo hie us wyter.",

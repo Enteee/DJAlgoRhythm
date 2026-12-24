@@ -1,4 +1,5 @@
 <script>
+  import { guessing, places } from './quiz.js';
   import { untrack } from 'svelte';
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
@@ -37,7 +38,9 @@
   let armed = $state('');
   let armedTimer;
 
-  const playing = $derived(room.nowPlaying?.trackId ? room.nowPlaying : null);
+  // A song quiz round's stand-in is no song anyone could act on.
+  const playing = $derived(room.nowPlaying?.trackId && !guessing(room.quiz) ? room.nowPlaying : null);
+  const leaders = $derived(room.quiz?.on ? places(room.quiz.scores, 5) : []);
 
   /** Asks to confirm "not this kind of music" for key. */
   function ask(key) {
@@ -108,6 +111,22 @@
     <button type="button" class="close" aria-label={t('queue.close')} onclick={onclose}>✕</button>
   {/if}
 </header>
+
+{#if !readonly && room.quiz?.on}
+  <!-- The song quiz: the coming songs are its secret, and requests wait. -->
+  <section class="quiz-scores">
+    <strong>🏆 {t('quiz.scores')}</strong>
+    {#if leaders.length}
+      <ol>
+        {#each leaders as leader (leader.userId)}
+          <li>{leader.place}. {leader.name} <span class="points">{leader.points}</span></li>
+        {/each}
+      </ol>
+    {:else}
+      <p class="hint">{t('quiz.noScores')}</p>
+    {/if}
+  </section>
+{/if}
 
 <div class="body" class:readonly>
   {#if entries.length === 0}
@@ -574,5 +593,23 @@
     .grip {
       display: block;
     }
+  }
+
+  .quiz-scores {
+    margin: 0 0.75rem 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--panel-raised);
+  }
+
+  .quiz-scores ol {
+    margin: 0.35rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .quiz-scores .points {
+    font-weight: 700;
+    color: var(--accent);
   }
 </style>

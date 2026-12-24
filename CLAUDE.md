@@ -401,6 +401,19 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   opacity), so a look needs no per-mood code, and the constellation dances on a clock at the
   mood's pace. A change eases in over a few seconds and the bot announces it. Admins set it in
   the Mood panel (`ui/src/lib/MoodPanel.svelte`, opened from the mood's emoji in the bar)
+- **Song quiz** (`internal/core/quiz.go`, `quiz_judge.go`; `webchat/quiz.go`; `ui/src/lib/quiz.js`) - A
+  live setting (`--song-quiz`, the Mood panel's switch). While it is on, the AI DJ picks every song,
+  pushed straight to Spotify (`quizPush`, no approval prompt, which would name the song), and
+  requests wait in the pending queue. A round is the playing track: a new track starts one
+  (`quizTrackChanged`, from the now-playing poll), so skips and songs ending lead into the next
+  round alike. **The server withholds, the UI only presents:** while a round is guessed the
+  dispatcher publishes a stand-in now-playing (`quizDisplay`: ID `quiz-<round>`, the length, nothing
+  else) and no committed queue entries; the hub masks the playback position (`maskPlaybackLocked`),
+  and the lyrics look nothing up for a song without a title, so no client ever holds the answer.
+  Guesses are judged by a cheap match first (`matchGuess`, `pkg/fuzzy`) and the AI only when that
+  finds less than title and artist (`JudgeGuess`). Title and artist from one person win the round
+  (2 points), the first year within one is a bonus point; 90 s without a winner reveals the song,
+  and 20 s after any reveal the box skips to the next round. Scores last until the quiz is off
 - **What the room keeps out** (`internal/core/exclusions.go`, Mood panel) - An avoid list of
   styles in words and a blocklist of Spotify artists, kept in `--queue-db` (queuedb schema 7) until
   Clear all, unlike the settings, and kept out of `RoomSettings` (its own actions and `exclusions`
@@ -462,13 +475,13 @@ A provider is a transport and nothing else. The prompts, the parsing and
 the fallbacks live once in `chatClient` (`internal/llm/completer.go`), and a
 backend implements only `completer`: answer a question, name your model,
 name yourself. Adding Ollama is about 60 lines of that interface; do not add
-a second copy of the nine methods.
+a second copy of the ten methods.
 
 What crosses the seam is a `callKind`, not a temperature and a token
 budget. Those do not mean the same thing to both providers and one of them
 rejects temperature outright — the Anthropic Messages API returns 400 for
 `temperature`, `top_p` or `top_k` at any value, and the Go SDK does not
-offer the fields. Each backend maps the nine kinds to its own tuning in an
+offer the fields. Each backend maps the ten kinds to its own tuning in an
 exhaustive switch, so a tenth call site cannot be added without tuning it
 everywhere.
 
@@ -476,13 +489,14 @@ Anthropic specifics worth knowing before touching `anthropic.go`: thinking
 is on by default and its tokens count against `max_tokens`, so the budgets
 there are much larger than the answers need, and a reply arrives as a
 thinking block plus a text block — `answerFrom` takes only the text. A reply
-with no text at all is an error rather than an empty string, because all nine
+with no text at all is an error rather than an empty string, because all ten
 callers read an empty reply as a graceful failure.
 
 ### Why the LLM layer is written defensively
 
-Every one of the nine AI calls degrades gracefully and independently: the
-classifiers answer "no" (the style check included, so a song is let through),
+Every one of the ten AI calls degrades gracefully and independently: the
+classifiers answer "no" (the style check included, so a song is let through,
+and the song quiz's judge, which leaves judging to the quiz's own matching),
 the mood falls back to a generic search, ranking keeps Spotify's order,
 extraction searches for the text as typed, a crew the AI could not name is
 shown without a name, and a song whose style it could not name only has its
@@ -584,7 +598,7 @@ Two things exist because of that, and should not be removed:
   `DJALGORHYTHM_LLM_API_KEY`. One method so the validation that says a key is
   present and the client that sends one cannot disagree about which key that
   is. A key is never lent across providers — sending the wrong one would be
-  rejected on every call, which all nine call sites read as a graceful failure.
+  rejected on every call, which all ten call sites read as a graceful failure.
 - **Provider names come from `core.Provider*`.** The name is load-bearing in the
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,

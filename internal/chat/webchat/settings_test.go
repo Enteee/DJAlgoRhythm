@@ -16,7 +16,7 @@ func wireParty() *wireSettings {
 	return &wireSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false,
 		ScreenLanguages: []string{"de-ch", "fr"}, Mood: "lounge", SocialPlaylist: boolPtr(true),
-		BigScreen: boolPtr(false), Visuals: boolPtr(true),
+		BigScreen: boolPtr(false), Visuals: boolPtr(true), SongQuiz: boolPtr(false),
 	}
 }
 

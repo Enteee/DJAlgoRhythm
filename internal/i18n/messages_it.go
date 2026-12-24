@@ -92,7 +92,17 @@ var italianMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s stasera non è in scaletta. Provi con qualcos'altro?",
 	"admin.approval_avoided_style": "🚫 Sembra %[1]s, che stasera resta fuori: prima serve un sì.\n\n%[2]s",
 	"bot.social_off":               "🎧 Per ora il DJ suona da solo. Richieste, voti e chat sono in pausa: godetevi la musica.",
-	"bot.social_on":                "🎉 La playlist sociale è tornata: chiedete canzoni, votate e chattate di nuovo.",
+	"bot.quiz_on": "🎲 Quiz musicale! Le prossime canzoni suonano di nascosto. " +
+		"Indovinate titolo e artista nella chat; l’anno vale un punto bonus. Le richieste aspettano la fine del quiz.",
+	"bot.quiz_round":           "🎲 Manche %[1]d: chi riconosce questa canzone?",
+	"bot.quiz_winner":          "🎉 %[1]s l’ha indovinata: [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Nessuno l’ha indovinata: [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s sapeva l’anno: +%[2]d",
+	"bot.quiz_off":             "🏁 Fine del quiz musicale! I punteggi:\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Fine del quiz musicale. Le richieste sono di nuovo aperte.",
+	"bot.quiz_requests_paused": "🎲 Il quiz musicale è in corso: le richieste aspettano la fine.",
+	"format.quiz_place":        "%[1]d. %[2]s: %[3]d\n",
+	"bot.social_on":            "🎉 La playlist sociale è tornata: chiedete canzoni, votate e chattate di nuovo.",
 	"bot.playlist_cleared": "🧹 Si ricomincia! La playlist è stata svuotata. Ora suona: [%[2]s di %[1]s](%[3]s)\n\n" +
 		"🎯 Atmosfera: %[4]s\n\n" +
 		"Richiedete pure, il DJ IA continua da qui.",

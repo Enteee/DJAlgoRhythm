@@ -130,6 +130,8 @@ func init() {
 		"Maximum messages per user per minute; admins can change it in the chat")
 	rootCmd.PersistentFlags().String("mood", string(core.DefaultMood),
 		"The room's starting mood, which steers the AI DJ and the big screen ("+moodNames()+"); admins can change it in the chat")
+	rootCmd.PersistentFlags().Bool("song-quiz", false,
+		"Start with the song quiz on: the AI DJ plays hidden songs and the room guesses them in the chat; admins can switch it in the chat")
 	rootCmd.PersistentFlags().Int("now-playing-interval-secs", defaultNowPlayingIntervalSecs,
 		"How often to refresh the web chat now-playing display, in seconds")
 	rootCmd.PersistentFlags().Bool("generate-env-example", false,
@@ -335,6 +337,7 @@ func configureApp(cfg *core.Config) {
 	cfg.Webchat.ScreenLanguages = languages
 
 	cfg.App.Mood = core.Mood(strings.TrimSpace(viper.GetString("mood")))
+	cfg.App.SongQuiz = viper.GetBool("song-quiz")
 	if !core.ValidMood(cfg.App.Mood) {
 		fmt.Fprintf(os.Stderr, "Warning: Unknown mood %q, starting in %q. Moods: %s\n",
 			cfg.App.Mood, core.DefaultMood, moodNames())
@@ -492,6 +495,7 @@ func initializeServices(ctx context.Context) (*services, error) {
 	// panel start in step with the flags.
 	dispatcher.SetSettingsObserver(selected.settingsTo)
 	dispatcher.SetExclusionsObserver(selected.exclusionsTo)
+	dispatcher.SetQuizObserver(selected.quizTo)
 	selected.controlWith(dispatcher)
 
 	return &services{
@@ -515,6 +519,7 @@ type chatFrontend struct {
 	queueTo      func(*core.QueueView)
 	tasteTo      func(*core.TasteView)
 	settingsTo   func(core.RoomSettings)
+	quizTo       func(*core.QuizState)
 	exclusionsTo func(core.Exclusions)
 	// controlWith hands the frontend the dispatcher once it exists, which is how
 	// the queue panel's vote, remove and skip buttons reach playback.
@@ -607,6 +612,7 @@ func createWebchatFrontend(ctx context.Context, position playback.Source, chatSt
 		tasteTo:      frontend.UpdateTaste,
 		settingsTo:   frontend.UpdateSettings,
 		exclusionsTo: frontend.UpdateExclusions,
+		quizTo:       frontend.UpdateQuiz,
 		controlWith:  frontend.SetQueueController,
 	}, nil
 }
@@ -1145,6 +1151,13 @@ func generateAppFloodPreventionSection(content *strings.Builder, cmd *cobra.Comm
 	content.WriteString("## It steers the AI DJ's picks and the big screen's looks; admins can change\n")
 	content.WriteString("## it in the chat's Settings panel\n")
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("mood"), getDefaultValueString(cmd, "mood"))
+	content.WriteString("\n")
+
+	content.WriteString("## CLI: --song-quiz\n")
+	content.WriteString("## Start with the song quiz on: the AI DJ plays songs without showing them and\n")
+	content.WriteString("## the room guesses title, artist and year in the chat. Admins can switch it in\n")
+	content.WriteString("## the chat's Mood panel. Default: false\n")
+	fmt.Fprintf(content, "%s=false\n", flagToEnvVar("song-quiz"))
 	content.WriteString("\n")
 }
 

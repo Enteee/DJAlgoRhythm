@@ -97,7 +97,17 @@ var frenchMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s n'est pas au programme ce soir. Tu tentes autre chose ?",
 	"admin.approval_avoided_style": "🚫 Ça ressemble à %[1]s, que la soirée préfère éviter : il faut d'abord un oui.\n\n%[2]s",
 	"bot.social_off":               "🎧 Le DJ joue seul pour l’instant. Demandes, votes et chat sont en pause : profitez de la musique.",
-	"bot.social_on":                "🎉 La playlist sociale est de retour : demandez des chansons, votez et discutez à nouveau.",
+	"bot.quiz_on": "🎲 Quiz musical ! Les prochains morceaux passent en cachette. " +
+		"Devinez le titre et l’artiste dans le chat ; l’année rapporte un point bonus. Les demandes attendent la fin du quiz.",
+	"bot.quiz_round":           "🎲 Manche %[1]d : qui reconnaît ce morceau ?",
+	"bot.quiz_winner":          "🎉 %[1]s a trouvé : [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Personne n’a trouvé : [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s connaissait l’année : +%[2]d",
+	"bot.quiz_off":             "🏁 Fin du quiz musical ! Les scores :\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Fin du quiz musical. Les demandes sont de retour.",
+	"bot.quiz_requests_paused": "🎲 Le quiz musical est en cours : les demandes attendent la fin.",
+	"format.quiz_place":        "%[1]d. %[2]s : %[3]d\n",
+	"bot.social_on":            "🎉 La playlist sociale est de retour : demandez des chansons, votez et discutez à nouveau.",
 	"bot.playlist_cleared": "🧹 Nouveau départ ! La playlist est vidée. En ce moment : [%[2]s de %[1]s](%[3]s)\n\n" +
 		"🎯 Ambiance : %[4]s\n\n" +
 		"Demandez vos chansons, le DJ IA continue à partir d'ici.",

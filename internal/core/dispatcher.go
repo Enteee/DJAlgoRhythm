@@ -118,6 +118,9 @@ type Dispatcher struct {
 	// (awaitTrackChange); zero means trackChangePoll. Tests shorten it.
 	trackChangePoll time.Duration
 
+	// quiz is the song quiz (quiz.go).
+	quiz quizState
+
 	// Queue management wake-up channel for event-driven queue filling
 	queueManagementWakeup chan struct{} // buffered channel to wake up queue manager when playlist changes
 }
@@ -206,6 +209,11 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	// registered interest)
 	go d.runPlaybackMonitoring(ctx)
 
+	// --song-quiz starts the night with the quiz on.
+	if d.Settings().SongQuiz {
+		d.startQuiz(ctx)
+	}
+
 	// Begin listening for messages
 	return d.frontend.Listen(ctx, d.handleMessage)
 }
@@ -286,6 +294,11 @@ func (d *Dispatcher) processMessage(ctx context.Context, msgCtx *MessageContext,
 		zap.String("sender", msgCtx.Input.SenderJID),
 		zap.String("text", msgCtx.Input.Text),
 	)
+
+	// During the song quiz a message is a guess or chat, never a request.
+	if d.handleQuizMessage(ctx, msgCtx.Input.Type, originalMsg) {
+		return
+	}
 
 	// Add "eyes" reaction to show the message is being processed
 	d.reactProcessing(ctx, originalMsg)

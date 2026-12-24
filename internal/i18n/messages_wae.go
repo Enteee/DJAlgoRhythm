@@ -101,7 +101,17 @@ var walliserMessages = map[string]string{
 	"bot.request_blocked_artist":   "🚫 %[1]s isch hiitu gstrichu. Winsch diär doch eppis anders?",
 	"admin.approval_avoided_style": "🚫 Das tent nach %[1]s, und das bliibt hiitu dusse – drum briichts zerscht äs Ja.\n\n%[2]s",
 	"bot.social_off":               "🎧 Dr DJ spilt iez elei. Winsch, Abstimmu und Chat sind pausiert: gniässet eifach d Musig.",
-	"bot.social_on":                "🎉 D Social-Playlist isch zrugg: dir chännt wider Liäder winschu, abstimmu und chattu.",
+	"bot.quiz_on": "🎲 Liäder-Quiz! D nägschtu Liäder lauffunt versteckt. " +
+		"Ratet Titel und Interpret im Chat, ds Jahr git as Bonuspunkt. Winsch wartunt, bis ds Quiz verbii isch.",
+	"bot.quiz_round":           "🎲 Rundi %[1]d: Wer kennt das Liäd?",
+	"bot.quiz_winner":          "🎉 %[1]s hets: [%[2]s - %[3]s](%[4]s) (%[5]v), +%[6]d",
+	"bot.quiz_nobody":          "⏱️ Niämand hets usagfunnu: [%[1]s - %[2]s](%[3]s) (%[4]v)",
+	"bot.quiz_year_bonus":      " 📅 %[1]s het ds Jahr gwisst: +%[2]d",
+	"bot.quiz_off":             "🏁 Liäder-Quiz verbii! D Punkt:\n%[1]s",
+	"bot.quiz_off_empty":       "🏁 Liäder-Quiz verbii. Winsch sind wider offu.",
+	"bot.quiz_requests_paused": "🎲 Ds Liäder-Quiz lauft: Winsch wartunt, bis es verbii isch.",
+	"format.quiz_place":        "%[1]d. %[2]s: %[3]d\n",
+	"bot.social_on":            "🎉 D Social-Playlist isch zrugg: dir chännt wider Liäder winschu, abstimmu und chattu.",
 	"bot.playlist_cleared": "🧹 Niwstart! D Playlischta isch läär gmacht. Iez lauft: [%[2]s vo %[1]s](%[3]s)\n\n" +
 		"🎯 Stimmig: %[4]s\n\n" +
 		"Winschet eppis, dr KI-DJ macht vo hiä üss wyter.",

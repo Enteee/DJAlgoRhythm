@@ -73,6 +73,8 @@ const (
 	eventDrawing = "drawing"
 	// eventExclusions carries the styles and artists the room keeps out.
 	eventExclusions = "exclusions"
+	// eventQuiz carries how the song quiz stands.
+	eventQuiz = "quiz"
 )
 
 // Client-to-server envelope types.
@@ -423,6 +425,8 @@ type serverEvent struct {
 	// Exclusions are what the room keeps out, sent in hello and on change,
 	// like Settings.
 	Exclusions *wireExclusions `json:"exclusions,omitempty"`
+	// Quiz is how the song quiz stands (quiz events, and hello).
+	Quiz *wireQuiz `json:"quiz,omitempty"`
 	// Spotify is sent in hello and whenever the login state changes.
 	Spotify *wireSpotify `json:"spotify,omitempty"`
 	// Wifi is sent in hello when the server knows the party network.
@@ -548,6 +552,8 @@ type wireSettings struct {
 	// music-reactive background. Pointers for the same reason.
 	BigScreen *bool `json:"bigScreen,omitempty"`
 	Visuals   *bool `json:"visuals,omitempty"`
+	// SongQuiz plays the song quiz. A pointer for the same reason.
+	SongQuiz *bool `json:"songQuiz,omitempty"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

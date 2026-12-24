@@ -44,12 +44,15 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:0", "address the room listens on")
 	inviteFile := flag.String("invite-file", "", "write the guest and admin links to this file as JSON")
 	guests := flag.Int("guests", 0, "made-up guests who join besides the named ones, for measuring the big screen")
+	quiz := flag.String("quiz", "", "stage a song quiz round: guessing or revealed (only for looking around)")
 	flag.Parse()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	opts := options{out: *out, serve: *serve, photos: *photos, addr: *addr, inviteFile: *inviteFile, guests: *guests}
+	opts := options{
+		out: *out, serve: *serve, photos: *photos, addr: *addr, inviteFile: *inviteFile, guests: *guests, quiz: *quiz,
+	}
 	if err := run(ctx, opts); err != nil {
 		log.Fatal(err)
 	}
@@ -63,6 +66,7 @@ type options struct {
 	addr       string
 	inviteFile string
 	guests     int
+	quiz       string
 }
 
 func run(ctx context.Context, opts options) error {
@@ -81,6 +85,7 @@ func run(ctx context.Context, opts options) error {
 
 	party := newParty(covers.URL)
 	party.crowdSize = opts.guests
+	party.quiz = opts.quiz
 
 	frontend, err := webchat.NewFrontend(&webchat.Config{
 		PublicURL:     base,
