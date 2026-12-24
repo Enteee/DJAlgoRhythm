@@ -356,6 +356,22 @@ func (d *Dispatcher) settlePlayingRequest(ctx context.Context, currentTrackID st
 		zap.String("trackID", currentTrackID))
 }
 
+// settledPlayingTrack reads what Spotify is playing and settles it when it is a
+// waiting request Spotify reached on its own (settlePlayingRequest). It returns
+// "" when nothing is playing or the player cannot be read. Settling comes first
+// so that the walk, given the result, sees a reached request as the room's
+// rather than as a song started outside the bot (followPlayingTrack).
+func (d *Dispatcher) settledPlayingTrack(ctx context.Context) string {
+	playing, err := d.spotify.GetCurrentTrackID(ctx)
+	if err != nil {
+		return ""
+	}
+
+	d.settlePlayingRequest(ctx, playing)
+
+	return playing
+}
+
 // enqueueRequest records an accepted request in the pending queue so that the
 // room can see it, vote on it and reorder it.
 //
@@ -460,7 +476,13 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 		return d.queueRecommendationLocked(ctx)
 	}
 
-	candidates, source, err := d.nextCandidates(ctx)
+	// The same rules as the loop's own push: a track Spotify refused during
+	// this song is passed over, and a refusal counts against the track. And a
+	// playlist song somebody started by hand before pressing skip counts, so
+	// the skip carries on after it.
+	playing := d.settledPlayingTrack(ctx)
+
+	candidates, source, err := d.nextCandidates(ctx, playing)
 	if err != nil {
 		d.logger.Warn("Could not work out what to play after a skip", zap.Error(err))
 
@@ -473,10 +495,6 @@ func (d *Dispatcher) ensureNextTrackQueued(ctx context.Context) bool {
 		// prompt: see queueRecommendationLocked.
 		return d.queueRecommendationLocked(ctx)
 	}
-
-	// The same rules as the loop's own push: a track Spotify refused during
-	// this song is passed over, and a refusal counts against the track.
-	playing, _ := d.spotify.GetCurrentTrackID(ctx)
 
 	// A track the account cannot play is given up on and the next one tried,
 	// down to the autodj, so a skip never lands on silence because of one.

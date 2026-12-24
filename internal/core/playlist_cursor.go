@@ -17,6 +17,12 @@ import (
 // break that equality, and when they did the walk jumped to wherever the playing
 // track happened to sit — usually the tail, because requests are appended there
 // — and abandoned everything before it.
+//
+// What is playing still counts when the bot did not hand it over: a playlist
+// song somebody started in the Spotify app, or Spotify reached on its own, is
+// recorded as walked (followPlayingTrack), so it does not play twice and the
+// walk carries on after it. Only our own requests and AI picks, playing as
+// handed over, are kept from moving the cursor.
 
 // committedOutsideMaxAge is how long a track that has left the playlist stays
 // recorded: a night, so a fresh start does not hand the AI DJ the evening's
@@ -31,7 +37,13 @@ const (
 	commitReasonHistory = "played before this run"
 	commitReasonReached = "reached by Spotify through the playlist"
 	commitReasonRefused = "refused by Spotify"
+	commitReasonOutside = "started outside the bot (by hand or by Spotify)"
 )
+
+// handedOverSlack is how much longer than a track's own length (plus the push
+// lead) a request or AI pick we handed over may take to finish playing, a pause
+// included, before seeing it play again means somebody started it by hand.
+const handedOverSlack = 5 * time.Minute
 
 // commitRecord is why and when a track left the running order.
 type commitRecord struct {
@@ -164,6 +176,16 @@ func (c *committedTracks) committedAt(trackID string) (time.Time, bool) {
 	record, ok := c.seen[trackID]
 
 	return record.at, ok
+}
+
+// lookup returns a track's record.
+func (c *committedTracks) lookup(trackID string) (commitRecord, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	record, ok := c.seen[trackID]
+
+	return record, ok
 }
 
 // walked returns the tracks the playlist walk has consumed, which is what the
@@ -341,4 +363,63 @@ func (d *Dispatcher) sweepCommittedTracks(playlist []Track) {
 			zap.Int("forgotten", len(dropped)),
 			zap.Int("stillCommitted", d.committed.size()))
 	}
+}
+
+// followPlayingTrack records a playlist track that is playing without the bot
+// having handed it over: somebody started it in the Spotify app, or Spotify
+// reached it through the playlist on its own. It has played, so the walk must
+// not offer it again, and the walk carries on after it rather than going back
+// to the songs somebody jumped over.
+//
+// A request or AI pick we handed over is recorded without walked, and while it
+// plays as handed over it must not move the cursor: it sits at the tail, and
+// jumping there would abandon everything in between. Seeing one play again
+// well after it could have finished means somebody started it again by hand,
+// and then it counts like any other song started outside the bot.
+//
+// The cursor only ever takes the furthest walked track, so a song started
+// further back is recorded and the cursor stays where it is.
+func (d *Dispatcher) followPlayingTrack(playlist []Track, playingID string) {
+	if playingID == "" {
+		return
+	}
+
+	playing := firstCopy(playlist, playingID)
+	if playing == nil {
+		return
+	}
+
+	if record, ok := d.committed.lookup(playingID); ok {
+		if record.walked || !d.handedOverLongAgo(record, playing) {
+			return
+		}
+	}
+
+	before := playlistCursor(playlist, d.committed.walked())
+	d.committed.commit(playingID, commitReasonOutside, true)
+	after := playlistCursor(playlist, d.committed.walked())
+
+	d.logger.Info("A playlist song is playing that the bot did not hand over; it counts as played",
+		zap.String("trackID", playingID),
+		zap.String("title", playing.Title),
+		zap.Int("cursorBefore", before),
+		zap.Int("cursorAfter", after))
+}
+
+// handedOverLongAgo reports whether a track we handed over was committed so long
+// ago that it must have finished playing, a pause included.
+func (d *Dispatcher) handedOverLongAgo(record commitRecord, track *Track) bool {
+	return time.Since(record.at) > track.Duration+d.queuePushLead()+handedOverSlack
+}
+
+// firstCopy returns a track's first copy in the playlist, the one the cursor
+// counts, or nil when it is not in the playlist.
+func firstCopy(playlist []Track, trackID string) *Track {
+	for i := range playlist {
+		if playlist[i].ID == trackID {
+			return &playlist[i]
+		}
+	}
+
+	return nil
 }

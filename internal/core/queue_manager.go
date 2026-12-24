@@ -447,10 +447,7 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 	// A request Spotify already reached through the playlist must not be
 	// handed to it a second time. What is playing is also the song a refusal
 	// is counted against (see pushFailures).
-	currentTrackID, currentErr := d.spotify.GetCurrentTrackID(ctx)
-	if currentErr == nil {
-		d.settlePlayingRequest(ctx, currentTrackID)
-	}
+	currentTrackID := d.settledPlayingTrack(ctx)
 
 	if d.ownsWhatPlaysNext(ctx) {
 		d.logger.Debug("Our track is already next, nothing to push")
@@ -458,7 +455,9 @@ func (d *Dispatcher) tryPushNext(ctx context.Context) (exhausted bool) {
 		return false
 	}
 
-	candidates, source, err := d.nextCandidates(ctx)
+	// After settling: a request Spotify reached is the room's, not a song
+	// started outside the bot.
+	candidates, source, err := d.nextCandidates(ctx, currentTrackID)
 	if err != nil {
 		// A genuine transport failure, which is the only thing left that can
 		// fail here. Pushing nothing is right: we cannot see the playlist, so we
@@ -724,7 +723,12 @@ func (d *Dispatcher) calculateTargetQueueDuration() time.Duration {
 // The source matters because only a track the playlist walk consumed may move
 // the cursor. It is returned rather than inferred so that the one place which
 // records the commit cannot get it wrong.
-func (d *Dispatcher) nextCandidates(ctx context.Context) (tracks []Track, source string, err error) {
+//
+// playingID is what Spotify is playing, read by the caller under the push lock;
+// a playlist song playing without the bot then counts before the walk
+// (followPlayingTrack). "" follows nothing, which is what a read-only caller
+// passes.
+func (d *Dispatcher) nextCandidates(ctx context.Context, playingID string) (tracks []Track, source string, err error) {
 	// Outstanding requests come first, in the order the room voted them into.
 	// This is the one place that decides what plays next, so reading the pending
 	// queue here is what makes voting actually affect playback.
@@ -738,6 +742,8 @@ func (d *Dispatcher) nextCandidates(ctx context.Context) (tracks []Track, source
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read the playlist: %w", err)
 	}
+
+	d.followPlayingTrack(playlist, playingID)
 
 	return d.walkPlaylist(playlist), sourceWalk, nil
 }
@@ -1218,7 +1224,7 @@ func (d *Dispatcher) standDownIfTheRoomHasMusic(ctx context.Context, flow *Queue
 	// Read-only: this asks the same question the push path asks, without the
 	// push lock, because nothing is being claimed. A candidate appearing a
 	// moment later simply means the loop picks it up on its next tick.
-	candidates, source, err := d.nextCandidates(ctx)
+	candidates, source, err := d.nextCandidates(ctx, "")
 	if err != nil {
 		// We cannot see the playlist, so we cannot say the room has music.
 		// Carrying on with the recommendation is the safer way to be wrong.

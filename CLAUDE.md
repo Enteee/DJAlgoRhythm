@@ -312,7 +312,10 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Playlist walk and repeats** (`internal/core/playlist_cursor.go`) - With nothing requested the
   autodj walks the playlist; `committedTracks` is what has left the running order, and the cursor is
   derived from it (a track's first copy only, so a re-request appended at the tail cannot move it).
-  Records last while their track is in the playlist and are saved with the queue (queuedb schema 9),
+  A playlist song playing that the bot did not hand over (started in the Spotify app, or reached by
+  Spotify itself) counts as played and moves the cursor forward (`followPlayingTrack`, before every
+  push and skip); our own request or AI pick playing as handed over does not. Records last while
+  their track is in the playlist and are saved with the queue (queuedb schema 9),
   so neither time nor a restart replays the night; a spent walk hands over to the AI DJ, which
   never repeats a song in the playlist, in any version or cover (`avoidance`, `fuzzy.SongKey`).
   The dedup store holds only what is waiting, queued or playing (`followPlayingClaim` releases a

@@ -263,7 +263,7 @@ func TestQueueFillerDrainsRequestsBeforeThePlaylist(t *testing.T) {
 	// This is what makes voting affect playback rather than only the display:
 	// the one place that decides what to queue next reads the pending order
 	// first, and the playlist is never consulted while anything is outstanding.
-	got, source, err := dispatcher.nextCandidates(context.Background())
+	got, source, err := dispatcher.nextCandidates(context.Background(), "")
 	if err != nil {
 		t.Fatalf("nextCandidates with outstanding requests: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestQueueFillerFallsBackToThePlaylistWhenNothingIsRequested(t *testing.T) {
 
 	// Nothing outstanding, so it walks the playlist exactly as it did before
 	// the pending queue existed.
-	got, source, err := dispatcher.nextCandidates(context.Background())
+	got, source, err := dispatcher.nextCandidates(context.Background(), "")
 	if err != nil {
 		t.Fatalf("nextCandidates with nothing requested: %v", err)
 	}

@@ -199,7 +199,7 @@ func TestAnExhaustedWalkOffersNothingRatherThanFailing(t *testing.T) {
 				dispatcher.committed.commit(playlist[i].ID, commitReasonQueued, true)
 			}
 
-			candidates, source, err := dispatcher.nextCandidates(context.Background())
+			candidates, source, err := dispatcher.nextCandidates(context.Background(), "")
 			if err != nil {
 				t.Fatalf("nextCandidates returned an error, which stops the bot reaching autodj: %v", err)
 			}
@@ -222,7 +222,7 @@ func TestOnlyThePlaylistReadCanStillFail(t *testing.T) {
 	spotify := &spotifyStub{playlistErr: errors.New("spotify is down")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	if _, _, err := dispatcher.nextCandidates(context.Background()); err == nil {
+	if _, _, err := dispatcher.nextCandidates(context.Background(), ""); err == nil {
 		t.Fatal("a failed playlist read was not reported")
 	}
 }
@@ -324,7 +324,7 @@ func TestAPlayedTrackNeverComesRoundWhileInThePlaylist(t *testing.T) {
 
 	backdate(dispatcher.committed, 48*time.Hour)
 
-	candidates, source, err := dispatcher.nextCandidates(context.Background())
+	candidates, source, err := dispatcher.nextCandidates(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestASpentPlaylistLeavesTheWalkEmpty(t *testing.T) {
 	dispatcher.committed.commit("p2", commitReasonQueued, false)
 	backdate(dispatcher.committed, 48*time.Hour)
 
-	candidates, _, err := dispatcher.nextCandidates(context.Background())
+	candidates, _, err := dispatcher.nextCandidates(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
