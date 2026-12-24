@@ -198,6 +198,8 @@ class Room {
   #highlightTimer = null;
 
   #socket = null;
+  /** The UI build the first hello named; another one later means reload. */
+  #build = '';
   #reconnectDelay = RECONNECT_DELAY_MS;
   #typingTimers = new Map();
   #typingNames = new Map();
@@ -460,6 +462,17 @@ class Room {
   }
 
   #applyHello(event) {
+    // The server now serves another UI than this page was loaded with (the
+    // box was updated while it stayed open): load the new one, or new
+    // features silently do nothing here. The first hello names the build.
+    if (event.build) {
+      if (this.#build && this.#build !== event.build) {
+        location.reload();
+        return;
+      }
+      this.#build = event.build;
+    }
+
     this.ready = true;
 
     if (event.self) {

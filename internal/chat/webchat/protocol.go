@@ -458,6 +458,9 @@ type serverEvent struct {
 	// Languages lists the codes this build carries, so a picker is driven by
 	// the server rather than by a list the client has to keep in step.
 	Languages []string `json:"languages,omitempty"`
+	// Build fingerprints the UI the server serves (hello only); a page that
+	// loaded another reloads.
+	Build string `json:"build,omitempty"`
 }
 
 // clientAction is the single envelope used for every client-to-server message.

@@ -145,3 +145,15 @@ func TestSettingsThatDoNotMentionTheScreenShowIt(t *testing.T) {
 		t.Fatalf("hello settings = %+v, want the big screen and its visuals on", settings)
 	}
 }
+
+// TestHelloNamesTheUIBuild: a page compares it with the build it loaded
+// with and reloads after an update; the kiosk's big screen otherwise kept
+// the old UI, and new settings did nothing on it.
+func TestHelloNamesTheUIBuild(t *testing.T) {
+	room := newTestRoom(t, nil)
+	guest := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+
+	if guest.hello.Build == "" || guest.hello.Build != uiBuild {
+		t.Fatalf("hello build = %q, want the served UI's %q", guest.hello.Build, uiBuild)
+	}
+}

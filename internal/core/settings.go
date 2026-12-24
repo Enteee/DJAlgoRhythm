@@ -245,6 +245,8 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 		zap.Bool("lyrics", next.Lyrics),
 		zap.Bool("privateMessages", next.PrivateMessages),
 		zap.Bool("socialPlaylist", next.SocialPlaylist),
+		zap.Bool("screenOff", next.ScreenOff),
+		zap.Bool("visualsOff", next.VisualsOff),
 		zap.Strings("screenLanguages", next.ScreenLanguages),
 		zap.String("mood", string(next.Mood)))
 

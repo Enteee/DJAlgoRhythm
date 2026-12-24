@@ -74,6 +74,7 @@ func (h *Hub) register(c *connection, sess session) *serverEvent {
 		DeviceControl:   h.devices != nil && user.role.IsAdmin(),
 		Languages:       i18n.GetSupportedLanguages(),
 		Drawings:        h.drawingsLocked(),
+		Build:           uiBuild,
 	}
 }
 

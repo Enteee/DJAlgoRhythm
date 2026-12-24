@@ -3,7 +3,9 @@ package webchat
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"net"
@@ -62,6 +64,21 @@ var favicon []byte
 
 //go:embed fallback.html
 var fallbackPage []byte
+
+// uiBuild fingerprints the UI this binary serves: Vite names every asset by
+// its content, so the shell changes exactly when the UI does. Hello carries
+// it, and a page that sees another build than it loaded with reloads: the
+// kiosk's big screen otherwise ran the old UI after an update, its connection
+// back but its code from before, and new settings did nothing on it.
+var uiBuild = func() string {
+	page, err := fs.ReadFile(uiFiles, "public/index.html")
+	if err != nil {
+		page = fallbackPage
+	}
+	sum := sha256.Sum256(page)
+
+	return hex.EncodeToString(sum[:8])
+}()
 
 // Handler returns the HTTP routes the web chat needs. Mount it for both
 // joinPath and chatPrefix.
