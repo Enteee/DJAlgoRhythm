@@ -1176,29 +1176,46 @@ func generateQuickSetupGuide(content *strings.Builder) {
 	generateTroubleshootingSection(content)
 }
 
-// generateApplianceGuide explains the parts of this file the appliance reads.
+// guideRule frames a section heading of the appliance guide.
+const guideRule = "## ============================================================================="
+
+// applianceGuide explains the parts of this file the appliance reads, one
+// line per entry.
+var applianceGuide = []string{
+	guideRule,
+	"## APPLIANCE (NixOS USB stick for an Intel NUC, see README \"Appliance\")",
+	guideRule,
+	"",
+	"## `build-appliance --env .env --device /dev/sdX [--installer]` seals this file into",
+	"## the stick's encrypted root (it asks for the disk password, which every boot asks",
+	"## for again, on a US keyboard layout). Change it later by rebuilding, or over SSH in",
+	"## /var/lib/djalgorhythm-secrets/djalgorhythm.env.",
+	"## The appliance needs, beyond Spotify and the LLM:",
+	"##   DJALGORHYTHM_WIFI_SSID  the party WiFi's name (at most 32 bytes)",
+	"##   DJALGORHYTHM_WIFI_PSK   its WPA2 password (8 to 63 characters)",
+	"## Optional, for remote access:",
+	"##   DJALGORHYTHM_SSH_AUTHORIZED_KEYS  public keys allowed to log in as root over",
+	"##                                     SSH, separated by \";\". Without it there is no",
+	"##                                     SSH server. Never reachable from the party WiFi.",
+	"##   DJALGORHYTHM_TAILSCALE_AUTHKEY    a Tailscale auth key: the box joins that tailnet on",
+	"##                                     its own. Without it, click Tailscale in the box's",
+	"##                                     panel and scan the code; whoever approves it adds the",
+	"##                                     box to their tailnet. Either way the tailnet gets the",
+	"##                                     chat on http://djalgorhythm.<tailnet>.ts.net and root",
+	"##                                     over Tailscale SSH (allow \"root\" in its SSH policy).",
+	"## The box sets the server address, public URL, open join, invite file, token",
+	"## path and redirect URL itself; values for those here are overridden or unused.",
+	"## Register http://127.0.0.1:8080/callback as the redirect URI of your Spotify app,",
+	"## and do the Spotify login on the box (the Connect Spotify button on its screen).",
+	"## Plain KEY=value lines only: systemd reads this file, and `export` is not allowed.",
+	"",
+}
+
+// generateApplianceGuide writes applianceGuide.
 func generateApplianceGuide(content *strings.Builder) {
-	content.WriteString("## =============================================================================\n")
-	content.WriteString("## APPLIANCE (NixOS USB stick for an Intel NUC, see README \"Appliance\")\n")
-	content.WriteString("## =============================================================================\n")
-	content.WriteString("\n")
-	content.WriteString("## `build-appliance --env .env --device /dev/sdX [--installer]` seals this file into\n")
-	content.WriteString("## the stick's encrypted root (it asks for the disk password, which every boot asks\n")
-	content.WriteString("## for again, on a US keyboard layout). Change it later by rebuilding, or over SSH in\n")
-	content.WriteString("## /var/lib/djalgorhythm-secrets/djalgorhythm.env.\n")
-	content.WriteString("## The appliance needs, beyond Spotify and the LLM:\n")
-	content.WriteString("##   DJALGORHYTHM_WIFI_SSID  the party WiFi's name (at most 32 bytes)\n")
-	content.WriteString("##   DJALGORHYTHM_WIFI_PSK   its WPA2 password (8 to 63 characters)\n")
-	content.WriteString("## Optional, for remote access:\n")
-	content.WriteString("##   DJALGORHYTHM_SSH_AUTHORIZED_KEYS  public keys allowed to log in as root over\n")
-	content.WriteString("##                                     SSH, separated by \";\". Without it there is no\n")
-	content.WriteString("##                                     SSH server. Never reachable from the party WiFi.\n")
-	content.WriteString("## The box sets the server address, public URL, open join, invite file, token\n")
-	content.WriteString("## path and redirect URL itself; values for those here are overridden or unused.\n")
-	content.WriteString("## Register http://127.0.0.1:8080/callback as the redirect URI of your Spotify app,\n")
-	content.WriteString("## and do the Spotify login on the box (the Connect Spotify button on its screen).\n")
-	content.WriteString("## Plain KEY=value lines only: systemd reads this file, and `export` is not allowed.\n")
-	content.WriteString("\n")
+	for _, line := range applianceGuide {
+		content.WriteString(line + "\n")
+	}
 }
 
 func generateSetupGuideHeader(content *strings.Builder) {

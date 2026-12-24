@@ -63,6 +63,10 @@ build-appliance --env .env --device /dev/sdX --installer   # install onto its di
 build-appliance --device /dev/sdX --wiper                  # ⚠️ wipe every disk of a machine
 ```
 
+Remote access: click **Tailscale** in the box's panel and scan the code. Your tailnet then gets the
+chat and `ssh root@djalgorhythm`, even from the phone that gives the box its internet. Whoever
+approves the code gets root, so join it before the guests arrive.
+
 ## ⚙️ Config
 
 Every flag is an env var too (`--queue-db` → `DJALGORHYTHM_QUEUE_DB`). See [`.env.example`](.env.example).

@@ -9,11 +9,35 @@
 # The probe answer is never "online". That keeps the sheet a portal, which is
 # the point: closing it and opening http://10.42.0.1 in the real browser works
 # too, but the sheet is how most guests will find the chat.
-{ config, ... }:
+{ config, lib, ... }:
 let
   cfg = config.djalgorhythm.appliance;
   address = cfg.address;
   landing = "http://${address}/join?next=/chat";
+
+  # Operational endpoints stay on loopback. /callback is useless from a phone
+  # (Spotify redirects to the box's own loopback) and the metrics are nobody's
+  # business.
+  hidden."~ ^/(metrics|readyz|callback)".return = "404";
+
+  # The chat behind nginx. realIP is what the chat is told the guest's address
+  # is, which it asks netd about to hand a portal sheet that forgot its cookie
+  # its guest back.
+  chat = host: realIP: {
+    proxyPass = "http://127.0.0.1:8080";
+    proxyWebsockets = true;
+    extraConfig = ''
+      # The chat checks that a WebSocket's Origin matches its Host.
+      proxy_set_header Host ${host};
+      # X-Forwarded-For would not do for the address: nginx appends to
+      # whatever the client sent.
+      proxy_set_header X-Real-IP "${realIP}";
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      # A quiet room still holds its sockets open.
+      proxy_read_timeout 1h;
+      proxy_send_timeout 1h;
+    '';
+  };
 in
 {
   services.nginx = {
@@ -23,6 +47,12 @@ in
     # must not be able to keep the box busy.
     appendHttpConfig = ''
       limit_req_zone $binary_remote_addr zone=probes:1m rate=10r/s;
+
+      # tailscale serve names the host the tailnet client asked for here.
+      map $http_x_forwarded_host $tailnet_host {
+        "" $host;
+        default $http_x_forwarded_host;
+      }
     '';
 
     virtualHosts = {
@@ -54,31 +84,32 @@ in
             port = 80;
           }
         ];
-        locations = {
+        locations = hidden // {
           "= /".return = "302 ${landing}";
+          # From the connection itself: the phone holding that lease.
+          "/" = chat "$host" "$remote_addr";
+        };
+      };
 
-          # Operational endpoints stay on loopback. /callback is useless from
-          # a phone (Spotify redirects to the box's own loopback) and the
-          # metrics are nobody's business.
-          "~ ^/(metrics|readyz|callback)".return = "404";
-
-          "/" = {
-            proxyPass = "http://127.0.0.1:8080";
-            proxyWebsockets = true;
-            extraConfig = ''
-              # The chat checks that a WebSocket's Origin matches its Host.
-              proxy_set_header Host $host;
-              # Who the guest is, from the connection itself: the chat asks
-              # netd which phone holds that lease, so a portal sheet that
-              # forgot its cookie gets its guest back. X-Forwarded-For would
-              # not do, nginx appends to whatever the client sent.
-              proxy_set_header X-Real-IP $remote_addr;
-              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-              # A quiet room still holds its sockets open.
-              proxy_read_timeout 1h;
-              proxy_send_timeout 1h;
-            '';
-          };
+      # The chat on the tailnet (tailscale.nix), from tailscale serve. Nobody
+      # here is on the WiFi, so nobody has a device to be found by: an empty
+      # address, whatever the client sent.
+      "tailnet-chat" = {
+        serverName = "_";
+        listen = [
+          (
+            let
+              hostPort = lib.splitString ":" cfg.tailnetProxy;
+            in
+            {
+              addr = builtins.elemAt hostPort 0;
+              port = lib.toInt (builtins.elemAt hostPort 1);
+            }
+          )
+        ];
+        locations = hidden // {
+          "= /".return = "302 /join?next=/chat";
+          "/" = chat "$tailnet_host" "";
         };
       };
     };

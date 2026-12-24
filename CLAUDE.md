@@ -512,6 +512,17 @@ Two things exist because of that, and should not be removed:
   crash-loop while it is incomplete, and the kiosk shows what is missing.
 - SSH (`ssh.nix`) runs only when the env file names `DJALGORHYTHM_SSH_AUTHORIZED_KEYS`; it is
   root-only, key-only and firewalled off the party WiFi.
+- Tailscale (`tailscale.nix`) runs on every box. Until the box has joined a tailnet, the panel's
+  Tailscale button (`desktop.nix`) shows the QR code of Tailscale's login URL, and whoever approves
+  it adds the box to their tailnet, with root through Tailscale SSH. That's on purpose, and the
+  panel always names the tailnet and its account. `DJALGORHYTHM_TAILSCALE_AUTHKEY` joins without
+  scanning. The chat is served on the tailnet as plain HTTP (`tailscale serve --http=80`, WireGuard
+  encrypts it; serve answers by MagicDNS name only, not the 100.x address) through its own nginx
+  listener (`tailnetProxy`), which empties `X-Real-IP`. A tailnet client's own header would
+  otherwise arrive over loopback and be believed (`clientIP`), handing it a WiFi guest's
+  identity. The box is an endpoint only (no exit node, no
+  routes, its DNS left alone), and the forward chain keeps granted WiFi devices off `tailscale0`.
+  `tests.tailscale` runs it against a headscale.
 - The party WiFi is the bridge `djbr0`, with the access point `djwl0` as its hairpin port
   (hostapd `ap_isolate` stays on). Rules about the WiFi match `djbr0` at the IP layer, and
   `djwl0` only in the bridge table; matching `djwl0` alone in an inet rule no longer sees WiFi

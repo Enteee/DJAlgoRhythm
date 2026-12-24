@@ -72,6 +72,9 @@ let
       done
 
       umask 077
+      # tailscaled-autoconnect joins with it, and is skipped while it is empty.
+      printf '%s' "''${DJALGORHYTHM_TAILSCALE_AUTHKEY:-}" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' > ${configDir}/tailscale-authkey
+
       # hex, so an SSID with quotes, spaces or emoji needs no escaping in
       # hostapd.conf; the PSK runs to the end of its line there.
       printf '%s' "$ssid" | xxd -p | tr -d '\n' > ${configDir}/wifi-ssid.hex

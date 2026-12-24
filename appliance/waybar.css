@@ -36,3 +36,33 @@ window#waybar {
 #network.disconnected {
   color: #f0d9a8;
 }
+
+/* Tailscale: the dots, then whose tailnet the box is on. */
+#custom-tailscale {
+  padding: 0 12px 0 34px;
+  background-image: url("/etc/xdg/waybar/tailscale.svg");
+  background-repeat: no-repeat;
+  background-position: 12px center;
+  background-size: 16px 16px;
+}
+
+#custom-tailscale:hover {
+  background-color: #1f242e;
+}
+
+#custom-tailscale.on {
+  color: #1db954;
+}
+
+#custom-tailscale.off,
+#custom-tailscale.starting {
+  color: #9aa3b5;
+}
+
+#custom-tailscale.pending {
+  color: #f0d9a8;
+}
+
+#custom-tailscale.error {
+  color: #ff6b6b;
+}

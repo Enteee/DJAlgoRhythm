@@ -11,6 +11,7 @@
     ./djalgorhythm.nix
     ./ssh.nix
     ./netd.nix
+    ./tailscale.nix
     ./desktop.nix
   ];
 

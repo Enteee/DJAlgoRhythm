@@ -74,6 +74,16 @@
       '';
     };
 
+    tailnetProxy = lib.mkOption {
+      type = lib.types.str;
+      default = "127.0.0.1:8081";
+      readOnly = true;
+      description = ''
+        Where nginx takes the chat's requests from the tailnet (tailscale.nix):
+        a listener of its own, so they can be told from the WiFi's.
+      '';
+    };
+
     wifiInterface = lib.mkOption {
       type = lib.types.str;
       default = "djwl0";

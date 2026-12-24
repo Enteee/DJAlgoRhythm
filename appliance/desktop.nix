@@ -12,7 +12,7 @@
 # origin only, without a prompt. Nothing is recorded or leaves the box.
 #
 # Keys: Super+B big screen, Super+C chat (admin), Super+S Spotify,
-# Super+D displays, Super+T terminal, F11 toggles fullscreen. The panel at the bottom has the
+# Super+D displays, Super+T terminal, Super+R remote access (Tailscale), F11 toggles fullscreen. The panel at the bottom has the
 # same launchers; it is hidden while a window is fullscreen.
 {
   config,
@@ -25,23 +25,29 @@ let
   user = cfg.kioskUser;
   local = "http://127.0.0.1:8080";
 
-  chromiumFlags = lib.escapeShellArgs [
-    "--user-data-dir=/home/${user}/.local/share/djalgorhythm-kiosk"
-    "--ozone-platform=wayland"
-    "--no-first-run"
-    "--no-default-browser-check"
-    "--noerrdialogs"
-    "--disable-session-crashed-bubble"
-    "--hide-crash-restore-bubble"
-    "--password-store=basic"
-    "--autoplay-policy=no-user-gesture-required"
-    "--check-for-update-interval=31536000"
-    # The big screen draws on canvases every frame; on the NUC's GPU, not in
-    # software, whatever Chromium's blocklist thinks of its driver.
-    "--ignore-gpu-blocklist"
-    "--enable-gpu-rasterization"
-    "--enable-zero-copy"
-  ];
+  chromiumFlags = chromiumFlagsFor "djalgorhythm-kiosk";
+
+  # A profile of its own makes a window its own browser, which runs until the
+  # window closes; one opened in the kiosk's profile hands over and exits.
+  chromiumFlagsFor =
+    profile:
+    lib.escapeShellArgs ([
+      "--user-data-dir=/home/${user}/.local/share/${profile}"
+      "--ozone-platform=wayland"
+      "--no-first-run"
+      "--no-default-browser-check"
+      "--noerrdialogs"
+      "--disable-session-crashed-bubble"
+      "--hide-crash-restore-bubble"
+      "--password-store=basic"
+      "--autoplay-policy=no-user-gesture-required"
+      "--check-for-update-interval=31536000"
+      # The big screen draws on canvases every frame; on the NUC's GPU, not in
+      # software, whatever Chromium's blocklist thinks of its driver.
+      "--ignore-gpu-blocklist"
+      "--enable-gpu-rasterization"
+      "--enable-zero-copy"
+    ]);
 
   # Opens one of the room's pages in the shared kiosk profile, which holds the
   # admin session cookie. A second call opens a new window in the running
@@ -162,6 +168,137 @@ let
     '';
   };
 
+  # Tailscale in the panel (tailscale.nix). The button says whether the box is
+  # on a tailnet, and whose; clicking it opens a window that follows the
+  # state: the QR code of Tailscale's login URL until the box has joined, then
+  # whose tailnet it is on and a QR code of the chat there, for a phone that
+  # cannot be on the party WiFi.
+  tailscaleStatus = pkgs.writeShellApplication {
+    name = "djalgorhythm-tailscale-status";
+    runtimeInputs = [
+      config.services.tailscale.package
+      pkgs.jq
+    ];
+    text = ''
+      status=$(tailscale status --json --peers=false 2>/dev/null) || status=""
+      jq -cn --arg s "$status" '
+        ($s | try fromjson catch null) as $st
+        | if $st == null then {text: "Remote", class: "error", tooltip: "Tailscale is not running"}
+          elif ($st.AuthURL // "") != "" then {text: "Scan the code", class: "pending", tooltip: "Waiting for someone to approve the box"}
+          elif $st.BackendState == "Running" then {
+            text: ($st.CurrentTailnet.Name // "Tailnet"),
+            class: "on",
+            tooltip: "On \($st.CurrentTailnet.Name // "a tailnet"), joined by \($st.User[$st.Self.UserID | tostring].LoginName // "someone")\n\($st.Self.DNSName | rtrimstr("."))  \($st.Self.TailscaleIPs[0] // "")"
+          }
+          elif $st.BackendState == "NeedsMachineAuth" then {text: "Awaiting approval", class: "pending", tooltip: "The tailnet admin has to approve this box"}
+          elif $st.BackendState == "NeedsLogin" or $st.BackendState == "Stopped" then {text: "Remote", class: "off", tooltip: "Not on a tailnet. Click to join one."}
+          else {text: "Remote", class: "starting", tooltip: "Tailscale is starting"}
+          end'
+    '';
+  };
+
+  # Writes the window's page; it reloads itself, so rewriting it is enough.
+  tailscalePage = pkgs.writeShellApplication {
+    name = "djalgorhythm-tailscale-page";
+    runtimeInputs = [
+      config.services.tailscale.package
+      pkgs.jq
+      pkgs.qrencode
+      pkgs.gnused
+      pkgs.coreutils
+    ];
+    text = ''
+      page=$1
+      invites=/run/djalgorhythm/invites.json
+
+      esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' <<< "$1"; }
+      qr() { qrencode -t SVG -m 2 -s 8 -o - "$1" | sed '1,/<svg/{/<svg/!d}'; }
+
+      status=$(tailscale status --json --peers=false 2>/dev/null) || status='{}'
+      field() { jq -r "$1 // \"\"" <<< "$status"; }
+      state=$(field .BackendState)
+      auth=$(field .AuthURL)
+
+      if [[ -n "$auth" ]]; then
+        body="<h1>Join a tailnet</h1>
+          <div class=qr>$(qr "$auth")</div>
+          <ol><li>Scan this with a phone.</li><li>Sign in to Tailscale and approve the device.</li></ol>
+          <p class=warn>Whoever approves can log into this box as root, over Tailscale SSH.</p>"
+      elif [[ "$state" == Running ]]; then
+        tailnet=$(field .CurrentTailnet.Name)
+        owner=$(jq -r '.User[.Self.UserID | tostring].LoginName // ""' <<< "$status")
+        host=$(field .Self.DNSName); host=''${host%.}
+        body="<h1>On $(esc "$tailnet")</h1>
+          <p>Joined by <b>$(esc "$owner")</b>.</p>"
+        if [[ -s "$invites" ]]; then
+          link="http://$host$(jq -r .admin "$invites" | sed -E 's#^https?://[^/]+##')&next=/chat"
+          body+="<div class=qr>$(qr "$link")</div>
+            <p>The chat as admin, from any device on this tailnet (scan it with the phone
+            that shares its internet with the box).</p>"
+        fi
+        body+="<p class=small>Remote support: <code>ssh root@$(esc "$host")</code></p>"
+      elif [[ "$state" == NeedsMachineAuth ]]; then
+        body="<h1>Waiting for approval</h1><p>The tailnet's admin has to approve this box.</p>"
+      elif [[ "$state" == NeedsLogin || "$state" == Stopped ]]; then
+        body="<h1>Getting a login code…</h1>"
+      elif [[ -z "$state" ]]; then
+        body="<h1>Tailscale is not running</h1>"
+      else
+        body="<h1>Starting Tailscale…</h1>"
+      fi
+
+      cat > "$page.tmp" <<EOF
+      <!doctype html><html><head><meta charset="utf-8">
+      <meta http-equiv="refresh" content="2">
+      <title>DJAlgoRhythm remote access</title>
+      <style>
+        body { font-family: "Noto Sans", sans-serif; background: #171a21; color: #e7e9ee;
+               display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        main { max-width: 34rem; padding: 2rem; text-align: center; }
+        h1 { color: #1db954; }
+        .qr svg { width: 18rem; height: 18rem; background: #fff; border-radius: 8px; }
+        ol { text-align: left; display: inline-block; }
+        .warn { color: #f0d9a8; }
+        .small { color: #9aa3b5; }
+        code { color: #e7e9ee; }
+      </style></head>
+      <body><main>$body</main></body></html>
+      EOF
+      mv "$page.tmp" "$page"
+    '';
+  };
+
+  tailscaleWindow = pkgs.writeShellApplication {
+    name = "djalgorhythm-tailscale";
+    runtimeInputs = [
+      config.services.tailscale.package
+      pkgs.jq
+      pkgs.chromium
+      pkgs.util-linux
+      tailscalePage
+    ];
+    text = ''
+      page="''${XDG_RUNTIME_DIR:-/tmp}/djalgorhythm-tailscale.html"
+
+      # Not on a tailnet and no login under way: start one. It runs until
+      # someone approves, and the URL to approve it at appears in the status.
+      # `up`, not `login`: login makes a new profile, without the operator
+      # setting that lets this user start it at all.
+      status=$(tailscale status --json --peers=false 2>/dev/null) || status='{}'
+      state=$(jq -r '.BackendState // ""' <<< "$status")
+      auth=$(jq -r '.AuthURL // ""' <<< "$status")
+      if [[ ( "$state" == NeedsLogin || "$state" == Stopped ) && -z "$auth" ]]; then
+        setsid tailscale up ${lib.escapeShellArgs config.services.tailscale.extraSetFlags} >/dev/null 2>&1 &
+      fi
+
+      djalgorhythm-tailscale-page "$page"
+      (while sleep 2; do djalgorhythm-tailscale-page "$page"; done) &
+      writer=$!
+      trap 'kill "$writer" 2>/dev/null || true' EXIT
+      chromium ${chromiumFlagsFor "djalgorhythm-tailscale"} --app="file://$page" || true
+    '';
+  };
+
   autostart = pkgs.writeShellScript "labwc-autostart" ''
     ${lib.getExe pkgs.waybar} >/dev/null 2>&1 &
     ${lib.getExe mirror} &
@@ -185,6 +322,7 @@ let
     modules-center = [ "clock" ];
     # The system's own settings, together on the right.
     modules-right = [
+      "custom/tailscale"
       "network"
       "pulseaudio"
       "custom/displays"
@@ -222,6 +360,13 @@ let
       on-click = lib.getExe pkgs.foot;
       tooltip = false;
     };
+    # Whose tailnet the box is on; a click joins one, or shows the chat's code.
+    "custom/tailscale" = {
+      exec = lib.getExe tailscaleStatus;
+      return-type = "json";
+      interval = 5;
+      on-click = lib.getExe tailscaleWindow;
+    };
     clock.format = "{:%H:%M}";
     # Says at a glance whether the box has its upstream (Spotify needs it).
     network = {
@@ -252,6 +397,7 @@ let
         <keybind key="W-s"><action name="Execute" command="${lib.getExe pkgs.spotify}"/></keybind>
         <keybind key="W-d"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></keybind>
         <keybind key="W-t"><action name="Execute" command="${lib.getExe pkgs.foot}"/></keybind>
+        <keybind key="W-r"><action name="Execute" command="${lib.getExe tailscaleWindow}"/></keybind>
         <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
         <keybind key="A-Tab"><action name="NextWindow"/></keybind>
         <keybind key="A-F4"><action name="Close"/></keybind>
@@ -279,6 +425,7 @@ let
         <item label="Spotify"><action name="Execute" command="${lib.getExe pkgs.spotify}"/></item>
         <item label="Displays"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></item>
         <item label="Terminal"><action name="Execute" command="${lib.getExe pkgs.foot}"/></item>
+        <item label="Remote access"><action name="Execute" command="${lib.getExe tailscaleWindow}"/></item>
         <separator/>
         <item label="Shut down"><action name="Execute" command="systemctl poweroff"/></item>
       </menu>
@@ -338,6 +485,7 @@ in
       "xdg/labwc/menu.xml".text = labwcMenu;
       "xdg/waybar/config".text = waybarConfig;
       "xdg/waybar/style.css".source = ./waybar.css;
+      "xdg/waybar/tailscale.svg".source = ./tailscale.svg;
     };
 
     environment.sessionVariables.NIXOS_OZONE_WL = "1";
@@ -351,6 +499,8 @@ in
       pkgs.wl-mirror
       pkgs.wdisplays
       open
+      # Writes the remote access window's page; handy over SSH too.
+      tailscalePage
     ];
 
     fonts.packages = [

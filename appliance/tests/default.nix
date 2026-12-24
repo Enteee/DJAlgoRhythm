@@ -425,6 +425,179 @@ in
     '';
   };
 
+  tailscale =
+    let
+      # A self-signed headscale, as nixpkgs' own headscale test sets it up:
+      # the tailnet's control server, inside the test.
+      cert = pkgs.runCommand "headscale-cert" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+        mkdir $out
+        openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
+          -out $out/cert.pem -keyout $out/key.pem \
+          -subj '/CN=headscale' -addext "subjectAltName=DNS:headscale"
+      '';
+      loginServer = "--login-server=https://headscale";
+    in
+    test {
+      name = "djalgorhythm-appliance-tailscale";
+
+      nodes.headscale = {
+        services.headscale = {
+          enable = true;
+          port = 8080;
+          settings = {
+            server_url = "https://headscale";
+            ip_prefixes = [ "100.64.0.0/10" ];
+            derp = {
+              server = {
+                enabled = true;
+                region_id = 999;
+                stun_listen_addr = "0.0.0.0:3478";
+              };
+              urls = [ ];
+            };
+            dns = {
+              base_domain = "tailnet";
+              override_local_dns = false;
+            };
+          };
+        };
+        services.nginx = {
+          enable = true;
+          virtualHosts.headscale = {
+            addSSL = true;
+            sslCertificate = "${cert}/cert.pem";
+            sslCertificateKey = "${cert}/key.pem";
+            locations."/" = {
+              proxyPass = "http://127.0.0.1:8080";
+              proxyWebsockets = true;
+            };
+          };
+        };
+        networking.firewall = {
+          allowedTCPPorts = [
+            80
+            443
+          ];
+          allowedUDPPorts = [ 3478 ];
+        };
+        environment.systemPackages = [ pkgs.headscale ];
+      };
+
+      nodes.box = {
+        imports = [
+          (box completeEnv)
+          headless
+        ];
+        systemd.network.networks."20-upstream".enable = false;
+        boot.kernelModules = [ "mac80211_hwsim" ];
+        boot.extraModprobeConfig = "options mac80211_hwsim radios=1";
+        security.pki.certificateFiles = [ "${cert}/cert.pem" ];
+        # The one difference from a real box: the tailnet is headscale.
+        services.tailscale.extraUpFlags = [ loginServer ];
+        environment.systemPackages = [ pkgs.jq ];
+      };
+
+      # The owner's phone, somewhere on the internet, on the same tailnet.
+      nodes.phone = {
+        services.tailscale.enable = true;
+        security.pki.certificateFiles = [ "${cert}/cert.pem" ];
+        environment.systemPackages = [ pkgs.curl ];
+      };
+
+      testScript =
+        { nodes, ... }:
+        ''
+          import json
+
+          start_all()
+          headscale.wait_for_unit("headscale.service")
+          headscale.wait_for_open_port(443)
+          headscale.succeed("headscale users create party")
+          key = headscale.succeed("headscale preauthkeys -u 1 create --reusable").strip().splitlines()[-1]
+
+          tray = json.loads(box.succeed("cat /etc/xdg/waybar/config"))["custom/tailscale"]
+          status = tray["exec"]
+          page = "djalgorhythm-tailscale-page"
+
+          def tray_state():
+              return json.loads(box.succeed(f"sudo -u dj {status}"))
+
+          with subtest("without a key the box waits to be joined, and says so"):
+              box.wait_for_unit("tailscaled.service")
+              box.wait_until_succeeds("systemctl show -p Result --value tailscaled-autoconnect.service | grep -qx exec-condition")
+              box.wait_until_succeeds("tailscale status --json | jq -e '.BackendState == \"NeedsLogin\"'")
+              assert tray_state()["class"] == "off", tray_state()
+              prefs = json.loads(box.succeed("tailscale debug prefs"))
+              assert prefs["RunSSH"] and prefs["OperatorUser"] == "dj", prefs
+              assert not prefs["CorpDNS"] and not prefs["RouteAll"], prefs
+
+          with subtest("the kiosk user can start a login, and the window shows its code"):
+              box.succeed("sudo -u dj setsid tailscale up ${loginServer} ${lib.escapeShellArgs nodes.box.services.tailscale.extraSetFlags} >/tmp/login.log 2>&1 &")
+              try:
+                  box.wait_until_succeeds("tailscale status --json | jq -e '.AuthURL != \"\"'", timeout=60)
+              except Exception:
+                  print(box.execute("cat /tmp/login.log; tailscale status --json | jq '{BackendState, AuthURL}'; journalctl -u tailscaled | grep -iE 'login|auth|control' | tail -20")[1])
+                  raise
+              assert tray_state()["class"] == "pending", tray_state()
+              box.succeed(f"sudo -u dj {page} /tmp/page.html")
+              box.succeed("grep -q 'Join a tailnet' /tmp/page.html")
+              box.succeed("grep -q '<svg' /tmp/page.html")
+              box.succeed("pkill -x tailscale || true")
+
+          with subtest("an auth key in the env file joins the box"):
+              box.succeed(
+                  "rm /var/lib/djalgorhythm-secrets/djalgorhythm.env",
+                  "cat ${completeEnv} > /var/lib/djalgorhythm-secrets/djalgorhythm.env",
+                  f"echo 'DJALGORHYTHM_TAILSCALE_AUTHKEY= {key} ' >> /var/lib/djalgorhythm-secrets/djalgorhythm.env",
+                  "systemctl restart djalgorhythm-config",
+              )
+              box.succeed(f"test \"$(cat /run/djalgorhythm-config/tailscale-authkey)\" = '{key}'")
+              box.succeed("test \"$(stat -c %a /run/djalgorhythm-config/tailscale-authkey)\" = 600")
+              box.succeed("systemctl restart tailscaled-autoconnect")
+              box.wait_until_succeeds("tailscale status --json | jq -e '.BackendState == \"Running\"'", timeout=90)
+              state = tray_state()
+              assert state["class"] == "on", state
+              box.wait_until_succeeds("tailscale serve status --json | jq -e '.TCP.\"80\"'", timeout=30)
+
+          with subtest("the window then offers the chat on the tailnet"):
+              box.wait_for_unit("djalgorhythm.service")
+              box.wait_until_succeeds("test -s /run/djalgorhythm/invites.json")
+              box.succeed(f"sudo -u dj {page} /tmp/page.html")
+              box.succeed("grep -q 'ssh root@' /tmp/page.html")
+              box.succeed("grep -q '<svg' /tmp/page.html")
+
+          box_ip = box.succeed("tailscale ip -4").strip()
+          # tailscale serve answers by name only (the QR code uses it too).
+          host = box.succeed("tailscale status --json | jq -r .Self.DNSName").strip().rstrip(".")
+          to = f"--resolve {host}:80:{box_ip}"
+          admin = box.succeed("jq -r .admin /run/djalgorhythm/invites.json | sed -E 's#^https?://[^/]+##'").strip()
+
+          with subtest("a phone on the tailnet joins the chat as admin"):
+              phone.succeed(f"tailscale up ${loginServer} --auth-key {key}")
+              phone.wait_until_succeeds(f"tailscale ping {box_ip}", timeout=60)
+              out = phone.wait_until_succeeds(
+                  f"curl -s -o /dev/null -w '%{{http_code}} %{{redirect_url}}' -c /tmp/jar {to} 'http://{host}{admin}&next=/chat'",
+                  timeout=60,
+              )
+              assert out.startswith("303 ") and out.endswith("/chat"), out
+              upgrade = phone.succeed(
+                  f"curl -s -i -N -b /tmp/jar --max-time 3 {to} "
+                  "-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' "
+                  # RFC 6455's own sample nonce, not a credential.
+                  "-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "  # pragma: allowlist secret
+                  f"-H 'Origin: http://{host}' http://{host}/chat/ws || true"
+              )
+              assert "101 Switching Protocols" in upgrade, upgrade
+              assert phone.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {to} http://{host}/metrics") == "404"
+
+          with subtest("the tailnet reaches nothing else, and granted WiFi devices not the tailnet"):
+              # Only what tailscaled serves itself answers on the tailnet address.
+              phone.fail(f"curl -s --max-time 3 http://{box_ip}:8080/")
+              phone.fail(f"curl -s --max-time 3 http://{box_ip}:8081/")
+              box.succeed("nft list chain inet djalgorhythm-portal forward | grep -q 'oifname != { \"djbr0\", \"tailscale0\" }'")
+        '';
+    };
+
   setup = test {
     name = "djalgorhythm-appliance-setup";
 

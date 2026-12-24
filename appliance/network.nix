@@ -28,6 +28,7 @@ let
   ap = cfg.wifiInterface;
   br = cfg.wifiBridge;
   address = cfg.address;
+  tailnet = config.services.tailscale.interfaceName;
 in
 {
   networking = {
@@ -80,7 +81,8 @@ in
         chain forward {
           type filter hook forward priority filter; policy drop;
           ct state established,related accept
-          iifname "${br}" ether saddr @granted oifname != "${br}" accept
+          # Granted devices reach the internet, not the owner's tailnet.
+          iifname "${br}" ether saddr @granted oifname != { "${br}", "${tailnet}" } accept
           # Refuse rather than drop: https to the real internet fails in one
           # round trip instead of hanging until the phone gives up.
           iifname "${br}" meta l4proto tcp reject with tcp reset
