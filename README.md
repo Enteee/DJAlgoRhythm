@@ -67,6 +67,9 @@ Remote access: click **Tailscale** in the box's panel and scan the code. Your ta
 chat and `ssh root@djalgorhythm`, even from the phone that gives the box its internet. Whoever
 approves the code gets root, so join it before the guests arrive.
 
+Bluetooth speakers: click **Bluetooth** in the panel and pair them. The music moves to them while
+they're connected, and back to the TV when they go.
+
 ## ⚙️ Config
 
 Every flag is an env var too (`--queue-db` → `DJALGORHYTHM_QUEUE_DB`). See [`.env.example`](.env.example).

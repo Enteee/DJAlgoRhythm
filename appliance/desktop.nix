@@ -299,8 +299,13 @@ let
     '';
   };
 
+  blueman = "${pkgs.blueman}/bin/blueman-manager";
+
   autostart = pkgs.writeShellScript "labwc-autostart" ''
     ${lib.getExe pkgs.waybar} >/dev/null 2>&1 &
+    # Bluetooth's pairing agent (PIN and confirmation dialogs) and reconnects;
+    # labwc does not run XDG autostart.
+    ${pkgs.blueman}/bin/blueman-applet >/dev/null 2>&1 &
     ${lib.getExe mirror} &
     ${lib.getExe pkgs.spotify} >/dev/null 2>&1 &
     (while true; do ${lib.getExe playback}; sleep 2; done) >/dev/null 2>&1 &
@@ -325,6 +330,7 @@ let
       "custom/tailscale"
       "network"
       "pulseaudio"
+      "bluetooth"
       "custom/displays"
       "custom/power"
     ];
@@ -380,6 +386,20 @@ let
       format-muted = "🔇";
       on-click = lib.getExe pkgs.pavucontrol;
     };
+    # Speakers: which one plays; a click pairs and connects them (blueman).
+    bluetooth = {
+      format = "🔵 Bluetooth";
+      format-off = "🔵 off";
+      format-disabled = "🔵 off";
+      format-no-controller = "";
+      format-connected = "🔵 {device_alias}";
+      format-connected-battery = "🔵 {device_alias} {device_battery_percentage}%";
+      tooltip-format = "No speaker connected. Click to pair one.";
+      tooltip-format-connected = "{device_enumerate}";
+      tooltip-format-enumerate-connected = "{device_alias}";
+      tooltip-format-enumerate-connected-battery = "{device_alias} {device_battery_percentage}%";
+      on-click = blueman;
+    };
     "custom/power" = {
       format = "⏻";
       on-click = "systemctl poweroff";
@@ -398,6 +418,7 @@ let
         <keybind key="W-d"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></keybind>
         <keybind key="W-t"><action name="Execute" command="${lib.getExe pkgs.foot}"/></keybind>
         <keybind key="W-r"><action name="Execute" command="${lib.getExe tailscaleWindow}"/></keybind>
+        <keybind key="W-a"><action name="Execute" command="${blueman}"/></keybind>
         <keybind key="F11"><action name="ToggleFullscreen"/></keybind>
         <keybind key="A-Tab"><action name="NextWindow"/></keybind>
         <keybind key="A-F4"><action name="Close"/></keybind>
@@ -426,6 +447,7 @@ let
         <item label="Displays"><action name="Execute" command="${lib.getExe pkgs.wdisplays}"/></item>
         <item label="Terminal"><action name="Execute" command="${lib.getExe pkgs.foot}"/></item>
         <item label="Remote access"><action name="Execute" command="${lib.getExe tailscaleWindow}"/></item>
+        <item label="Bluetooth speakers"><action name="Execute" command="${blueman}"/></item>
         <separator/>
         <item label="Shut down"><action name="Execute" command="systemctl poweroff"/></item>
       </menu>
@@ -516,6 +538,36 @@ in
     security.polkit.enable = true;
     security.rtkit.enable = true;
 
+    # Bluetooth speakers, paired from the panel. Pairing always starts at the
+    # box: it is never discoverable, and it is a source only (wireplumber below),
+    # so no guest's phone can play through it. Pairings live in /var/lib/bluetooth
+    # and trusted speakers reconnect on their own after a reboot.
+    hardware.bluetooth = {
+      enable = true;
+      powerOnBoot = true;
+      settings = {
+        General = {
+          Discoverable = false;
+          FastConnectable = true;
+          JustWorksRepairing = "never";
+        };
+        Policy = {
+          AutoEnable = true;
+          ReconnectAttempts = 7;
+        };
+      };
+    };
+    services.blueman.enable = true;
+    # The kiosk user is no admin, and nobody is there to answer a password
+    # prompt: blueman's own privileged helper is the kiosk's to use.
+    security.polkit.extraConfig = ''
+      polkit.addRule(function(action, subject) {
+        if (action.id.indexOf("org.blueman.") == 0 && subject.user == "${user}") {
+          return polkit.Result.YES;
+        }
+      });
+    '';
+
     services.pipewire = {
       enable = true;
       alsa.enable = true;
@@ -566,6 +618,27 @@ in
             actions.update-props = {
               "priority.session" = 2000;
               "priority.driver" = 2000;
+            };
+          }
+        ];
+      };
+
+      # A connected Bluetooth speaker beats HDMI, and the music (and the
+      # visuals' loopback, which follows the default output) moves to it; when
+      # it goes, HDMI takes over again. A2DP out only: no headset profile a
+      # speaker with a microphone could drop to (mono, telephone quality), and
+      # nothing that would make the box a speaker for someone's phone.
+      wireplumber.extraConfig."51-bluetooth-speakers" = {
+        "monitor.bluez.properties" = {
+          "bluez5.roles" = [ "a2dp_source" ];
+          "bluez5.hfphsp-backend" = "none";
+        };
+        "monitor.bluez.rules" = [
+          {
+            matches = [ { "node.name" = "~bluez_output.*"; } ];
+            actions.update-props = {
+              "priority.session" = 3000;
+              "priority.driver" = 3000;
             };
           }
         ];

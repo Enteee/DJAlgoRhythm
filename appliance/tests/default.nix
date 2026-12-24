@@ -654,6 +654,9 @@ in
     };
 
     testScript = ''
+      import json
+      import re
+
       box.start()
 
       with subtest("the kiosk user is logged into labwc"):
@@ -666,6 +669,36 @@ in
           # Chromium needs a moment to paint the room.
           box.sleep(15)
           box.screenshot("big-screen")
+
+      with subtest("the panel pairs Bluetooth speakers, which play as a source only and beat HDMI"):
+          # No adapter in a VM: the wiring only; the radio is checked on the NUC.
+          bt = json.loads(box.succeed("cat /etc/xdg/waybar/config"))["bluetooth"]
+          assert bt["on-click"].endswith("/bin/blueman-manager"), bt
+          box.succeed("test -x " + bt["on-click"])
+          box.succeed("grep -q 'key=\"W-a\"' /etc/xdg/labwc/rc.xml")
+          box.succeed("grep -q blueman-applet /etc/xdg/labwc/autostart")
+          # wireplumber finds its drop-ins through the XDG_DATA_DIRS its unit sets.
+          unit = box.succeed("cat /etc/systemd/user/wireplumber.service.d/*.conf")
+          found = re.search(r'XDG_DATA_DIRS=([^" ]+)', unit)
+          assert found, unit
+          dirs = found.group(1).split(":")
+          wp = box.succeed(
+              "cat " + " ".join(f"{d}/wireplumber/wireplumber.conf.d/51-bluetooth-speakers.conf" for d in dirs)
+              + " 2>/dev/null || true"
+          )
+          assert "a2dp_source" in wp and "hfp_ag" not in wp and "3000" in wp, wp
+
+      with subtest("the visuals follow the music to a new output, as to a connected speaker"):
+          # A null sink stands in for the speaker: when it becomes the default,
+          # the visuals' capture must listen to it, not to the output it left.
+          dj = "sudo -u dj XDG_RUNTIME_DIR=/run/user/$(id -u dj) "
+          box.wait_until_succeeds(dj + "pactl info", timeout=60)
+          box.succeed(dj + "pactl load-module module-null-sink sink_name=speaker")
+          box.succeed(dj + "pactl set-default-sink speaker")
+          box.wait_until_succeeds(
+              dj + "pw-link -l | grep -A2 '^speaker:monitor_FL' | grep -q djalgorhythm-visuals-capture",
+              timeout=30,
+          )
 
       with subtest("the Spotify app's position is published for the lyrics"):
           # Spotify does not play in a VM, so no state.json appears; the

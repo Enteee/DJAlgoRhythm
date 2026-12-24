@@ -523,6 +523,13 @@ Two things exist because of that, and should not be removed:
   identity. The box is an endpoint only (no exit node, no
   routes, its DNS left alone), and the forward chain keeps granted WiFi devices off `tailscale0`.
   `tests.tailscale` runs it against a headscale.
+- Bluetooth speakers (`desktop.nix`): blueman pairs them from the panel's `bluetooth` module
+  (`blueman-applet` in labwc's autostart is the pairing agent). The box is never discoverable and is
+  an A2DP source only (`51-bluetooth-speakers`: no HFP/HSP, so a speaker with a microphone can't
+  drop to the mono headset profile, and no phone can play through the box). A connected speaker
+  outranks HDMI (priority 3000 vs 2000), so the music and the visuals' loopback follow it. Its
+  output latency (~100-250 ms) puts the lyrics slightly ahead of what it plays; nothing corrects
+  that yet.
 - The party WiFi is the bridge `djbr0`, with the access point `djwl0` as its hairpin port
   (hostapd `ap_isolate` stays on). Rules about the WiFi match `djbr0` at the IP layer, and
   `djwl0` only in the bridge table; matching `djwl0` alone in an inet rule no longer sees WiFi

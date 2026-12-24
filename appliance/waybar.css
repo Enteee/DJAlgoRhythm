@@ -19,6 +19,7 @@ window#waybar {
 #custom-power,
 #network,
 #pulseaudio,
+#bluetooth,
 #clock {
   padding: 0 12px;
 }
@@ -28,13 +29,23 @@ window#waybar {
 #custom-spotify:hover,
 #custom-terminal:hover,
 #custom-displays:hover,
-#custom-power:hover {
+#custom-power:hover,
+#bluetooth:hover {
   background: #1f242e;
   color: #1db954;
 }
 
 #network.disconnected {
   color: #f0d9a8;
+}
+
+#bluetooth.connected {
+  color: #1db954;
+}
+
+#bluetooth.off,
+#bluetooth.disabled {
+  color: #9aa3b5;
 }
 
 /* Tailscale: the dots, then whose tailnet the box is on. */
