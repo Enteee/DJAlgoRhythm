@@ -5,6 +5,7 @@
   import EmojiPicker from './lib/EmojiPicker.svelte';
   import InvitePanel from './lib/InvitePanel.svelte';
   import Message from './lib/Message.svelte';
+  import PinnedBar from './lib/PinnedBar.svelte';
   import WelcomeCard from './lib/WelcomeCard.svelte';
   import ProfileCard from './lib/ProfileCard.svelte';
   import Avatar from './lib/Avatar.svelte';
@@ -559,6 +560,14 @@
   {/if}
 
   <div class="chat">
+    <!-- What an admin pinned stays here, above the log, while the chat
+         scrolls under it; a tap finds it where it was said. -->
+    {#if room.pinned.length > 0}
+      <div class="pins">
+        <PinnedBar pins={room.pinned} onselect={(id) => room.jumpTo(id)} />
+      </div>
+    {/if}
+
     <!-- The artwork is scoped to the message log, so the typing line and the
          composer keep the app's own chrome rather than sitting on the cover. -->
     <div class="log">
@@ -928,6 +937,16 @@
     position: relative;
     /* Keeps the blurred artwork from bleeding past the chat column. */
     overflow: hidden;
+  }
+
+  /* Three pins at most, and never more than a third of the column: the
+     chat has to stay usable below them. */
+  .pins {
+    flex: none;
+    max-height: 33%;
+    overflow-y: auto;
+    padding: 0.5rem 0.75rem 0.25rem;
+    border-bottom: 1px solid var(--line);
   }
 
   /* Holds the artwork and the scrolling messages, and nothing else. Clipping

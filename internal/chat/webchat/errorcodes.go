@@ -42,6 +42,7 @@ const (
 	codeUnplayable         = "unplayable"
 	codeInvalidExclusion   = "invalidExclusion"
 	codeSongChanged        = "songChanged"
+	codeNotPinnable        = "notPinnable"
 	codeSomethingWentWrong = "generic"
 )
 
@@ -75,6 +76,7 @@ var errorCodes = map[error]string{
 	errUnplayable:         codeUnplayable,
 	errInvalidExclusion:   codeInvalidExclusion,
 	errSongChanged:        codeSongChanged,
+	errNotPinnable:        codeNotPinnable,
 	errUnknownUser:        codeUnknownUser,
 	errOwnRole:            codeOwnRole,
 	errLinkAdmin:          codeLinkAdmin,

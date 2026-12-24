@@ -142,8 +142,12 @@ func (p *party) bot(ctx context.Context, frontend *webchat.Frontend) func(*chat.
 	}
 }
 
-// stage fills the room: now playing, the queue, guests talking and reacting.
-func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink string) error {
+// pinnedLine is the announcement an admin pins for the whole room.
+const pinnedLine = "🎂 cake in the kitchen at midnight, don't miss it!"
+
+// stage fills the room: now playing, the queue, guests talking and reacting,
+// and one announcement pinned.
+func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink, adminLink string) error {
 	frontend.SetSpotifyLogin("")
 	frontend.UpdateNowPlaying(&core.NowPlaying{
 		TrackID: playingID, Title: "Midnight Static", Artist: "Neon Harbor", Album: "Afterglow City",
@@ -181,6 +185,7 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 	}
 
 	script := []struct{ who, text string }{
+		{"Lena", pinnedLine},
 		{"Lena", "who's ready?? 🎉"},
 		{"Jonas", "https://open.spotify.com/track/0ofHAoxe9vBkTCp2UQIavz"},
 		{"Mia", "mets du Stromae"},
@@ -202,6 +207,12 @@ func (p *party) stage(ctx context.Context, frontend *webchat.Frontend, guestLink
 	for _, r := range reactions {
 		if id := p.idOf(r.key); id != "" {
 			guests[r.who].do(ctx, map[string]any{"type": "react", "messageId": id, "emoji": r.emoji})
+		}
+	}
+
+	if id := p.idOf(pinnedLine); id != "" {
+		if err := pinAsAdmin(ctx, adminLink, id); err != nil {
+			return fmt.Errorf("pinning the announcement: %w", err)
 		}
 	}
 
@@ -238,26 +249,10 @@ type guest struct {
 }
 
 func join(ctx context.Context, guestLink, name string, p *party) (*guest, error) {
-	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar}
-
-	resp, err := client.Get(guestLink)
+	conn, err := dialRoom(ctx, guestLink, "")
 	if err != nil {
 		return nil, err
 	}
-	_ = resp.Body.Close()
-
-	link, _ := url.Parse(guestLink)
-	header := http.Header{}
-	for _, c := range jar.Cookies(link) {
-		header.Add("Cookie", c.String())
-	}
-
-	conn, _, err := websocket.Dial(ctx, "ws://"+link.Host+"/chat/ws", &websocket.DialOptions{HTTPHeader: header})
-	if err != nil {
-		return nil, err
-	}
-	conn.SetReadLimit(-1)
 
 	g := &guest{conn: conn}
 	go g.listen(ctx, p)
@@ -265,6 +260,49 @@ func join(ctx context.Context, guestLink, name string, p *party) (*guest, error)
 	g.do(ctx, map[string]any{"type": "setLang", "lang": "en"})
 
 	return g, nil
+}
+
+// dialRoom joins through an invite link and opens the chat's socket with the
+// session it gave; query is added to the socket's URL.
+func dialRoom(ctx context.Context, inviteLink, query string) (*websocket.Conn, error) {
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Jar: jar}
+
+	resp, err := client.Get(inviteLink)
+	if err != nil {
+		return nil, err
+	}
+	_ = resp.Body.Close()
+
+	link, _ := url.Parse(inviteLink)
+	header := http.Header{}
+	for _, c := range jar.Cookies(link) {
+		header.Add("Cookie", c.String())
+	}
+
+	conn, _, err := websocket.Dial(ctx, "ws://"+link.Host+"/chat/ws"+query, &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		return nil, err
+	}
+	conn.SetReadLimit(-1)
+
+	return conn, nil
+}
+
+// pinAsAdmin pins a message the way an admin does, from a big screen's
+// connection, which stays out of who is here.
+func pinAsAdmin(ctx context.Context, adminLink, messageID string) error {
+	conn, err := dialRoom(ctx, adminLink, "?screen=1")
+	if err != nil {
+		return err
+	}
+
+	g := &guest{conn: conn}
+	g.do(ctx, map[string]any{"type": "pinMessage", "messageId": messageID})
+	// Long enough for the pin to land before the socket closes.
+	time.Sleep(300 * time.Millisecond)
+
+	return conn.Close(websocket.StatusNormalClosure, "")
 }
 
 func (g *guest) do(ctx context.Context, action map[string]any) {

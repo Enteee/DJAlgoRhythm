@@ -6,6 +6,7 @@
 
 import { i18n } from './i18n.svelte.js';
 import { loadSeen, nextSeen, saveSeen, unreadPrivate } from './private.js';
+import { appendKeepingPins, pinnedOf } from './pins.js';
 import { receivedAtFor } from './lyrics.js';
 
 const RECONNECT_DELAY_MS = 1500;
@@ -290,6 +291,21 @@ class Room {
     this.#send({ type: 'removeDrawing', userId });
   }
 
+  /** The pinned messages, oldest pin first. */
+  get pinned() {
+    return pinnedOf(this.messages);
+  }
+
+  /** Pins one of the room's messages for everyone. Admins only. */
+  pin(messageId) {
+    this.#send({ type: 'pinMessage', messageId });
+  }
+
+  /** Takes a message's pin away. Admins only. */
+  unpin(messageId) {
+    this.#send({ type: 'unpinMessage', messageId });
+  }
+
   /** Whether userId has a page open right now (not away, not gone). */
   isHere(userId) {
     const user = this.#byId.get(userId);
@@ -532,10 +548,10 @@ class Room {
     if (!message) return;
     const index = this.messages.findIndex((m) => m.id === message.id);
     if (index === -1) {
-      // The newest MESSAGES_KEPT: over a long night the list otherwise grew
-      // without end, and every message copied it whole.
-      const kept = this.messages.length >= MESSAGES_KEPT ? this.messages.slice(-(MESSAGES_KEPT - 1)) : this.messages;
-      this.messages = [...kept, message];
+      // The newest MESSAGES_KEPT, and the pinned ones however old: over a
+      // long night the list otherwise grew without end, and every message
+      // copied it whole.
+      this.messages = appendKeepingPins(this.messages, message, MESSAGES_KEPT);
     } else {
       this.messages = this.messages.with(index, message);
     }
@@ -732,11 +748,21 @@ class Room {
     this.privateBanner = 0;
     if (unread.length === 0) return;
 
-    document.getElementById(`msg-${unread[0].id}`)?.scrollIntoView({ block: 'center' });
-    this.highlighted = unread.map((m) => m.id).join(' ');
+    this.#jump(unread.map((m) => m.id));
+    this.markPrivateSeen(unread.at(-1).id);
+  }
+
+  /** Scrolls to a message, a pinned one say, and highlights it for a moment. */
+  jumpTo(messageId) {
+    this.#jump([messageId]);
+  }
+
+  /** Scrolls to the first of messageIds and highlights them all for a moment. */
+  #jump(messageIds) {
+    document.getElementById(`msg-${messageIds[0]}`)?.scrollIntoView({ block: 'center' });
+    this.highlighted = messageIds.join(' ');
     clearTimeout(this.#highlightTimer);
     this.#highlightTimer = setTimeout(() => (this.highlighted = ''), HIGHLIGHT_MS);
-    this.markPrivateSeen(unread.at(-1).id);
   }
 
   /** Whether a message is highlighted after a jump. */

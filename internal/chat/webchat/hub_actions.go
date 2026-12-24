@@ -594,13 +594,17 @@ func (h *Hub) signalTyping(userID string) {
 	h.broadcast(&serverEvent{Type: eventTyping, Typing: typing})
 }
 
-// deleteMessage drops a message from the room.
-func (h *Hub) deleteMessage(messageID string) {
+// deleteMessage drops a message from the room, and reports whether it was
+// pinned, so the pins are saved again. A prompt is never pinned, which is why
+// retiring a question need not save anything.
+func (h *Hub) deleteMessage(messageID string) (wasPinned bool) {
 	h.mu.Lock()
 	remaining := make([]*storedMessage, 0, len(h.history))
 	for _, msg := range h.history {
 		if msg.id != messageID {
 			remaining = append(remaining, msg)
+		} else if msg.pinned() {
+			wasPinned = true
 		}
 	}
 
@@ -609,6 +613,8 @@ func (h *Hub) deleteMessage(messageID string) {
 	h.mu.Unlock()
 
 	h.broadcast(&serverEvent{Type: eventDeleted, MessageID: messageID})
+
+	return wasPinned
 }
 
 // markIgnored flags a message as set aside by the bot and sends it again to

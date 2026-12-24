@@ -41,3 +41,29 @@ type IdentityStore interface {
 	SaveUser(ctx context.Context, user *KnownUser) error
 	SaveDevice(ctx context.Context, mac, userID string) error
 }
+
+// PinnedMessage is a message an administrator pinned, kept so it comes back
+// after a restart although the rest of the history does not. Its text is
+// stored rendered, in every language a reader may have, because what the room
+// keeps unrendered does not survive being written down.
+type PinnedMessage struct {
+	ID         string
+	Kind       string
+	SenderID   string
+	SenderName string
+	// Texts are the message in each language, by language code. A guest's
+	// own words read the same to everyone and are stored once.
+	Texts map[string]string
+	// ArtTrack is the track whose cover a bot message shows, if any.
+	ArtTrack string
+	// SentAtMs and PinnedAtMs are Unix milliseconds.
+	SentAtMs   int64
+	PinnedAtMs int64
+}
+
+// PinStore keeps the pinned messages across restarts. A save replaces the
+// whole set, which is a handful at most.
+type PinStore interface {
+	LoadPins(ctx context.Context) ([]PinnedMessage, error)
+	SavePins(ctx context.Context, pins []PinnedMessage) error
+}

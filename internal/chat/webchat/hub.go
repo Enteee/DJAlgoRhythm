@@ -119,6 +119,13 @@ type storedMessage struct {
 	// recipientName is the recipient's name when it was sent, in case they
 	// are no longer known by the time it is shown.
 	recipientName string
+	// pinnedAt is when an administrator pinned it; zero while it is not
+	// (pins.go).
+	pinnedAt time.Time
+	// rendered is the text in each language, for a pin restored after a
+	// restart: what the room keeps unrendered does not survive being
+	// written down. Nil for every other message.
+	rendered map[string]string
 }
 
 // pendingQuestion is a prompt the bot is waiting on.
@@ -220,7 +227,11 @@ type Hub struct {
 	nextConnID int64
 	users      map[string]*hubUser
 	// known is who is who beyond this run's connections (identity.go).
-	known     identityBook
+	known identityBook
+	// pins is where the pinned messages are kept (pins.go); pinSaveMu
+	// serializes saving them, and is never taken while mu is held.
+	pins      pinStore
+	pinSaveMu sync.Mutex
 	questions map[string]*pendingQuestion
 	watchers  map[string][]chan struct{}
 
@@ -396,7 +407,7 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 		Kind:          msg.kind,
 		SenderID:      msg.senderID,
 		SenderName:    senderName,
-		Text:          l.Render(msg.text),
+		Text:          msg.textFor(l),
 		ReplyTo:       msg.replyTo,
 		Timestamp:     msg.timestamp.UnixMilli(),
 		Private:       msg.visibleTo != "" || msg.recipient != "",
@@ -406,7 +417,18 @@ func (h *Hub) toWire(msg *storedMessage, l *i18n.Localizer) wireMessage {
 		Question:      h.questionFor(msg, l),
 		Ignored:       msg.ignored,
 		ArtPath:       artPathOf(msg.artTrack),
+		PinnedAt:      pinnedAtOf(msg),
 	}
+}
+
+// pinnedAtOf is when a message was pinned, in Unix milliseconds; zero while
+// it is not.
+func pinnedAtOf(msg *storedMessage) int64 {
+	if !msg.pinned() {
+		return 0
+	}
+
+	return msg.pinnedAt.UnixMilli()
 }
 
 // artPathOf is a message's cover path, empty without one.
@@ -423,18 +445,29 @@ func artPathOf(trackID string) string {
 func (h *Hub) append(msg *storedMessage) {
 	h.history = append(h.history, msg)
 
-	if len(h.history) <= h.historyLimit {
+	// The pinned messages do not count, and are never dropped: they stay
+	// until an administrator unpins them.
+	excess := len(h.history) - h.historyLimit - len(h.pinnedLocked())
+	if excess <= 0 {
 		return
 	}
 
 	// Drop the oldest messages along with their reactions so the maps do not
 	// grow without bound.
-	excess := len(h.history) - h.historyLimit
-	for _, dropped := range h.history[:excess] {
-		delete(h.reactions, dropped.id)
+	kept := make([]*storedMessage, 0, len(h.history)-excess)
+
+	for _, old := range h.history {
+		if excess > 0 && !old.pinned() {
+			delete(h.reactions, old.id)
+			excess--
+
+			continue
+		}
+
+		kept = append(kept, old)
 	}
 
-	h.history = append([]*storedMessage(nil), h.history[excess:]...)
+	h.history = kept
 }
 
 // historyFor renders the messages userID is allowed to see, in their language

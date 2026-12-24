@@ -152,6 +152,13 @@ func (f *Frontend) UseIdentities(ctx context.Context, store chat.IdentityStore) 
 	f.hub.loadIdentities(ctx, store)
 }
 
+// UsePins brings back the messages pinned before a restart and keeps saving
+// the pins to store. Call it before serving; without it the pins last for
+// this run only.
+func (f *Frontend) UsePins(ctx context.Context, store chat.PinStore) {
+	f.hub.loadPins(ctx, store)
+}
+
 // InviteLinks returns the guest and admin join URLs, for logging at startup.
 func (f *Frontend) InviteLinks() (guest, admin string) {
 	return f.invites.links.Guest, f.invites.links.Admin
@@ -217,9 +224,11 @@ func (f *Frontend) RemoveMessageControls(_ context.Context, _, messageID string)
 	return nil
 }
 
-// DeleteMessage removes a message from the room.
-func (f *Frontend) DeleteMessage(_ context.Context, _, msgID string) error {
-	f.hub.deleteMessage(msgID)
+// DeleteMessage removes a message from the room, and its pin with it.
+func (f *Frontend) DeleteMessage(ctx context.Context, _, msgID string) error {
+	if f.hub.deleteMessage(msgID) {
+		f.hub.savePins(ctx)
+	}
 
 	return nil
 }

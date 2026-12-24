@@ -90,7 +90,7 @@
 </script>
 
 <article
-  id={readonly ? undefined : `msg-${message.id}`}
+  id={`msg-${message.id}`}
   class="msg"
   class:own={isOwn}
   class:bot={message.kind === 'bot'}
@@ -205,6 +205,9 @@
     {#if message.ignored}
       <span class="tag ignored" title={t('message.ignoredHint')}>{t('message.ignoredTag')}</span>
     {/if}
+    {#if message.pinnedAt}
+      <span class="tag pinned-tag"><span aria-hidden="true">📌</span> {t('message.pinnedTag')}</span>
+    {/if}
   </header>
 
   {#if quoted}
@@ -307,6 +310,17 @@
               {t('message.replyPrivately')}
             </button>
           {/if}
+        {/if}
+        <!-- Only what everyone sees, and no prompt: it leaves once answered. -->
+        {#if room.isAdmin && !message.private && !message.question}
+          <button
+            type="button"
+            class="ghost"
+            aria-pressed={!!message.pinnedAt}
+            onclick={() => (message.pinnedAt ? room.unpin(message.id) : room.pin(message.id))}
+          >
+            {message.pinnedAt ? t('message.unpin') : t('message.pin')}
+          </button>
         {/if}
       </div>
     {/if}
@@ -531,6 +545,11 @@
   .tag.ignored {
     background: rgb(240 217 168 / 18%);
     color: #f0d9a8;
+  }
+
+  .tag.pinned-tag {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    color: var(--accent);
   }
 
   /* Still readable, but visibly set aside. */

@@ -141,6 +141,13 @@ const (
 	// avoided, and it goes: skipped, taken out of the queue, or skipped when
 	// it starts if Spotify already has it. Administrators only.
 	actionNotThisMusic = "notThisMusic"
+	// actionPinMessage pins one of the room's messages (messageId), so it
+	// stays on top of everyone's chat and on the big screen; beyond three the
+	// oldest pin goes. Administrators only.
+	actionPinMessage = "pinMessage"
+	// actionUnpinMessage takes a message's pin away (messageId).
+	// Administrators only.
+	actionUnpinMessage = "unpinMessage"
 )
 
 // wireUser is a participant as seen by clients.
@@ -245,6 +252,9 @@ type wireMessage struct {
 	Ignored bool `json:"ignored,omitempty"`
 	// ArtPath is the cover of the one song a bot message is about.
 	ArtPath string `json:"artPath,omitempty"`
+	// PinnedAt is when an administrator pinned it, in Unix milliseconds; zero
+	// while it is not. The pinned ones are shown oldest pin first.
+	PinnedAt int64 `json:"pinnedAt,omitempty"`
 }
 
 // wireNowPlaying is the currently playing track as seen by clients. A nil

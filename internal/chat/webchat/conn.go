@@ -267,6 +267,8 @@ func (h *Hub) handleAdminPanelAction(ctx context.Context, c *connection, action 
 		return h.setSettings(ctx, c.userID, action.Settings)
 	case actionClearPlaylist:
 		return h.clearPlaylist(ctx, c)
+	case actionPinMessage, actionUnpinMessage:
+		return h.setPin(ctx, c.userID, action.MessageID, action.Type == actionPinMessage)
 	default:
 		return h.handleExclusionAction(ctx, c.userID, action)
 	}

@@ -12,6 +12,7 @@
   import { requesterOf } from './lib/taste.js';
   import LyricsBar from './lib/LyricsBar.svelte';
   import Message from './lib/Message.svelte';
+  import PinnedBar from './lib/PinnedBar.svelte';
   import ProgressBar from './lib/ProgressBar.svelte';
   import QueuePanel from './lib/QueuePanel.svelte';
   import Qr from './lib/Qr.svelte';
@@ -52,8 +53,10 @@
 
   const track = $derived(room.nowPlaying);
   // Private messages are addressed to this browser's session, which on a
-  // screen everyone can read would be the wrong audience.
-  const publicMessages = $derived(room.messages.filter((m) => !m.private));
+  // screen everyone can read would be the wrong audience. What an admin
+  // pinned stays above the feed instead of passing through it.
+  const publicMessages = $derived(room.messages.filter((m) => !m.private && !m.pinnedAt));
+  const pins = $derived(room.pinned.filter((m) => !m.private));
   let now = $state(Date.now());
   // By the server's clock, which on the appliance is this box's: a reload
   // does not bring back what has already had its minute.
@@ -249,7 +252,15 @@
       {/if}
   </section>
 
-  <section class="feed" class:unseen={!social} aria-label={t('screen.chat')} aria-live="polite" aria-hidden={!social}>
+  <!-- The pins stay on the wall until an admin unpins them, the social
+       playlist off included: that is what pinning is for. Only the flowing
+       chat goes with it. -->
+  <section class="feed" aria-label={t('screen.chat')} aria-live="polite">
+    {#if pins.length > 0}
+      <div class="pins">
+        <PinnedBar {pins} readonly />
+      </div>
+    {/if}
     {#if social}
       <div class="messages" bind:this={feed}>
         <!-- Holds the column at the bottom. An element of its own: the first
@@ -260,7 +271,7 @@
         <!-- Only before anyone has said anything: once the room has talked, an
              empty feed is a quiet minute, and the middle belongs to the
              constellation. -->
-        {#if publicMessages.length === 0}
+        {#if publicMessages.length === 0 && pins.length === 0}
           <p class="idle">{t('chat.empty')}</p>
         {/if}
         {#each messages as message (message.id)}
@@ -441,6 +452,13 @@
      around them shows the constellation. */
   .feed {
     overflow: hidden;
+  }
+
+  /* Above the flowing chat, as big as it, and never squeezed by it. */
+  .pins {
+    flex: none;
+    padding: 1rem 1rem 0;
+    font-size: 1.1rem;
   }
 
   /* Same layer as the visuals and painted after them; the screen's panels

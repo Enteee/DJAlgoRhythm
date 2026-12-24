@@ -439,11 +439,11 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 	spotifyClient := spotify.NewClient(&config.Spotify, logger.Named("spotify"), llmProvider)
 
-	// One file keeps the queue and who is who; opened before the frontend,
-	// which loads the names as it starts.
+	// One file keeps the queue, who is who and the pinned messages; opened
+	// before the frontend, which loads the names and the pins as it starts.
 	var queueDB *queuedb.DB
 
-	var identities chat.IdentityStore
+	var chatStore webchatStore
 
 	if config.App.QueueDBPath != "" {
 		queueDB, err = queuedb.Open(ctx, config.App.QueueDBPath)
@@ -451,10 +451,10 @@ func initializeServices(ctx context.Context) (*services, error) {
 			return nil, fmt.Errorf("queue database: %w", err)
 		}
 
-		identities = queueDB
+		chatStore = queueDB
 	}
 
-	selected, err := createWebchatFrontend(ctx, playbackSource(spotifyClient), identities)
+	selected, err := createWebchatFrontend(ctx, playbackSource(spotifyClient), chatStore)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +541,14 @@ func playbackSource(spotifyClient *spotify.Client) playback.Source {
 	return playback.Fallback{Primary: playback.FileSource{Path: config.Webchat.PlaybackStateFile}, Secondary: api}
 }
 
-func createWebchatFrontend(ctx context.Context, position playback.Source, identities chat.IdentityStore) (*chatFrontend, error) {
+// webchatStore is what the web chat keeps across restarts: who is who and the
+// pinned messages.
+type webchatStore interface {
+	chat.IdentityStore
+	chat.PinStore
+}
+
+func createWebchatFrontend(ctx context.Context, position playback.Source, chatStore webchatStore) (*chatFrontend, error) {
 	publicURL := webchat.ResolvePublicURL(config.Webchat.PublicURL, config.Server.Host, config.Server.Port)
 
 	// Always there, even with --lyrics=false: an admin can switch lyrics on
@@ -564,8 +571,9 @@ func createWebchatFrontend(ctx context.Context, position playback.Source, identi
 		return nil, fmt.Errorf("failed to create web chat frontend: %w", err)
 	}
 
-	if identities != nil {
-		frontend.UseIdentities(ctx, identities)
+	if chatStore != nil {
+		frontend.UseIdentities(ctx, chatStore)
+		frontend.UsePins(ctx, chatStore)
 	}
 
 	if config.Webchat.InviteFile != "" {

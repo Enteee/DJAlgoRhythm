@@ -309,6 +309,14 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
   `core.QueueStore` by `internal/queuedb` when `--queue-db` is set. The same file keeps who is who
   (`chat.IdentityStore`): names, who has ever been an admin, and which device first joined as whom
+- **Pins** (`internal/chat/webchat/pins.go`, `ui/src/lib/PinnedBar.svelte`, `pins.js`) - An admin
+  pins up to three of the room's messages (`pinMessage`/`unpinMessage`; a fourth unpins the oldest).
+  Only what everyone sees, never a private message or a prompt, which leaves once answered. A pin
+  is the message sent again with `pinnedAt`; no event of its own. Trimming passes pinned messages
+  over (`Hub.append`, and `appendKeepingPins` on the client), so every hello carries them. They
+  sit above the log on phones and above the feed on the big screen, social playlist off included.
+  Kept through `chat.PinStore` in queuedb (schema 8) with their text rendered in every language,
+  since `i18n.Text` does not survive JSON; a restored pin moves `seq` past its ID
 - **Taste map** (`internal/core/taste.go`, `taste_graph.go`) - Who requested, upvoted or downvoted
   which song in the last 12 hours, the links and crews that makes, and the awards. The big screen
   draws it as a constellation across the whole wall, behind the panels

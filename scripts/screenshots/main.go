@@ -111,7 +111,7 @@ func run(ctx context.Context, opts options) error {
 	go func() { _ = frontend.Listen(ctx, party.bot(ctx, frontend)) }()
 
 	guestLink, adminLink := frontend.InviteLinks()
-	if err := party.stage(ctx, frontend, guestLink); err != nil {
+	if err := party.stage(ctx, frontend, guestLink, adminLink); err != nil {
 		return fmt.Errorf("staging the party: %w", err)
 	}
 
