@@ -581,7 +581,8 @@ Two things exist because of that, and should not be removed:
   selection switch, the validation and `KeyFor`, and all three have to agree.
 - **Live settings** (`core.RoomSettings`, `internal/core/settings.go`): admin approval,
   community approval, the flood limit, lyrics, private messages (`--private-messages`), the
-  social playlist (`--social-playlist`), the
+  social playlist (`--social-playlist`), the big screen (`--big-screen`; off, `/chat/screen` is black
+  and listens to nothing) and its visuals (`--visuals`; off, only the moving background goes), the
   mood (`--mood`) and the big screen's language rotation (`--screen-languages`) start from their flags and an admin can
   change them in the chat's Settings panel until the next restart (memory only, on purpose).
   Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
@@ -594,7 +595,8 @@ Two things exist because of that, and should not be removed:
   `internal/chat/webchat/social.go`), so no request or vote reaches the dispatcher; admins chat
   and request as before, and requests already waiting play out. Guests read along
   (`room.canInteract`); the big screen drops the chat, the codes, the graph and the people list.
-  The wire field is a pointer: a settings message without it keeps the switch as it is.
+  The wire field is a pointer: a settings message without it keeps the switch as it is, and so are
+  the big screen's two (`keepScreenSettings`).
 
 ### Message Processing Pipeline
 

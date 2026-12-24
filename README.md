@@ -86,6 +86,7 @@ djalgorhythm --help
 Flags:
       --admin-approval                               Every song needs an admin's OK; admins can switch it in the chat
       --admin-needs-approval                         Require approval even for admins (for testing)
+      --big-screen                                   Show the /chat/screen big screen; off, it is black; admins can switch it in the chat (default true)
       --committed-track-max-age-hours float          How long a played track stays out of the playlist walk before it may come round again, in hours (default 1.5)
       --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature); admins can change it in the chat
       --config string                                config file (default is .env)
@@ -124,6 +125,7 @@ Flags:
       --spotify-client-secret string                 Spotify client secret
       --spotify-oauth-bind-host string               Host for OAuth callback server to bind to (defaults to server-host, use 0.0.0.0 in containers)
       --spotify-playlist-id string                   Spotify playlist ID
+      --visuals                                      Draw the music-reactive background on the /chat/screen big screen; admins can switch it in the chat (default true)
       --webchat-devices-socket string                Unix socket of the appliance's network helper; enables the admins' Devices panel
       --webchat-history-size int                     Number of recent web chat messages replayed to joining clients (default 200)
       --webchat-invite-file string                   Write the guest and admin invite links to this file as JSON at startup

@@ -165,6 +165,10 @@ func registerWebchatFlags() {
 		"Let guests send each other private messages in the chat; admins can switch it in the chat")
 	rootCmd.PersistentFlags().Bool("social-playlist", true,
 		"Let guests chat, request and vote; off, the DJ plays on its own and only admins chat; admins can switch it in the chat")
+	rootCmd.PersistentFlags().Bool("big-screen", true,
+		"Show the /chat/screen big screen; off, it is black; admins can switch it in the chat")
+	rootCmd.PersistentFlags().Bool("visuals", true,
+		"Draw the music-reactive background on the /chat/screen big screen; admins can switch it in the chat")
 	rootCmd.PersistentFlags().String("playback-state-file", "",
 		"File the Spotify app's playback position is written to (appliance); else the Web API's is used")
 	rootCmd.PersistentFlags().String("wifi-ssid", "",
@@ -225,6 +229,8 @@ func configureChat(cfg *core.Config) {
 	cfg.Webchat.Lyrics = viper.GetBool("lyrics")
 	cfg.Webchat.PrivateMessages = viper.GetBool("private-messages")
 	cfg.Webchat.SocialPlaylist = viper.GetBool("social-playlist")
+	cfg.Webchat.ScreenOff = !viper.GetBool("big-screen")
+	cfg.Webchat.VisualsOff = !viper.GetBool("visuals")
 	cfg.Webchat.PlaybackStateFile = viper.GetString("playback-state-file")
 	cfg.Webchat.WifiSSID = viper.GetString("wifi-ssid")
 	cfg.Webchat.WifiPSK = viper.GetString("wifi-psk")
@@ -906,6 +912,12 @@ func generateWebchatSettings(content *strings.Builder) {
 	content.WriteString("## only read along, only admins chat, and the big screen shows just the music.\n")
 	content.WriteString("## Admins can switch it in the Settings panel. Default: true\n")
 	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("social-playlist"))
+	content.WriteString("## Show the /chat/screen big screen. Off, it is black: nothing on it at all.\n")
+	content.WriteString("## Admins can switch it in the Settings panel. Default: true\n")
+	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("big-screen"))
+	content.WriteString("## Draw the music-reactive background on the big screen. Off, it stays plain\n")
+	content.WriteString("## dark behind the rest. Admins can switch it in the Settings panel. Default: true\n")
+	fmt.Fprintf(content, "%s=true\n", flagToEnvVar("visuals"))
 }
 
 func generateApprovalSection(content *strings.Builder, cmd *cobra.Command) {

@@ -79,6 +79,12 @@ type WebchatConfig struct {
 	// SocialPlaylist lets guests chat, request and vote; off, the DJ plays on
 	// its own and only admins chat. Admins can switch it live.
 	SocialPlaylist bool
+	// ScreenOff blacks out the big screen. Admins can switch it live. Off
+	// rather than on, so a config that does not mention it shows the screen.
+	ScreenOff bool
+	// VisualsOff leaves out the big screen's music-reactive background.
+	// Admins can switch it live.
+	VisualsOff bool
 	// PlaybackStateFile is where the appliance's helper writes the Spotify
 	// app's playback position; empty falls back to the Web API's.
 	PlaybackStateFile string

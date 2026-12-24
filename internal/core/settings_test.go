@@ -20,7 +20,7 @@ func newSettingsTestDispatcher(t *testing.T) *Dispatcher {
 	dispatcher.config = &Config{
 		Chat:    ChatConfig{AdminApproval: false, CommunityApproval: 2},
 		App:     AppConfig{FloodLimitPerMinute: 6},
-		Webchat: WebchatConfig{Lyrics: true},
+		Webchat: WebchatConfig{Lyrics: true, ScreenOff: true},
 	}
 	dispatcher.floodgate = flood.New(6)
 	t.Cleanup(dispatcher.floodgate.Stop)
@@ -33,7 +33,7 @@ func TestSettingsStartFromTheFlags(t *testing.T) {
 
 	want := RoomSettings{
 		AdminApproval: false, CommunityApproval: 2, FloodLimitPerMinute: 6, Lyrics: true,
-		ScreenLanguages: i18n.GetSupportedLanguages(), Mood: DefaultMood,
+		ScreenLanguages: i18n.GetSupportedLanguages(), Mood: DefaultMood, ScreenOff: true,
 	}
 	if got := dispatcher.Settings(); !got.Equal(want) {
 		t.Fatalf("settings = %+v, want %+v", got, want)

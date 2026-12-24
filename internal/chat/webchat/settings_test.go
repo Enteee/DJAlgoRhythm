@@ -10,11 +10,13 @@ import (
 )
 
 // wireParty is the settings a test sends: admin approval on, three 👍,
-// four messages a minute, lyrics off, a lounge.
+// four messages a minute, lyrics off, a lounge, the big screen black and its
+// visuals on.
 func wireParty() *wireSettings {
 	return &wireSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimit: 4, Lyrics: false,
 		ScreenLanguages: []string{"de-ch", "fr"}, Mood: "lounge", SocialPlaylist: boolPtr(true),
+		BigScreen: boolPtr(false), Visuals: boolPtr(true),
 	}
 }
 
@@ -57,6 +59,7 @@ func TestAnAdminsChangeReachesEveryone(t *testing.T) {
 	want := core.RoomSettings{
 		AdminApproval: true, CommunityApproval: 3, FloodLimitPerMinute: 4, Lyrics: false,
 		ScreenLanguages: []string{"de-ch", "fr"}, Mood: core.MoodLounge, SocialPlaylist: true,
+		ScreenOff: true, VisualsOff: false,
 	}
 	control.mu.Lock()
 	reached := control.settings
@@ -105,4 +108,40 @@ func TestLyricsSwitchOffAndBackOn(t *testing.T) {
 	screen.await(t, func(e *serverEvent) bool {
 		return e.Type == eventLyrics && e.Lyrics.TrackID == "sung" && len(e.Lyrics.Lines) == 2
 	})
+}
+
+// TestASettingsChangeWithoutTheScreenSwitchesKeepsThem: a page from before
+// the big screen's switches must not turn a black screen back on.
+func TestASettingsChangeWithoutTheScreenSwitchesKeepsThem(t *testing.T) {
+	room := newTestRoom(t, nil)
+	control := withControl(room)
+	control.onSettings = room.frontend.UpdateSettings
+	admin := room.connect(t, room.join(t, room.frontend.invites.adminToken))
+	room.frontend.UpdateSettings(core.RoomSettings{
+		FloodLimitPerMinute: 60, PrivateMessages: true, SocialPlaylist: true, ScreenOff: true, VisualsOff: true,
+	})
+
+	party := wireParty()
+	party.BigScreen, party.Visuals = nil, nil
+	admin.send(t, &clientAction{Type: actionSetSettings, Settings: party})
+
+	told := admin.await(t, func(e *serverEvent) bool { return e.Type == eventSettings && e.Settings.Mood == "lounge" })
+	if told.Settings.BigScreen == nil || *told.Settings.BigScreen || told.Settings.Visuals == nil || *told.Settings.Visuals {
+		t.Fatalf("big screen %v, visuals %v after a change that named neither; want both left off",
+			told.Settings.BigScreen, told.Settings.Visuals)
+	}
+}
+
+// TestSettingsThatDoNotMentionTheScreenShowIt: the screenshots' staged room
+// built its settings without the big screen's switches, and its wall came up
+// black.
+func TestSettingsThatDoNotMentionTheScreenShowIt(t *testing.T) {
+	room := newTestRoom(t, nil)
+	room.frontend.UpdateSettings(core.RoomSettings{FloodLimitPerMinute: 60})
+
+	late := room.connect(t, room.join(t, room.frontend.invites.guestToken))
+	settings := late.hello.Settings
+	if settings == nil || settings.BigScreen == nil || !*settings.BigScreen || settings.Visuals == nil || !*settings.Visuals {
+		t.Fatalf("hello settings = %+v, want the big screen and its visuals on", settings)
+	}
 }

@@ -49,6 +49,11 @@ type RoomSettings struct {
 	// social side on the big screen. Off, the DJ plays on its own, guests
 	// only read along, and only administrators chat.
 	SocialPlaylist bool
+	// ScreenOff blacks out the big screen. Off rather than on, so settings
+	// built without it (a test, a tool) show the screen.
+	ScreenOff bool
+	// VisualsOff leaves out the big screen's music-reactive background.
+	VisualsOff bool
 }
 
 // Equal reports whether two sets of settings are the same.
@@ -59,6 +64,8 @@ func (s RoomSettings) Equal(o RoomSettings) bool {
 		s.Lyrics == o.Lyrics &&
 		s.PrivateMessages == o.PrivateMessages &&
 		s.SocialPlaylist == o.SocialPlaylist &&
+		s.ScreenOff == o.ScreenOff &&
+		s.VisualsOff == o.VisualsOff &&
 		s.Mood == o.Mood &&
 		slices.Equal(s.ScreenLanguages, o.ScreenLanguages)
 }
@@ -171,6 +178,8 @@ func (d *Dispatcher) seedSettingsLocked() {
 		ScreenLanguages:     languages,
 		PrivateMessages:     d.config.Webchat.PrivateMessages,
 		SocialPlaylist:      d.config.Webchat.SocialPlaylist,
+		ScreenOff:           d.config.Webchat.ScreenOff,
+		VisualsOff:          d.config.Webchat.VisualsOff,
 		Mood:                mood,
 	}
 }

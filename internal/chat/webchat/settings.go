@@ -31,6 +31,7 @@ func (h *Hub) setSettings(ctx context.Context, userID string, settings *wireSett
 	if settings.SocialPlaylist == nil {
 		next.SocialPlaylist = h.isSocial()
 	}
+	h.keepScreenSettings(settings, &next)
 
 	err := control.UpdateSettings(ctx, next)
 	if errors.Is(err, core.ErrInvalidSettings) {
@@ -66,6 +67,8 @@ func toWireSettings(s core.RoomSettings) *wireSettings {
 		PrivateMessages:   s.PrivateMessages,
 		Mood:              string(s.Mood),
 		SocialPlaylist:    &s.SocialPlaylist,
+		BigScreen:         boolRef(!s.ScreenOff),
+		Visuals:           boolRef(!s.VisualsOff),
 	}
 }
 
@@ -80,5 +83,28 @@ func fromWireSettings(s *wireSettings) core.RoomSettings {
 		PrivateMessages:     s.PrivateMessages,
 		Mood:                core.Mood(s.Mood),
 		SocialPlaylist:      s.SocialPlaylist != nil && *s.SocialPlaylist,
+		ScreenOff:           s.BigScreen != nil && !*s.BigScreen,
+		VisualsOff:          s.Visuals != nil && !*s.Visuals,
+	}
+}
+
+// boolRef is a pointer to a copy of v.
+func boolRef(v bool) *bool { return &v }
+
+// keepScreenSettings leaves the big screen's switches as they are when a
+// client sent none: a page from before them would otherwise switch them.
+func (h *Hub) keepScreenSettings(sent *wireSettings, next *core.RoomSettings) {
+	h.mu.Lock()
+	current := h.settings
+	h.mu.Unlock()
+
+	if current == nil {
+		return
+	}
+	if sent.BigScreen == nil && current.BigScreen != nil {
+		next.ScreenOff = !*current.BigScreen
+	}
+	if sent.Visuals == nil && current.Visuals != nil {
+		next.VisualsOff = !*current.Visuals
 	}
 }

@@ -531,6 +531,10 @@ type wireSettings struct {
 	// its own and only admins chat. A pointer so a client that does not know
 	// it (an older page) leaves it as it is instead of switching it off.
 	SocialPlaylist *bool `json:"socialPlaylist,omitempty"`
+	// BigScreen shows the big screen; off, it is black. Visuals draws its
+	// music-reactive background. Pointers for the same reason.
+	BigScreen *bool `json:"bigScreen,omitempty"`
+	Visuals   *bool `json:"visuals,omitempty"`
 }
 
 // wireLook is a look an admin picked for one track. The screen applies it

@@ -1,7 +1,8 @@
 <script>
   // The settings an admin can change mid-party: admin approval, community
-  // approval, the flood limit, the big screen's lyrics, private messages
-  // and the languages the big screen rotates through. The mood has a panel
+  // approval, the flood limit, the big screen's lyrics, the big screen
+  // itself and its visuals, private messages and the languages the big
+  // screen rotates through. The mood has a panel
   // of its own (MoodPanel.svelte), with what the room keeps out. They start from
   // the box's startup settings and last until it restarts. The panel always
   // shows what the server last said, so two admins never see different
@@ -150,6 +151,36 @@
             role="switch"
             checked={settings.lyrics}
             onchange={(event) => change('lyrics', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+
+      <li>
+        <label class="row">
+          <span class="text">
+            <strong>{t('settings.bigScreen')}</strong>
+            <span class="hint">{t('settings.bigScreenHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.bigScreen !== false}
+            onchange={(event) => change('bigScreen', event.currentTarget.checked)}
+          />
+        </label>
+      </li>
+
+      <li>
+        <label class="row">
+          <span class="text">
+            <strong>{t('settings.visuals')}</strong>
+            <span class="hint">{t('settings.visualsHint')}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.visuals !== false}
+            onchange={(event) => change('visuals', event.currentTarget.checked)}
           />
         </label>
       </li>

@@ -118,8 +118,15 @@
     };
   });
 
+  // Admins can black out the whole wall, or drop only its moving background
+  // (Settings panel, or --big-screen and --visuals to start with). Black means
+  // nothing at all: no frame loop and no listening either.
+  const screenOn = $derived(room.settings?.bigScreen !== false);
+  const visualsOn = $derived(room.settings?.visuals !== false);
+
   const audio = new AudioLevels();
   $effect(() => {
+    if (!screenOn) return;
     audio.start();
 
     return () => audio.stop();
@@ -171,7 +178,12 @@
   });
 </script>
 
-<Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} energy={mood.energy} />
+{#if !screenOn}
+  <div class="blackout" aria-hidden="true"></div>
+{:else}
+{#if visualsOn}
+  <Background cover={track?.artPath ?? ''} {look} playing={!!track || demo} {audio} energy={mood.energy} />
+{/if}
 {#if cycling}
   <!-- A code name, for whoever is judging the looks; never on a real night. -->
   <p class="look-name">{look}</p>
@@ -317,12 +329,21 @@
 </div>
 
 <LyricsBar {audio} debug={lyricsDebug} bind:height={lyricsHeight} />
+{/if}
 
 <style>
   /* Scale with the display rather than the browser default: the same page has
      to read from across a room on a 1080p beamer and on a 4K TV. */
   :global(html) {
     font-size: clamp(15px, 1.15vw, 28px);
+  }
+
+  /* The big screen switched off: black, edge to edge, over everything. */
+  .blackout {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #000;
   }
 
   .screen {
