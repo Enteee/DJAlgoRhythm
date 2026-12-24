@@ -589,6 +589,9 @@ in
               )
               assert "101 Switching Protocols" in upgrade, upgrade
               assert phone.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {to} http://{host}/metrics") == "404"
+              # The bare name lands on the join page, not on nginx's own port behind serve.
+              root = phone.succeed(f"curl -s -o /dev/null -w '%{{http_code}} %{{redirect_url}}' {to} http://{host}/")
+              assert root == f"302 http://{host}/join?next=/chat", root
 
           with subtest("the tailnet reaches nothing else, and granted WiFi devices not the tailnet"):
               # Only what tailscaled serves itself answers on the tailnet address.

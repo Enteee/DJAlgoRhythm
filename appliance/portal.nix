@@ -107,6 +107,9 @@ in
             }
           )
         ];
+        # serve keeps the client's host but not its port: an absolute
+        # redirect would send the phone to this listener's own port.
+        extraConfig = "absolute_redirect off;";
         locations = hidden // {
           "= /".return = "302 /join?next=/chat";
           "/" = chat "$tailnet_host" "";
