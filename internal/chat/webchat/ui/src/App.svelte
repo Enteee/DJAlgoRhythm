@@ -19,8 +19,12 @@
   import QueuePanel from './lib/QueuePanel.svelte';
   import SpotifyBanner from './lib/SpotifyBanner.svelte';
   import { room } from './lib/room.svelte.js';
+  import { holdOffTop } from './lib/holdtop.js';
   import { i18n, t } from './lib/i18n.svelte.js';
   import { fade } from 'svelte/transition';
+
+  // No pull-to-refresh in Android's captive portal sheet (lib/holdtop.js).
+  $effect(() => holdOffTop());
 
   /** How close to the bottom still counts as "following the conversation". */
   const BOTTOM_SLOP_PX = 48;

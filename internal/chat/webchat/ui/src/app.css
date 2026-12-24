@@ -50,6 +50,11 @@ body {
   overscroll-behavior: none;
 }
 
+/* Room for the pixel the chat holds the page down by (lib/holdtop.js). */
+html.hold-top body {
+  min-height: calc(100% + 2px);
+}
+
 #app {
   display: flex;
   flex-direction: column;
