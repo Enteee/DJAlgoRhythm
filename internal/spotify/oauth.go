@@ -318,14 +318,17 @@ func (c *Client) completeAuthorization(ctx context.Context, code string) (string
 	return user, nil
 }
 
-// connectedPage is shown after a successful login. It returns to the room,
-// which is where the owner came from when they logged in from the chat.
+// connectedPage is shown after a successful login. It returns to the room
+// page the login started from, which the chat's Connect button keeps in the
+// tab's sessionStorage (SpotifyBanner.svelte): the big screen goes back to the
+// big screen rather than to the phone page, which would ask it for a name.
+// Only a page under /chat is accepted; anything else, or nothing, is /chat.
 const connectedPage = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="3; url=/chat">
+<noscript><meta http-equiv="refresh" content="3; url=/chat"></noscript>
 <title>DJAlgoRhythm – Spotify connected</title>
 <style>
   body { font-family: system-ui, sans-serif; display: flex; justify-content: center; align-items: center;
@@ -339,8 +342,18 @@ const connectedPage = `<!DOCTYPE html>
 <main>
   <h1>Spotify connected</h1>
   <p>DJAlgoRhythm is ready to take requests.</p>
-  <p><a href="/chat">Back to the chat</a> – or close this window.</p>
+  <p><a id="back" href="/chat">Back to the chat</a> – or close this window.</p>
 </main>
+<script>
+  let back = "/chat";
+  try {
+    const saved = sessionStorage.getItem("djalgorhythm.spotifyReturn") || "";
+    sessionStorage.removeItem("djalgorhythm.spotifyReturn");
+    if (/^\/chat(\/[a-z]+)*$/.test(saved)) back = saved;
+  } catch (e) {}
+  document.getElementById("back").href = back;
+  setTimeout(() => location.replace(back), 3000);
+</script>
 </body>
 </html>`
 

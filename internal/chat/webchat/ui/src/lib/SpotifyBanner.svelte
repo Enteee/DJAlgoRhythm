@@ -4,6 +4,17 @@
   // else, so guests only learn why their requests are waiting.
   import { room } from './room.svelte.js';
   import { t } from './i18n.svelte.js';
+
+  // The page shown after the login (internal/spotify/oauth.go) reads this to
+  // come back here: the big screen to the big screen, not to the phone page,
+  // which would ask the kiosk for a name. Spotify carries nothing back for us.
+  function rememberReturn() {
+    try {
+      sessionStorage.setItem('djalgorhythm.spotifyReturn', location.pathname);
+    } catch {
+      // No storage: the login page falls back to the chat.
+    }
+  }
 </script>
 
 {#if !room.spotify.connected}
@@ -11,7 +22,7 @@
     {#if room.spotify.loginUrl}
       <span>{t('spotify.adminPrompt')}</span>
       <!-- Same tab: Spotify redirects back to the callback, which returns here. -->
-      <a class="connect" href={room.spotify.loginUrl}>{t('spotify.connect')}</a>
+      <a class="connect" href={room.spotify.loginUrl} onclick={rememberReturn}>{t('spotify.connect')}</a>
     {:else}
       <span>{t('spotify.guestWaiting')}</span>
     {/if}
