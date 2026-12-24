@@ -116,7 +116,7 @@ Flags:
       --public-url string                            Externally reachable base URL for web chat invite links (defaults to the LAN address)
       --queue-ahead-duration-secs int                How far ahead to line up music, which is the window an auto-queued song has to be approved in, in seconds (default 90)
       --queue-check-interval-secs int                Queue check interval in seconds (default 45)
-      --queue-db string                              SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only
+      --queue-db string                              SQLite file the room's queue, settings, names and admins are kept in across restarts; empty keeps them in memory only
       --queue-push-lead-secs int                     How long before the current song ends the next one is handed to Spotify, in seconds (default 15)
       --queue-track-approval-timeout-secs int        Queue track approval timeout in seconds (default 30)
       --screen-languages strings                     Languages the /chat/screen big screen rotates through, comma-separated (default: all); admins can change them in the chat

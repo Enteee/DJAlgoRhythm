@@ -19,7 +19,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 9
+const queueSchemaVersion = 10
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -81,7 +81,12 @@ CREATE TABLE IF NOT EXISTS chat_users (
 	was_admin  INTEGER NOT NULL,
 	updated_ms INTEGER NOT NULL,
 	tags       TEXT    NOT NULL DEFAULT '[]',
-	drawing    TEXT    NOT NULL DEFAULT ''
+	drawing    TEXT    NOT NULL DEFAULT '',
+	room_admin INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS room_settings (
+	name  TEXT PRIMARY KEY,
+	value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chat_devices (
 	mac        TEXT    PRIMARY KEY,
@@ -137,6 +142,8 @@ var addedColumns = []addedColumn{
 	// Version 6 also keeps who asked for a track by user ID, for their profile
 	// on the big screen's cover.
 	{"requesters", "user_id", "ALTER TABLE requesters ADD COLUMN user_id TEXT NOT NULL DEFAULT ''"},
+	// Version 10 keeps who is an admin by promotion, until demoted.
+	{chatUsersTable, "room_admin", "ALTER TABLE chat_users ADD COLUMN room_admin INTEGER NOT NULL DEFAULT 0"},
 }
 
 // chatUsersTable is named once: two columns were added to it.
@@ -151,7 +158,8 @@ const (
 // SQLite file. It implements core.QueueStore, chat.IdentityStore,
 // core.ExclusionStore and chat.PinStore. Version 7 added the avoid list and
 // the blocked artists, as tables of their own; version 8 the pinned messages;
-// version 9 what has left the playlist's running order.
+// version 9 what has left the playlist's running order; version 10 the room
+// settings and who is an admin by promotion.
 type DB struct {
 	db *sql.DB
 }
@@ -161,6 +169,7 @@ var (
 	_ chat.IdentityStore  = (*DB)(nil)
 	_ core.ExclusionStore = (*DB)(nil)
 	_ chat.PinStore       = (*DB)(nil)
+	_ core.SettingsStore  = (*DB)(nil)
 )
 
 // Open opens, or creates, the queue database at path.

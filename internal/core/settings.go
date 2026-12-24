@@ -25,38 +25,40 @@ const (
 var ErrInvalidSettings = errors.New("invalid settings")
 
 // RoomSettings are the few things an administrator can change during a party,
-// from the chat. The startup flags only give their first values; a change
-// lasts until the next restart, on purpose: next weekend starts from the
-// flags again.
+// from the chat. The startup flags give their first values; with a settings
+// store (--queue-db) a change outlives a restart, except where a flag was
+// edited since: that setting takes the new flag (settings_store.go). The JSON
+// names are what the store keeps, so a field keeps its saved value when
+// renamed in Go; one missing from a save follows its flag.
 type RoomSettings struct {
 	// CommunityApproval is how many 👍 let a request past admin approval; 0
 	// turns that off.
-	CommunityApproval int
+	CommunityApproval int `json:"communityApproval"`
 	// FloodLimitPerMinute is how many messages one person may send a minute.
-	FloodLimitPerMinute int
+	FloodLimitPerMinute int `json:"floodLimitPerMinute"`
 	// ScreenLanguages are the languages the big screen rotates through, in
 	// menu order; one means it stays in that language.
-	ScreenLanguages []string
+	ScreenLanguages []string `json:"screenLanguages"`
 	// Mood steers the AI DJ's picks and the big screen's looks and energy.
-	Mood Mood
+	Mood Mood `json:"mood"`
 	// AdminApproval makes every request wait for an administrator's OK.
-	AdminApproval bool
+	AdminApproval bool `json:"adminApproval"`
 	// Lyrics shows time-synced lyrics on the big screen.
-	Lyrics bool
+	Lyrics bool `json:"lyrics"`
 	// PrivateMessages lets guests write to each other privately.
-	PrivateMessages bool
+	PrivateMessages bool `json:"privateMessages"`
 	// SocialPlaylist lets guests take part: chat, request and vote, with the
 	// social side on the big screen. Off, the DJ plays on its own, guests
 	// only read along, and only administrators chat.
-	SocialPlaylist bool
+	SocialPlaylist bool `json:"socialPlaylist"`
 	// ScreenOff blacks out the big screen. Off rather than on, so settings
 	// built without it (a test, a tool) show the screen.
-	ScreenOff bool
+	ScreenOff bool `json:"screenOff"`
 	// VisualsOff leaves out the big screen's music-reactive background.
-	VisualsOff bool
+	VisualsOff bool `json:"visualsOff"`
 	// SongQuiz plays the song quiz: the AI DJ picks hidden songs and the
 	// room guesses them in the chat (quiz.go).
-	SongQuiz bool
+	SongQuiz bool `json:"songQuiz"`
 }
 
 // Equal reports whether two sets of settings are the same.
@@ -145,6 +147,11 @@ type settingsState struct {
 	seeded   bool
 	current  RoomSettings
 	observer func(RoomSettings)
+	// flags are the values the config gave, kept to tell a flag edited
+	// since a save from one that was not.
+	flags RoomSettings
+	// store keeps the settings across restarts; nil keeps them in memory.
+	store SettingsStore
 }
 
 // seedSettingsLocked takes the starting values from the config. Callers hold
@@ -157,6 +164,8 @@ func (d *Dispatcher) seedSettingsLocked() {
 	d.settings.seeded = true
 
 	if d.config == nil {
+		defer func() { d.settings.flags = d.settings.current.clone() }()
+
 		d.settings.current = RoomSettings{
 			FloodLimitPerMinute: DefaultFloodLimitPerMinute,
 			ScreenLanguages:     i18n.GetSupportedLanguages(),
@@ -178,6 +187,8 @@ func (d *Dispatcher) seedSettingsLocked() {
 	if len(languages) == 0 {
 		languages = i18n.GetSupportedLanguages()
 	}
+
+	defer func() { d.settings.flags = d.settings.current.clone() }()
 
 	d.settings.current = RoomSettings{
 		AdminApproval:       d.config.Chat.AdminApproval,
@@ -243,7 +254,10 @@ func (d *Dispatcher) UpdateSettings(ctx context.Context, next RoomSettings) erro
 	}
 	d.settings.current = next
 	observer := d.settings.observer
+	saved := d.savedSettingsLocked()
 	d.settings.mu.Unlock()
+
+	d.saveSettings(ctx, saved)
 
 	if d.floodgate != nil {
 		d.floodgate.SetLimit(next.FloodLimitPerMinute)

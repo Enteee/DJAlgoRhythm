@@ -532,6 +532,13 @@ func (h *Hub) userLocked(userID string, role chat.Role) *hubUser {
 	if !ok {
 		user = &hubUser{id: userID, name: defaultDisplayName(userID), role: role}
 		h.restoreNameLocked(user)
+
+		// Promoted from the people list before a restart: still an admin,
+		// still without the link, still demotable.
+		if known, remembered := h.known.users[userID]; remembered && known.RoomAdmin && !role.IsAdmin() {
+			user.role = chat.RoleAdmin
+		}
+
 		h.users[userID] = user
 	}
 

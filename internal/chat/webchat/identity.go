@@ -101,13 +101,16 @@ func (h *Hub) restoreNameLocked(user *hubUser) {
 
 // rememberLocked records a user's chosen name and whether they are an
 // administrator, marking the entry for the next persistIdentities when that
-// changed anything. WasAdmin never goes back to false. Callers must hold h.mu.
+// changed anything. WasAdmin never goes back to false; RoomAdmin follows a
+// promotion from the people list both ways (an admin-link administrator's
+// cookie carries the role instead). Callers must hold h.mu.
 func (h *Hub) rememberLocked(user *hubUser) {
 	known := h.known.users[user.id]
 
 	next := chat.KnownUser{
 		ID: user.id, Name: known.Name, WasAdmin: known.WasAdmin || user.role.IsAdmin(),
-		Tags: slices.Clone(user.tags), Drawing: user.drawing,
+		RoomAdmin: user.role.IsAdmin() && !user.viaLink,
+		Tags:      slices.Clone(user.tags), Drawing: user.drawing,
 	}
 	if user.named {
 		next.Name = user.name

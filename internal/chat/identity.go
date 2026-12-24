@@ -18,11 +18,15 @@ type KnownUser struct {
 	// Drawing is their finger-drawn avatar as the web chat's canonical JSON,
 	// empty without one.
 	Drawing string
+	// RoomAdmin is whether they are an administrator by promotion from the
+	// people list, which lasts until another administrator takes it back.
+	// Admin-link administrators carry their role in their cookie instead.
+	RoomAdmin bool
 }
 
 // Same reports whether two entries hold the same.
 func (u *KnownUser) Same(o *KnownUser) bool {
-	return u.ID == o.ID && u.Name == o.Name && u.WasAdmin == o.WasAdmin &&
+	return u.ID == o.ID && u.Name == o.Name && u.WasAdmin == o.WasAdmin && u.RoomAdmin == o.RoomAdmin &&
 		u.Drawing == o.Drawing && slices.Equal(u.Tags, o.Tags)
 }
 

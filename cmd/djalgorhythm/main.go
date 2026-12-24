@@ -120,7 +120,7 @@ func init() {
 	rootCmd.PersistentFlags().Int("shadow-queue-max-age-mins", defaultShadowQueueMaxAgeMinutes,
 		"Ceiling on how long a track handed to Spotify may sit unreconciled, in minutes")
 	rootCmd.PersistentFlags().String("queue-db", "",
-		"SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only")
+		"SQLite file the room's queue, settings, names and admins are kept in across restarts; empty keeps them in memory only")
 	rootCmd.PersistentFlags().Float64("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
 		"How long after a song played a guest may not ask for it again, in hours (admins need not wait)")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
@@ -481,9 +481,12 @@ func initializeServices(ctx context.Context) (*services, error) {
 
 	if queueDB != nil {
 		dispatcher.SetQueueStore(queueDB)
-		// The avoid list and blocked artists outlive a restart, unlike the
-		// settings: a reboot mid-party must not bring the crooners back.
+		// The avoid list and blocked artists outlive a restart: a reboot
+		// mid-party must not bring the crooners back.
 		dispatcher.SetExclusionStore(ctx, queueDB)
+		// So do the settings, but a flag edited since they were saved wins
+		// for its setting. Before Start, which starts a saved song quiz.
+		dispatcher.SetSettingsStore(ctx, queueDB)
 	}
 
 	// The playback polls stay idle until something registers interest, which is
@@ -1100,7 +1103,8 @@ func generateAppQueueSection(content *strings.Builder, cmd *cobra.Command) {
 	content.WriteString("## SQLite file the waiting requests (order, votes, who asked) are saved to\n")
 	content.WriteString("## after every change and restored from at startup. Empty keeps them in\n")
 	content.WriteString("## memory only, and a restart loses them. The same file keeps the taste\n")
-	content.WriteString("## map and the chat's names, so guests need not pick theirs again.\n")
+	content.WriteString("## map, the chat's names, the room settings and who was made an admin,\n")
+	content.WriteString("## so nobody has to set them up again after a reboot.\n")
 	fmt.Fprintf(content, "%s=\n", flagToEnvVar("queue-db"))
 	content.WriteString("\n")
 }

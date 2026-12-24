@@ -214,3 +214,68 @@ func TestAVersionFiveFileGainsProfiles(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// TestAPromotionLastsUntilDemoted: an admin by promotion comes back as one
+// after a restart, and a demotion is kept too, while having been an admin
+// stays sticky either way.
+func TestAPromotionLastsUntilDemoted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	db := openDB(t, path)
+	ctx := context.Background()
+
+	if err := db.SaveUser(ctx, &chat.KnownUser{ID: "u1", Name: "Ana", WasAdmin: true, RoomAdmin: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := loadIdentities(t, db).Users["u1"]; !got.RoomAdmin || !got.WasAdmin {
+		t.Fatalf("after the promotion: %+v", got)
+	}
+
+	if err := db.SaveUser(ctx, &chat.KnownUser{ID: "u1", Name: "Ana"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := loadIdentities(t, openDB(t, path)).Users["u1"]; got.RoomAdmin || !got.WasAdmin {
+		t.Fatalf("after the demotion and a reopen: %+v", got)
+	}
+}
+
+// TestAVersionNineFileGainsPromotions: a box updating keeps who is who, and
+// nobody is an admin by promotion until someone promotes them.
+func TestAVersionNineFileGainsPromotions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.db")
+	db := openDB(t, path)
+	ctx := context.Background()
+
+	for _, statement := range []string{
+		"DROP TABLE chat_users",
+		"DROP TABLE room_settings",
+		`CREATE TABLE chat_users (user_id TEXT PRIMARY KEY, name TEXT NOT NULL, was_admin INTEGER NOT NULL,
+			updated_ms INTEGER NOT NULL, tags TEXT NOT NULL DEFAULT '[]', drawing TEXT NOT NULL DEFAULT '')`,
+		"INSERT INTO chat_users (user_id, name, was_admin, updated_ms) VALUES ('u1', 'Mia', 1, 9999999999999)",
+		"PRAGMA user_version = 9",
+	} {
+		if _, err := db.db.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened := openDB(t, path)
+
+	got := loadIdentities(t, reopened).Users["u1"]
+	if got.Name != "Mia" || !got.WasAdmin || got.RoomAdmin {
+		t.Fatalf("got %+v", got)
+	}
+
+	if saved, err := reopened.LoadSettings(ctx); err != nil || saved != nil {
+		t.Fatalf("settings of a version 9 file = %+v, %v; want none", saved, err)
+	}
+}

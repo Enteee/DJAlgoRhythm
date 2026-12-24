@@ -44,7 +44,7 @@ func (s *DB) LoadIdentities(ctx context.Context) (*chat.Identities, error) {
 }
 
 func (s *DB) loadUsers(ctx context.Context) (map[string]chat.KnownUser, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT user_id, name, was_admin, tags, drawing FROM chat_users")
+	rows, err := s.db.QueryContext(ctx, "SELECT user_id, name, was_admin, tags, drawing, room_admin FROM chat_users")
 	if err != nil {
 		return nil, fmt.Errorf("read users: %w", err)
 	}
@@ -58,7 +58,7 @@ func (s *DB) loadUsers(ctx context.Context) (map[string]chat.KnownUser, error) {
 			user chat.KnownUser
 			tags string
 		)
-		if err := rows.Scan(&user.ID, &user.Name, &user.WasAdmin, &tags, &user.Drawing); err != nil {
+		if err := rows.Scan(&user.ID, &user.Name, &user.WasAdmin, &tags, &user.Drawing, &user.RoomAdmin); err != nil {
 			return nil, fmt.Errorf("read a user: %w", err)
 		}
 
@@ -115,9 +115,10 @@ func nonNilTags(tags []string) []string {
 	return tags
 }
 
-// SaveUser remembers a user's name, labels, drawing and whether they have been an admin. The
-// admin flag only ever goes from false to true: a demotion does not make a
-// device address safe to hand the identity back by.
+// SaveUser remembers a user's name, labels, drawing, whether they have been an
+// admin and whether they are one by promotion. The was-admin flag only ever
+// goes from false to true: a demotion does not make a device address safe to
+// hand the identity back by. The promotion follows the role both ways.
 func (s *DB) SaveUser(ctx context.Context, user *chat.KnownUser) error {
 	if user.ID == "" {
 		return errNoUserID
@@ -128,15 +129,17 @@ func (s *DB) SaveUser(ctx context.Context, user *chat.KnownUser) error {
 		return fmt.Errorf("save user %s: %w", user.ID, err)
 	}
 
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO chat_users (user_id, name, was_admin, updated_ms, tags, drawing)
-		VALUES (?, ?, ?, ?, ?, ?)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO chat_users
+		(user_id, name, was_admin, updated_ms, tags, drawing, room_admin)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET
 			name = excluded.name,
 			was_admin = MAX(was_admin, excluded.was_admin),
 			updated_ms = excluded.updated_ms,
 			tags = excluded.tags,
-			drawing = excluded.drawing`,
-		user.ID, user.Name, user.WasAdmin, time.Now().UnixMilli(), string(tags), user.Drawing); err != nil {
+			drawing = excluded.drawing,
+			room_admin = excluded.room_admin`,
+		user.ID, user.Name, user.WasAdmin, time.Now().UnixMilli(), string(tags), user.Drawing, user.RoomAdmin); err != nil {
 		return fmt.Errorf("save user %s: %w", user.ID, err)
 	}
 

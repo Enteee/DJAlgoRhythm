@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"djalgorhythm/internal/chat"
 )
@@ -53,6 +54,24 @@ func (m *memoryIdentities) SaveUser(_ context.Context, user *chat.KnownUser) err
 	m.users[user.ID] = *user
 
 	return nil
+}
+
+// user is what the store holds for id, waiting briefly for a save that
+// follows a hello rather than racing it.
+func (m *memoryIdentities) user(id string) chat.KnownUser {
+	deadline := time.Now().Add(time.Second)
+
+	for {
+		m.mu.Lock()
+		user, ok := m.users[id]
+		m.mu.Unlock()
+
+		if ok || time.Now().After(deadline) {
+			return user
+		}
+
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func (m *memoryIdentities) SaveDevice(_ context.Context, mac, userID string) error {

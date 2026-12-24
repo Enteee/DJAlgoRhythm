@@ -308,7 +308,9 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   `make check-locales`
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
   `core.QueueStore` by `internal/queuedb` when `--queue-db` is set. The same file keeps who is who
-  (`chat.IdentityStore`): names, who has ever been an admin, and which device first joined as whom
+  (`chat.IdentityStore`): names, who has ever been an admin, who is one by promotion from the people
+  list (`RoomAdmin`, until demoted; admin-link admins carry the role in their cookie), and which
+  device first joined as whom
 - **Playlist walk and repeats** (`internal/core/playlist_cursor.go`) - With nothing requested the
   autodj walks the playlist; `committedTracks` is what has left the running order, and the cursor is
   derived from it (a track's first copy only, so a re-request appended at the tail cannot move it).
@@ -620,7 +622,9 @@ Two things exist because of that, and should not be removed:
   social playlist (`--social-playlist`), the big screen (`--big-screen`; off, `/chat/screen` is black
   and listens to nothing) and its visuals (`--visuals`; off, only the moving background goes), the
   mood (`--mood`) and the big screen's language rotation (`--screen-languages`) start from their flags and an admin can
-  change them in the chat's Settings panel until the next restart (memory only, on purpose).
+  change them in the chat's Settings panel. With `--queue-db` a change outlives a restart (queuedb
+  schema 10, `SetSettingsStore`, `settings_store.go`), except where a flag was edited since the save:
+  that setting takes the new flag (`mergeSavedSettings`, field by field).
   Read them through `Dispatcher.Settings()`, never from `Config`; the web chat hears changes
   through `SetSettingsObserver`. Adding one means the struct, `Validate`, the wire type in
   `webchat/settings.go` and the panel (`ui/src/lib/SettingsPanel.svelte`). A settings message

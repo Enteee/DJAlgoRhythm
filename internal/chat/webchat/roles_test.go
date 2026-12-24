@@ -189,3 +189,54 @@ func TestSetRoleForAnUnknownUserIsRefused(t *testing.T) {
 	r.admin.send(t, &clientAction{Type: actionSetRole, UserID: "u_nobody", Admin: true})
 	r.admin.awaitError(t, codeUnknownUser)
 }
+
+// TestAPromotionSurvivesARestartUntilDemoted: an admin promoted from the
+// people list is still one after a restart, without the admin link and still
+// demotable; a demotion is remembered too, and a link admin is never recorded
+// as promoted (the cookie carries that role).
+func TestAPromotionSurvivesARestartUntilDemoted(t *testing.T) {
+	store := newMemoryIdentities()
+
+	before := newPhoneRoom(t, store)
+	adminCookie := before.join(t, before.frontend.invites.adminToken)
+	admin := before.connect(t, adminCookie)
+	aliceCookie := before.join(t, before.frontend.invites.guestToken)
+	alice := before.connect(t, aliceCookie)
+	bobCookie := before.join(t, before.frontend.invites.guestToken)
+	bob := before.connect(t, bobCookie)
+
+	admin.setRole(t, alice, true)
+	alice.awaitRole(t, chat.RoleAdmin)
+	admin.setRole(t, bob, true)
+	bob.awaitRole(t, chat.RoleAdmin)
+	admin.setRole(t, bob, false)
+	bob.awaitRole(t, chat.RoleMember)
+
+	if known := store.user(admin.self.ID); known.RoomAdmin || !known.WasAdmin {
+		t.Errorf("the link admin was saved as %+v", known)
+	}
+
+	after := newPhoneRoom(t, store)
+
+	again := after.connectUnnamed(t, aliceCookie)
+	if again.self.Role != string(chat.RoleAdmin) {
+		t.Fatalf("after a restart the promoted admin is %q", again.self.Role)
+	}
+
+	if again.hello.Invites.Admin != "" {
+		t.Error("a promoted admin was shown the admin link after a restart")
+	}
+
+	if bobAgain := after.connectUnnamed(t, bobCookie); bobAgain.self.Role != string(chat.RoleMember) {
+		t.Errorf("after a restart the demoted admin is %q", bobAgain.self.Role)
+	}
+
+	// Still demotable: the link admin takes the role back.
+	adminAgain := after.connectUnnamed(t, adminCookie)
+	adminAgain.setRole(t, again, false)
+	again.awaitRole(t, chat.RoleMember)
+
+	if store.user(again.self.ID).RoomAdmin {
+		t.Error("the demotion after the restart was not saved")
+	}
+}

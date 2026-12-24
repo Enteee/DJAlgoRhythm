@@ -14,8 +14,9 @@ import (
 // link and cannot be demoted, because they could simply open it again. A room
 // admin was promoted from the people list by another administrator: they have
 // every admin control but are never shown the link, which is what makes taking
-// the role back mean something. Promotions live in memory, like the link
-// itself, which changes on every restart.
+// the role back mean something. Promotions are remembered with the identities
+// (chat.KnownUser.RoomAdmin), so they outlive a restart until another
+// administrator takes them back.
 
 // Errors returned when a role change is refused.
 var (
