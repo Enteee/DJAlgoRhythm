@@ -723,6 +723,7 @@ func (c *Client) PlayTrack(ctx context.Context, trackID string) error {
 //
 // The listing is Spotify's queue followed by the rest of the playing context;
 // it does not say where one ends and the other begins, so the caller has to.
+// With nothing playing, current is "": the queue cannot be read then.
 func (c *Client) GetQueue(ctx context.Context) (current string, upcoming []core.Track, contextURI string, err error) {
 	if c.client == nil {
 		return "", nil, "", errors.New("client not authenticated")
@@ -740,6 +741,15 @@ func (c *Client) GetQueue(ctx context.Context) (current string, upcoming []core.
 
 	if state != nil && state.PlaybackContext.URI != "" {
 		contextURI = string(state.PlaybackContext.URI)
+	}
+
+	// Stopped or paused, Spotify still names the last track but lists no
+	// queue, though its app keeps every song in it. Read as empty, each of our
+	// songs looked gone and one more was pushed every few seconds, piling up
+	// in the app until it played them all. No current track says the queue
+	// could not be read.
+	if state == nil || !state.Playing {
+		return "", nil, contextURI, nil
 	}
 
 	upcoming = make([]core.Track, 0, len(queue.Items))

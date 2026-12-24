@@ -203,3 +203,67 @@ func TestASkipNeverAdoptsTheSkippedSong(t *testing.T) {
 		t.Fatalf("shadow queue = %v after a skip, want nothing", idsOfShadow(got))
 	}
 }
+
+// TestAStoppedPlayerListsNoQueue: stopped, Spotify lists no queue though its
+// app keeps one. Read as empty, our song looked gone and another was pushed
+// every few seconds, a dozen piling up in the app.
+func TestAStoppedPlayerListsNoQueue(t *testing.T) {
+	spotify := &spotifyStub{currentTrackID: "", queueRead: true}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.addToShadowQueue(track("ours", 3), sourceRequest, "")
+	dispatcher.shadowQueue[0].AddedAt = time.Now().Add(-time.Minute)
+
+	if _, read := dispatcher.syncShadowQueue(context.Background()); read {
+		t.Fatal("an empty listing from a stopped player was taken for Spotify's queue")
+	}
+	if got := idsOfShadow(dispatcher.shadowQueueSnapshot()); !equalIDs(got, []string{"ours"}) {
+		t.Fatalf("shadow queue = %v, want our song still waiting", got)
+	}
+}
+
+// TestASongSpotifyLostIsHandedOverAgain: after the uplink dropped, Spotify's
+// app put back the queue it had before and our song was gone before it could
+// play. It is handed over again, once.
+func TestASongSpotifyLostIsHandedOverAgain(t *testing.T) {
+	spotify := &spotifyStub{currentTrackID: "playing", queueRead: true}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.addToShadowQueue(track("ours", 3), sourceRequest, "playing")
+	dispatcher.shadowQueue[0].AddedAt = time.Now().Add(-time.Minute)
+
+	dispatcher.syncShadowQueue(context.Background())
+
+	if !equalIDs(spotify.queued, []string{"ours"}) {
+		t.Fatalf("queued %v, want the lost song handed over again", spotify.queued)
+	}
+	shadow := dispatcher.shadowQueueSnapshot()
+	if !equalIDs(idsOfShadow(shadow), []string{"ours"}) || shadow[0].Source != sourceRequest {
+		t.Fatalf("shadow queue = %v, want the song still ours", idsOfShadow(shadow))
+	}
+
+	// Lost again: not pushed over and over.
+	shadow[0].AddedAt = time.Now().Add(-time.Minute)
+	dispatcher.shadowQueue = shadow
+	dispatcher.syncShadowQueue(context.Background())
+
+	if len(spotify.queued) != 1 {
+		t.Fatalf("queued %v, want one hand-back at most", spotify.queued)
+	}
+	if got := idsOfShadow(dispatcher.shadowQueueSnapshot()); len(got) != 0 {
+		t.Errorf("shadow queue = %v, want the song given up", got)
+	}
+}
+
+// TestASongThatMayHavePlayedIsNotHandedBack: once playback has moved on, a
+// song missing from the listing may simply have played.
+func TestASongThatMayHavePlayedIsNotHandedBack(t *testing.T) {
+	spotify := &spotifyStub{currentTrackID: "next", queueRead: true}
+	dispatcher := newQueueTestDispatcher(t, spotify)
+	dispatcher.addToShadowQueue(track("ours", 3), sourceRequest, "playing")
+	dispatcher.shadowQueue[0].AddedAt = time.Now().Add(-time.Minute)
+
+	dispatcher.syncShadowQueue(context.Background())
+
+	if len(spotify.queued) != 0 {
+		t.Fatalf("queued %v, want nothing handed back", spotify.queued)
+	}
+}

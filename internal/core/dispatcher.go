@@ -100,6 +100,10 @@ type Dispatcher struct {
 	// songs. Guarded by pushMutex.
 	pushFailures *pushFailures
 
+	// handedBack is which tracks Spotify lost and we handed over again, each
+	// at most once. Guarded by pushMutex.
+	handedBack map[string]bool
+
 	// skipMutex serializes skipping, so two administrators pressing together
 	// skip one track rather than two.
 	skipMutex sync.Mutex

@@ -199,7 +199,9 @@ type SpotifyClient interface {
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
 	// GetQueue reads what Spotify will play: the playing track, its listing of
 	// what comes next (its queue, then the rest of the playing context) and
-	// the context's URI, "" for playback started from a list of tracks.
+	// the context's URI, "" for playback started from a list of tracks. With
+	// nothing playing, Spotify lists no queue although its app keeps one, so
+	// current is "" then: the queue could not be read.
 	GetQueue(ctx context.Context) (current string, upcoming []Track, contextURI string, err error)
 	// IsPlayable reports whether the account can play the track where it is.
 	// It answers true when it cannot tell, so a check that fails never

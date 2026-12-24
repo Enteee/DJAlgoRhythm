@@ -136,10 +136,13 @@ func (d *Dispatcher) syncShadowQueue(ctx context.Context) (changed, read bool) {
 // syncShadowQueueLocked is syncShadowQueue for a caller holding pushMutex.
 func (d *Dispatcher) syncShadowQueueLocked(ctx context.Context) (changed, read bool) {
 	current, upcoming, contextURI, err := d.spotify.GetQueue(ctx)
-	if err != nil || current == "" {
-		if err != nil {
-			d.logger.Debug("Could not read Spotify's queue, going by our own record", zap.Error(err))
-		}
+	if err != nil {
+		d.logger.Debug("Could not read Spotify's queue, going by our own record", zap.Error(err))
+
+		return false, false
+	}
+	if current == "" {
+		d.logger.Debug("Spotify is not playing, so it lists no queue; going by our own record")
 
 		return false, false
 	}
@@ -162,6 +165,7 @@ func (d *Dispatcher) syncShadowQueueLocked(ctx context.Context) (changed, read b
 	queue := spotifysQueue(upcoming, contextURI, d.config.Spotify.PlaylistID, playlist, known)
 	queue = untilPlayed(queue, known, d.committed.has)
 	after, adopted := rebuildShadowQueue(before, queue, current, time.Now())
+	after = d.handBackLostLocked(ctx, after, lostTracks(before, after, current), current)
 
 	for i := range adopted {
 		d.committed.commit(adopted[i], commitReasonFound, false)
@@ -187,6 +191,70 @@ func (d *Dispatcher) syncShadowQueueLocked(ctx context.Context) (changed, read b
 	}
 
 	return changed, true
+}
+
+// lostTracks are the songs we handed over that Spotify dropped without playing
+// them: missing from its listing while the track our queue went in behind is
+// still playing, so none of ours can have come up yet. Spotify's app does that
+// when it reconnects after the box lost its uplink: it puts back the queue it
+// had before, and a song handed over in the meantime is simply gone.
+func lostTracks(before, after []ShadowQueueItem, current string) []ShadowQueueItem {
+	if len(before) == 0 || before[0].QueuedWhilePlaying != current {
+		return nil
+	}
+
+	kept := make(map[string]bool, len(after))
+	for i := range after {
+		kept[after[i].TrackID] = true
+	}
+
+	var lost []ShadowQueueItem
+	for i := range before {
+		if !kept[before[i].TrackID] && before[i].TrackID != current {
+			lost = append(lost, before[i])
+		}
+	}
+
+	return lost
+}
+
+// handBackLostLocked hands Spotify the songs it lost again, behind the rest
+// of the shadow queue, and returns the shadow queue with them. Each song is
+// handed back once at most: should Spotify keep dropping one, or someone have
+// taken it out in the app, it is not pushed over and over. It must be called
+// with pushMutex held.
+func (d *Dispatcher) handBackLostLocked(ctx context.Context, after, lost []ShadowQueueItem, current string) []ShadowQueueItem {
+	if d.handedBack == nil {
+		d.handedBack = make(map[string]bool)
+	}
+
+	for i := range lost {
+		item := lost[i]
+		if d.handedBack[item.TrackID] {
+			continue
+		}
+		if err := d.spotify.AddToQueue(ctx, item.TrackID); err != nil {
+			d.logger.Warn("Spotify lost a song we handed over, and taking it back failed",
+				zap.String("trackID", item.TrackID), zap.Error(err))
+
+			continue
+		}
+		d.handedBack[item.TrackID] = true
+
+		item.QueuedWhilePlaying = current
+		if len(after) > 0 {
+			item.QueuedWhilePlaying = after[len(after)-1].TrackID
+		}
+		item.AddedAt = time.Now()
+		after = append(after, item)
+
+		d.logger.Warn("Spotify lost a song we handed over; handed it over again",
+			zap.String("trackID", item.TrackID),
+			zap.String("artist", item.Artist),
+			zap.String("title", item.Title))
+	}
+
+	return after
 }
 
 // rebuildShadowQueue is the shadow queue for what Spotify has queued: our
