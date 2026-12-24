@@ -169,6 +169,8 @@ func (d *Dispatcher) syncShadowQueueLocked(ctx context.Context) (changed, read b
 
 	for i := range adopted {
 		d.committed.commit(adopted[i], commitReasonFound, false)
+		// Queued, so not to be asked for again until it has played.
+		d.dedup.Add(adopted[i])
 	}
 
 	d.shadowQueueMutex.Lock()

@@ -495,9 +495,8 @@ func (d *Dispatcher) performShadowQueueMaintenance(ctx context.Context) {
 	}
 	drained += d.removeOldShadowQueueItems()
 
-	// Let the playlist come round again for a venue that leaves this running for
-	// longer than a party.
-	d.sweepCommittedTracks(currentTrackID)
+	// A song that has played may be asked for again.
+	d.followPlayingClaim(currentTrackID)
 
 	// And drop any recommendation nobody is going to answer, which is what keeps
 	// the one-in-flight guard from becoming a permanent silence.

@@ -65,6 +65,10 @@ func sampleQueue() *core.SavedQueue {
 			TrackID: "t0", Title: "Le Freak", Artist: "Chic", RequesterID: "u3",
 			Supporters: []string{"u3", "u1"}, Downvoters: []string{"u2"}, At: queuedAt, ArtworkURL: "https://i/0",
 		}},
+		Committed: []core.CommittedTrack{
+			{TrackID: "t0", At: queuedAt, Reason: "queued to Spotify", Walked: true},
+			{TrackID: "t9", At: queuedAt.Add(time.Minute), Reason: "reached by Spotify through the playlist"},
+		},
 	}
 }
 
@@ -107,6 +111,14 @@ func TestARoundTripKeepsEverything(t *testing.T) {
 		got.Taste[i].At = want.Taste[i].At
 	}
 
+	for i := range got.Committed {
+		if !got.Committed[i].At.Equal(want.Committed[i].At) {
+			t.Fatalf("committed %d at %v, want %v", i, got.Committed[i].At, want.Committed[i].At)
+		}
+
+		got.Committed[i].At = want.Committed[i].At
+	}
+
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("loaded\n%+v\nwant\n%+v", got, want)
 	}
@@ -118,7 +130,8 @@ func TestASaveReplacesTheLastOne(t *testing.T) {
 	save(t, db, sampleQueue())
 	save(t, db, &core.SavedQueue{NextID: 9, Sequence: 9})
 
-	if got := load(t, db); len(got.Entries) != 0 || len(got.Requesters) != 0 || len(got.Taste) != 0 || got.NextID != 9 {
+	if got := load(t, db); len(got.Entries) != 0 || len(got.Requesters) != 0 || len(got.Taste) != 0 ||
+		len(got.Committed) != 0 || got.NextID != 9 {
 		t.Fatalf("after saving an empty queue, loaded %+v", got)
 	}
 }

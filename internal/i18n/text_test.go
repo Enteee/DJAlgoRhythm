@@ -93,7 +93,7 @@ func TestConcatFlattens(t *testing.T) {
 	}
 
 	rendered := For(English).Render(joined)
-	if !strings.Contains(rendered, "Already in playlist.") || !strings.Contains(rendered, "Something went wrong") {
+	if !strings.Contains(rendered, "Already waiting or playing.") || !strings.Contains(rendered, "Something went wrong") {
 		t.Errorf("Concat lost a part: %q", rendered)
 	}
 }

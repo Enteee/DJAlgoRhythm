@@ -190,10 +190,10 @@ func (s *spotifyStub) GetCurrentTrack(_ context.Context) (*Track, error) {
 }
 
 func (s *spotifyStub) RecommendTrackFor(
-	_ context.Context, seeds []Track, exclude map[string]bool, steer Steering,
+	_ context.Context, seeds []Track, exclude map[string]bool, steer *Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	s.recommendMoods = append(s.recommendMoods, steer.Mood)
-	s.recommendSteers = append(s.recommendSteers, steer)
+	s.recommendSteers = append(s.recommendSteers, *steer)
 	s.recommendSeeds = seeds
 	s.recommendExclude = exclude
 
@@ -244,10 +244,10 @@ func (s *spotifyStub) ExtractTrackID(_ string) (string, error) {
 func (s *spotifyStub) SetTargetPlaylist(_ string) {}
 
 func (s *spotifyStub) GetRecommendedTrack(
-	_ context.Context, steer Steering,
+	_ context.Context, steer *Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	s.recommendMoods = append(s.recommendMoods, steer.Mood)
-	s.recommendSteers = append(s.recommendSteers, steer)
+	s.recommendSteers = append(s.recommendSteers, *steer)
 
 	return "", "", "", errStubNotProgrammed
 }

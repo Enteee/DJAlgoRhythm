@@ -327,14 +327,18 @@ func styleFrom(reply string) (string, error) {
 // the caller uses this to keep music coming and a missing mood is a reason to
 // pick something generic, not a reason to stop.
 func (c *chatClient) GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error) {
-	return c.GenerateTrackMoodToward(ctx, tracks, "")
+	return c.GenerateTrackMoodToward(ctx, tracks, "", nil)
 }
 
 // GenerateTrackMoodToward is GenerateTrackMood steered toward the room's
 // mood: the phrase continues from the songs but leans the way guidance says,
 // so a new mood drifts in over a song or two instead of jumping. Empty
-// guidance steers nowhere.
-func (c *chatClient) GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error) {
+// guidance steers nowhere. avoid is the recent phrases, which the model is
+// told not to reuse: each phrase follows from songs the last one found, and
+// left alone it settled on one ("cozy festive pop sing-alongs") for a night.
+func (c *chatClient) GenerateTrackMoodToward(
+	ctx context.Context, tracks []core.Track, guidance string, avoid []string,
+) (string, error) {
 	if len(tracks) == 0 {
 		return fallbackSearchQuery, nil
 	}
@@ -342,7 +346,7 @@ func (c *chatClient) GenerateTrackMoodToward(ctx context.Context, tracks []core.
 	reply, err := c.ask(ctx, completion{
 		kind:   callMood,
 		system: buildTrackMoodPrompt(),
-		user:   describeTracksForMood(tracks) + steerTowards(guidance),
+		user:   describeTracksForMood(tracks) + steerTowards(guidance) + awayFrom(avoid),
 	})
 	if err != nil || reply == "" {
 		c.logger.Warn("No mood to go on, searching for something generic instead",
@@ -367,6 +371,16 @@ func steerTowards(guidance string) string {
 
 	return "\nThe host has set the room's mood: " + guidance + ".\n" +
 		"Describe a direction that continues from these songs but moves toward that mood.\n"
+}
+
+// awayFrom is the mood prompt's paragraph naming the recent phrases.
+func awayFrom(avoid []string) string {
+	if len(avoid) == 0 {
+		return ""
+	}
+
+	return "\nDo not reuse or closely rephrase any of these recent searches: " +
+		strings.Join(avoid, "; ") + ". Find a different angle.\n"
 }
 
 // describeTracksForMood lists tracks for the mood prompt, in a shuffled order.

@@ -64,7 +64,8 @@ var frenchMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Validé par la salle et ajouté : [%[2]s de %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Prochain morceau : [%[2]s de %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 En file, juste après ce qui est déjà prévu : [%[2]s de %[1]s](%[3]s)",
-	"success.duplicate":                    "Déjà dans la playlist.",
+	"success.duplicate":                    "Déjà en file ou en cours. Vote pour avec 👍 dans la file.",
+	"success.played_recently":              "Passé il y a peu. Redemande dans %[1]d min, ou demande à un admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

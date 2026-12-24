@@ -64,7 +64,8 @@ var englishMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Community approved and added: [%[1]s - %[2]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Up next: [%[1]s - %[2]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 Queued, right after what is already lined up: [%[1]s - %[2]s](%[3]s)",
-	"success.duplicate":                    "Already in playlist.",
+	"success.duplicate":                    "Already waiting or playing. Vote it up with 👍 in the queue.",
+	"success.played_recently":              "Played not long ago. Ask again in %[1]d min, or ask an admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

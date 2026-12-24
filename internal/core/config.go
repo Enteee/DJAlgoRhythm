@@ -195,7 +195,7 @@ type AppConfig struct {
 	// QueueDBPath is the SQLite file the waiting requests are kept in across
 	// restarts; empty keeps them in memory only.
 	QueueDBPath                    string
-	CommittedTrackMaxAgeHours      float64 // How long a played track stays out of the playlist walk, in hours
+	CommittedTrackMaxAgeHours      float64 // How long after a song played a guest may not ask for it again, in hours
 	QueueSyncWarningTimeoutMinutes int     // Timeout for queue sync warning in minutes
 	FloodLimitPerMinute            int     // Maximum messages per user per minute (default: 6)
 	// Mood is the room's starting mood, which admins can change in the chat.

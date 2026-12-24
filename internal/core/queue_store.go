@@ -12,8 +12,10 @@ import (
 const queueSaveTimeout = 5 * time.Second
 
 // SavedQueue is what survives a restart: the requests still waiting, in order
-// with their votes, the counters new entries continue from, and who asked
-// for recent tracks, so the screen still credits them once they play.
+// with their votes, the counters new entries continue from, who asked for
+// recent tracks, so the screen still credits them once they play, and what
+// has already left the playlist's running order, so a restart does not replay
+// the night.
 type SavedQueue struct {
 	Entries  []PendingEntry
 	NextID   int64
@@ -23,6 +25,18 @@ type SavedQueue struct {
 	// Taste is who stood behind the songs played inside the taste window,
 	// oldest first.
 	Taste []TasteSong
+	// Committed is what has left the playlist's running order.
+	Committed []CommittedTrack
+}
+
+// CommittedTrack is a track that has left the playlist's running order: why,
+// when, and whether the playlist walk consumed it (which is what the cursor
+// is derived from).
+type CommittedTrack struct {
+	TrackID string
+	At      time.Time
+	Reason  string
+	Walked  bool
 }
 
 // Requester is who asked for a track.
@@ -94,9 +108,17 @@ func (d *Dispatcher) restoreQueue(ctx context.Context) {
 		return true
 	})
 
+	// After the entries are checked, which goes by the play history alone: a
+	// saved record says nothing about a request that is still waiting (one
+	// handed over would not be in the saved queue), but a guest may have asked
+	// again for a song the night already had, and that request must survive.
+	d.committed.restore(saved.Committed)
+
 	restored := d.pending.snapshot()
 	for i := range restored {
 		d.rememberRequester(restored[i].Track.ID, restored[i].RequestedBy, restored[i].RequesterID)
+		// Waiting, so a second request for it is a duplicate.
+		d.dedup.Add(restored[i].Track.ID)
 	}
 
 	d.logger.Info("Restored the saved queue",
@@ -132,6 +154,8 @@ func (d *Dispatcher) startQueuePersistence(ctx context.Context) {
 				return
 			case <-d.pending.changed:
 				d.saveQueue(loopCtx)
+			case <-d.committed.changed:
+				d.saveQueue(loopCtx)
 			}
 		}
 	}()
@@ -164,6 +188,7 @@ func (d *Dispatcher) saveQueue(ctx context.Context) {
 	queue := &SavedQueue{
 		Entries: entries, NextID: nextID, Sequence: sequence,
 		Requesters: d.requesterList(), Taste: d.tasteHistory(time.Now()),
+		Committed: d.committed.saved(),
 	}
 
 	if err := d.queueStore.SaveQueue(ctx, queue); err != nil {

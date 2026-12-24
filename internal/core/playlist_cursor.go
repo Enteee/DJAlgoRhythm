@@ -18,6 +18,11 @@ import (
 // track happened to sit — usually the tail, because requests are appended there
 // — and abandoned everything before it.
 
+// committedOutsideMaxAge is how long a track that has left the playlist stays
+// recorded: a night, so a fresh start does not hand the AI DJ the evening's
+// songs again.
+const committedOutsideMaxAge = 12 * time.Hour
+
 // commitReason labels why a track left the running order. It is only ever
 // logged, but it is what makes a log line answer "why is this not playing?".
 const (
@@ -44,21 +49,39 @@ type commitRecord struct {
 // deliberately taken out of the running order.
 //
 // Nothing else can answer "has this played?". The playlist cannot: a track is in
-// it whether it has played or not. The dedup store cannot either, because it is
-// seeded from the entire playlist at startup, so it means "is in the playlist" —
-// a different question that happens to look the same on the first night.
+// it whether it has played or not. The dedup store cannot either: it holds only
+// what is waiting, queued or playing right now, so a guest can ask for a song
+// again once it has played.
+//
+// A record lasts as long as its track is in the playlist, and it is saved with
+// the queue, so neither time nor a restart lets the walk replay the night. It
+// used to be forgotten after an hour and a half and on every restart; the
+// cursor, derived from it, then moved back and the walk played the evening
+// again from there.
 type committedTracks struct {
 	mu   sync.RWMutex
 	seen map[string]commitRecord
+	// changed carries "something to save" to the queue's save loop; a full
+	// channel already says so.
+	changed chan struct{}
 }
 
 func newCommittedTracks() *committedTracks {
-	return &committedTracks{seen: make(map[string]commitRecord)}
+	return &committedTracks{seen: make(map[string]commitRecord), changed: make(chan struct{}, 1)}
+}
+
+// notify tells the save loop there is something to save.
+func (c *committedTracks) notify() {
+	select {
+	case c.changed <- struct{}{}:
+	default:
+	}
 }
 
 // commit records a track as no longer available to the walk. A track already
 // recorded keeps its original reason, so "queued" is not overwritten by a later
-// bookkeeping pass.
+// bookkeeping pass, but takes the new time: a song asked for again and played
+// again starts its wait before a guest may ask for it again anew.
 func (c *committedTracks) commit(trackID, reason string, walked bool) {
 	if trackID == "" {
 		return
@@ -71,12 +94,56 @@ func (c *committedTracks) commit(trackID, reason string, walked bool) {
 		// Promote to walked if it was not already: the same track can be
 		// recorded first as a request and later consumed by the walk.
 		existing.walked = existing.walked || walked
+		existing.at = time.Now()
 		c.seen[trackID] = existing
+		c.notify()
 
 		return
 	}
 
 	c.seen[trackID] = commitRecord{at: time.Now(), reason: reason, walked: walked}
+	c.notify()
+}
+
+// saved returns every record, for the queue's save.
+func (c *committedTracks) saved() []CommittedTrack {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	out := make([]CommittedTrack, 0, len(c.seen))
+	for trackID, record := range c.seen {
+		out = append(out, CommittedTrack{TrackID: trackID, At: record.at, Reason: record.reason, Walked: record.walked})
+	}
+
+	return out
+}
+
+// restore merges saved records into the set. A track already recorded (the
+// play history is read first) keeps its record, promoted to walked when the
+// saved one was, and takes the saved time when all it had was the history's,
+// which is the time of the restart rather than of the play.
+func (c *committedTracks) restore(tracks []CommittedTrack) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for i := range tracks {
+		track := &tracks[i]
+		if track.TrackID == "" {
+			continue
+		}
+
+		if existing, ok := c.seen[track.TrackID]; ok {
+			existing.walked = existing.walked || track.Walked
+			if existing.reason == commitReasonHistory {
+				existing.at = track.At
+			}
+			c.seen[track.TrackID] = existing
+
+			continue
+		}
+
+		c.seen[track.TrackID] = commitRecord{at: track.At, reason: track.Reason, walked: track.Walked}
+	}
 }
 
 // has reports whether a track has left the running order.
@@ -87,6 +154,16 @@ func (c *committedTracks) has(trackID string) bool {
 	_, ok := c.seen[trackID]
 
 	return ok
+}
+
+// committedAt reports when a track last left the running order.
+func (c *committedTracks) committedAt(trackID string) (time.Time, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	record, ok := c.seen[trackID]
+
+	return record.at, ok
 }
 
 // walked returns the tracks the playlist walk has consumed, which is what the
@@ -127,26 +204,27 @@ func (c *committedTracks) size() int {
 	return len(c.seen)
 }
 
-// forget drops records older than maxAge and returns what it dropped.
+// prune drops the records of tracks that have left the playlist and were
+// committed longer than maxAge ago, and returns what it dropped.
 //
-// Without this a long-running instance eventually commits every track in the
-// playlist, after which the walk yields nothing for ever and the room is fed
-// entirely by recommendations — correct for one party, wrong for a venue leaving
-// it running for a week. Eviction is by age rather than by count because the
-// bound being expressed is "this party", not a number of tracks.
+// A track in the playlist keeps its record whatever its age: forgetting it is
+// what let the walk replay the night. Once the walk has used up the playlist
+// it yields nothing and the AI DJ adds new songs, which is what a room left
+// running for a week should get too. A track no longer in the playlist (a
+// fresh start emptied it) is kept for a night, so the AI DJ does not pick it
+// again straight away, and then goes, which keeps the set bounded.
 //
-// keep protects a track that is still in play. Evicting one of those would let
-// the walk propose something that is queued or playing right now.
-func (c *committedTracks) forget(maxAge time.Duration, keep func(trackID string) bool) []string {
+// keep protects a track that is still in play.
+func (c *committedTracks) prune(inPlaylist map[string]bool, maxAge time.Duration, keep func(trackID string) bool) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	now := time.Now()
 
-	var forgotten []string
+	var dropped []string
 
 	for trackID, record := range c.seen {
-		if now.Sub(record.at) <= maxAge {
+		if inPlaylist[trackID] || now.Sub(record.at) <= maxAge {
 			continue
 		}
 
@@ -156,10 +234,14 @@ func (c *committedTracks) forget(maxAge time.Duration, keep func(trackID string)
 
 		delete(c.seen, trackID)
 
-		forgotten = append(forgotten, trackID)
+		dropped = append(dropped, trackID)
 	}
 
-	return forgotten
+	if len(dropped) > 0 {
+		c.notify()
+	}
+
+	return dropped
 }
 
 // playlistCursor returns the index of the last playlist track the walk has
@@ -170,6 +252,11 @@ func (c *committedTracks) forget(maxAge time.Duration, keep func(trackID string)
 // match, not the first, and that is what makes it monotone in playlist index:
 // every replay defect this replaces was a case of the position moving backwards.
 //
+// Only a track's first copy in the playlist counts. A guest may ask for a song
+// again, and it is appended again; the walk can never have consumed that later
+// copy (the track was committed long before), and counting it would jump the
+// cursor to the tail and skip everything in between.
+//
 // The trade this makes is explicit. Working forward from the furthest point we
 // have reached means a cursor that jumps — because somebody reordered the
 // playlist in the Spotify app, say — costs skipped tracks rather than replayed
@@ -177,9 +264,17 @@ func (c *committedTracks) forget(maxAge time.Duration, keep func(trackID string)
 // did not play, and everybody notices one that played twice.
 func playlistCursor(playlist []Track, walked map[string]bool) int {
 	cursor := -1
+	met := make(map[string]bool, len(playlist))
 
 	for i := range playlist {
-		if walked[playlist[i].ID] {
+		id := playlist[i].ID
+		if met[id] {
+			continue
+		}
+
+		met[id] = true
+
+		if walked[id] {
 			cursor = i
 		}
 	}
@@ -219,19 +314,16 @@ func walkCandidates(playlist []Track, committed *committedTracks, pending map[st
 	return candidates
 }
 
-// sweepCommittedTracks forgets tracks committed long enough ago that the
-// playlist may be offered round again.
+// sweepCommittedTracks drops the records of tracks a fresh start has taken out
+// of the playlist once they are a night old (committedTracks.prune), given the
+// playlist as it stands.
 //
-// A track still queued or playing is kept whatever its age. An unreadable player
-// means we do not know what is playing, and the safe response to that is to
-// sweep nothing — the opposite of the mistake the priority registry made, where
-// an unreadable player was treated as "nothing is playing, clean up freely".
-func (d *Dispatcher) sweepCommittedTracks(currentTrackID string) {
-	if currentTrackID == "" {
-		return
+// A track still in Spotify's queue is kept whatever its age.
+func (d *Dispatcher) sweepCommittedTracks(playlist []Track) {
+	inPlaylist := make(map[string]bool, len(playlist))
+	for i := range playlist {
+		inPlaylist[playlist[i].ID] = true
 	}
-
-	maxAge := time.Duration(d.config.App.CommittedTrackMaxAgeHours * float64(time.Hour))
 
 	queued := d.shadowQueueSnapshot()
 
@@ -240,14 +332,13 @@ func (d *Dispatcher) sweepCommittedTracks(currentTrackID string) {
 		inFlight[queued[i].TrackID] = true
 	}
 
-	forgotten := d.committed.forget(maxAge, func(trackID string) bool {
-		return trackID == currentTrackID || inFlight[trackID]
+	dropped := d.committed.prune(inPlaylist, committedOutsideMaxAge, func(trackID string) bool {
+		return inFlight[trackID]
 	})
 
-	if len(forgotten) > 0 {
-		d.logger.Debug("Playlist tracks are available again",
-			zap.Int("forgotten", len(forgotten)),
-			zap.Duration("maxAge", maxAge),
+	if len(dropped) > 0 {
+		d.logger.Debug("Forgot tracks that left the playlist a night ago",
+			zap.Int("forgotten", len(dropped)),
 			zap.Int("stillCommitted", d.committed.size()))
 	}
 }

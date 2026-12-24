@@ -27,6 +27,9 @@ var (
 	)
 	hyphenVersionRegex = regexp.MustCompile(
 		`(?i)\s*[-–]\s*(remaster|remastered|deluxe|extended|radio edit|clean|explicit).*$`)
+	// songSuffixRegex is everything SongKey drops after the title proper: any
+	// bracketed group and anything after a spaced dash, from the first one on.
+	songSuffixRegex = regexp.MustCompile(`\s*([\(\[]|\s[-–—]\s).*$`)
 	punctRegex      = regexp.MustCompile(`[^\p{L}\p{N}\s]+`)
 	whitespaceRegex = regexp.MustCompile(`\s+`)
 )
@@ -63,6 +66,21 @@ func (n *Normalizer) NormalizeTitle(title string) string {
 	title = n.basicNormalize(title)
 
 	return title
+}
+
+// SongKey is what a title shares with every version and cover of the same
+// song: the title without anything in brackets or after a spaced dash, so
+// "Last Christmas (Mine)", "Last Christmas - Remastered" and "Last Christmas"
+// all give "last christmas". It does not tell apart different songs that share
+// a title, so it suits avoiding repeats, where a false match only costs one
+// candidate, not matching a request. A title that is nothing but a bracket
+// keeps its normalized whole.
+func (n *Normalizer) SongKey(title string) string {
+	if key := n.basicNormalize(songSuffixRegex.ReplaceAllString(title, "")); key != "" {
+		return key
+	}
+
+	return n.NormalizeTitle(title)
 }
 
 func (n *Normalizer) basicNormalize(text string) string {

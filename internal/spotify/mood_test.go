@@ -39,12 +39,29 @@ func TestTheRankingKnowsWhatTheRoomAvoids(t *testing.T) {
 }
 
 func TestWithoutAITheMoodPicksTheSearch(t *testing.T) {
-	if got := fallbackSearch(core.MoodFullEnergy); got != core.MoodFullEnergy.FallbackSearch() {
+	if got := fallbackSearch(&core.Steering{Mood: core.MoodFullEnergy}); got != core.MoodFullEnergy.FallbackSearch() {
 		t.Errorf("fallback = %q, want the mood's own search", got)
 	}
 
-	if got := fallbackSearch(""); got != DefaultPlaylistSearchQuery {
+	if got := fallbackSearch(&core.Steering{}); got != DefaultPlaylistSearchQuery {
 		t.Errorf("fallback without a mood = %q, want the generic one", got)
+	}
+
+	flavored := core.Steering{Mood: core.MoodChristmas, Facet: "motown and soul christmas"}
+	if got := fallbackSearch(&flavored); got != "motown and soul christmas playlist" {
+		t.Errorf("fallback with a flavor = %q, want the flavor's search", got)
+	}
+}
+
+func TestOnlyTheLastPhrasesAreKept(t *testing.T) {
+	var phrases recentPhrases
+	for i := range recentPhrasesKept + 2 {
+		phrases.add(string(rune('a' + i)))
+	}
+
+	got := phrases.snapshot()
+	if len(got) != recentPhrasesKept || got[0] != "c" || got[len(got)-1] != string(rune('a'+recentPhrasesKept+1)) {
+		t.Fatalf("kept %v", got)
 	}
 }
 

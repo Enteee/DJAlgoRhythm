@@ -59,7 +59,8 @@ var italianMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Approvato dalla sala e aggiunto: [%[2]s di %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Prossimo brano: [%[2]s di %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 In coda, subito dopo quello che è già in programma: [%[2]s di %[1]s](%[3]s)",
-	"success.duplicate":                    "È già nella playlist.",
+	"success.duplicate":                    "È già in coda o sta suonando. Votalo con 👍 nella coda.",
+	"success.played_recently":              "È passata da poco. Richiedila tra %[1]d min, o chiedi a un admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

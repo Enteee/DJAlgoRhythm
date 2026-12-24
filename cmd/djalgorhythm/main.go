@@ -122,7 +122,7 @@ func init() {
 	rootCmd.PersistentFlags().String("queue-db", "",
 		"SQLite file the room's waiting requests, taste and names are kept in across restarts; empty keeps them in memory only")
 	rootCmd.PersistentFlags().Float64("committed-track-max-age-hours", defaultCommittedTrackMaxAgeHours,
-		"How long a played track stays out of the playlist walk before it may come round again, in hours")
+		"How long after a song played a guest may not ask for it again, in hours (admins need not wait)")
 	supportedLangs := strings.Join(i18n.GetSupportedLanguages(), ", ")
 	rootCmd.PersistentFlags().String("language", i18n.DefaultLanguage,
 		"Fallback language for a browser that asks for none of "+supportedLangs)
@@ -310,7 +310,7 @@ func configureApp(cfg *core.Config) {
 	cfg.App.QueueDBPath = viper.GetString("queue-db")
 	cfg.App.CommittedTrackMaxAgeHours = viper.GetFloat64("committed-track-max-age-hours")
 	if cfg.App.CommittedTrackMaxAgeHours <= 0 {
-		fmt.Printf("Warning: Invalid committed track max age (%g), using default (%g)\n",
+		fmt.Printf("Warning: Invalid request-again wait (%g), using default (%g)\n",
 			cfg.App.CommittedTrackMaxAgeHours, core.DefaultCommittedTrackMaxAgeHours)
 		cfg.App.CommittedTrackMaxAgeHours = core.DefaultCommittedTrackMaxAgeHours
 	}
@@ -1125,9 +1125,9 @@ func generateAppShadowQueueSection(content *strings.Builder, cmd *cobra.Command)
 
 	committedMaxAgeDefault := getDefaultValueString(cmd, "committed-track-max-age-hours")
 
-	content.WriteString("## How long a played track stays out of the autodj's playlist walk, in hours\n")
-	content.WriteString("## (fractions allowed). Long enough that a song does not come round again\n")
-	fmt.Fprintf(content, "## within the same stretch of the night (default: %s)\n", committedMaxAgeDefault)
+	content.WriteString("## How long after a song played a guest may not ask for it again, in hours\n")
+	content.WriteString("## (fractions allowed). Admins need not wait; the autodj never replays the\n")
+	fmt.Fprintf(content, "## playlist either way (default: %s)\n", committedMaxAgeDefault)
 	fmt.Fprintf(content, "%s=%s\n", flagToEnvVar("committed-track-max-age-hours"), committedMaxAgeDefault)
 
 	content.WriteString("\n")

@@ -184,7 +184,7 @@ type SpotifyClient interface {
 	// GetRecommendedTrack picks a track that follows the playlist's last
 	// songs, steered toward the room's mood and away from what it avoids.
 	// It returns ErrAllAvoided when every candidate sounds like an avoided style.
-	GetRecommendedTrack(ctx context.Context, steer Steering) (trackID, searchQuery, newTrackMood string, err error)
+	GetRecommendedTrack(ctx context.Context, steer *Steering) (trackID, searchQuery, newTrackMood string, err error)
 	CheckPlaybackCompliance(ctx context.Context) (*PlaybackCompliance, error)
 	SetShuffle(ctx context.Context, shuffle bool) error
 	SetRepeat(ctx context.Context, state string) error
@@ -193,7 +193,7 @@ type SpotifyClient interface {
 	// RecommendTrackFor picks a track that fits the seeds, never one of the
 	// excluded IDs, the way GetRecommendedTrack does from the playlist.
 	RecommendTrackFor(
-		ctx context.Context, seeds []Track, exclude map[string]bool, steer Steering,
+		ctx context.Context, seeds []Track, exclude map[string]bool, steer *Steering,
 	) (trackID, searchQuery, newTrackMood string, err error)
 	// ReplacePlaylist makes the playlist hold exactly the one track.
 	ReplacePlaylist(ctx context.Context, playlistID, trackID string) error
@@ -223,8 +223,8 @@ type LLMProvider interface {
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []Track) (string, error)
 	// GenerateTrackMoodToward is GenerateTrackMood steered toward the room's
-	// mood, described by guidance.
-	GenerateTrackMoodToward(ctx context.Context, tracks []Track, guidance string) (string, error)
+	// mood, described by guidance, and away from the recent phrases in avoid.
+	GenerateTrackMoodToward(ctx context.Context, tracks []Track, guidance string, avoid []string) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	// NameCrew gives a group of guests a short name from the songs they
 	// share, other than any name in avoid (the names on the wall, and the

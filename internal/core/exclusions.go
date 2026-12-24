@@ -197,10 +197,13 @@ func (d *Dispatcher) SetExclusionsObserver(observer func(Exclusions)) {
 	}
 }
 
-// steering is what the AI DJ is asked to follow: the room's mood and what it
-// keeps out.
-func (d *Dispatcher) steering() Steering {
-	return Steering{Mood: d.Settings().Mood, Exclusions: d.Exclusions()}
+// steering is what the AI DJ is asked to follow: the room's mood, the next
+// flavor of it, and what it keeps out. Every call is one pick, so every call
+// moves the flavors on.
+func (d *Dispatcher) steering() *Steering {
+	mood := d.Settings().Mood
+
+	return &Steering{Mood: mood, Facet: d.facets.next(mood), Exclusions: d.Exclusions()}
 }
 
 // changeExclusions applies change to the exclusions and, when it changed

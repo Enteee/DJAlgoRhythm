@@ -764,6 +764,8 @@ func (d *Dispatcher) walkPlaylist(playlist []Track) []Track {
 		pending[waiting[i].ID] = true
 	}
 
+	d.sweepCommittedTracks(playlist)
+
 	candidates := walkCandidates(playlist, d.committed, pending, maxTracksToFetch)
 
 	d.logger.Debug("Walked the playlist for candidates",

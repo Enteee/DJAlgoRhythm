@@ -19,7 +19,7 @@ import (
 
 // queueSchemaVersion is stored as PRAGMA user_version; bump it with a migration
 // when the tables change.
-const queueSchemaVersion = 8
+const queueSchemaVersion = 9
 
 // queueSchema holds the room's waiting requests. Each save replaces it whole:
 // it is a few dozen rows at most, and a whole-queue write cannot leave half
@@ -68,6 +68,12 @@ CREATE TABLE IF NOT EXISTS taste_songs (
 	downvoters   TEXT    NOT NULL DEFAULT '[]',
 	at_ms        INTEGER NOT NULL,
 	artwork_url  TEXT    NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS committed_tracks (
+	track_id TEXT    PRIMARY KEY,
+	at_ms    INTEGER NOT NULL,
+	reason   TEXT    NOT NULL,
+	walked   INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chat_users (
 	user_id    TEXT    PRIMARY KEY,
@@ -144,7 +150,8 @@ const (
 // DB keeps the room's queue, who is who and what the room keeps out in a
 // SQLite file. It implements core.QueueStore, chat.IdentityStore,
 // core.ExclusionStore and chat.PinStore. Version 7 added the avoid list and
-// the blocked artists, as tables of their own; version 8 the pinned messages.
+// the blocked artists, as tables of their own; version 8 the pinned messages;
+// version 9 what has left the playlist's running order.
 type DB struct {
 	db *sql.DB
 }
@@ -245,6 +252,7 @@ var clearQueue = []string{
 	"DELETE FROM queue_counters",
 	"DELETE FROM requesters",
 	"DELETE FROM taste_songs",
+	"DELETE FROM committed_tracks",
 }
 
 // SaveQueue replaces the saved queue with this one, in one transaction.
@@ -284,7 +292,11 @@ func writeQueue(ctx context.Context, tx *sql.Tx, queue *core.SavedQueue) error {
 		return err
 	}
 
-	return saveTaste(ctx, tx, queue.Taste)
+	if err := saveTaste(ctx, tx, queue.Taste); err != nil {
+		return err
+	}
+
+	return saveCommitted(ctx, tx, queue.Committed)
 }
 
 func saveEntries(ctx context.Context, tx *sql.Tx, entries []core.PendingEntry) error {
@@ -357,6 +369,10 @@ func (s *DB) LoadQueue(ctx context.Context) (*core.SavedQueue, error) {
 	}
 
 	if queue.Taste, err = s.loadTaste(ctx); err != nil {
+		return nil, err
+	}
+
+	if queue.Committed, err = s.loadCommitted(ctx); err != nil {
 		return nil, err
 	}
 
@@ -557,4 +573,57 @@ func (s *DB) loadTaste(ctx context.Context) ([]core.TasteSong, error) {
 	}
 
 	return songs, nil
+}
+
+func saveCommitted(ctx context.Context, tx *sql.Tx, tracks []core.CommittedTrack) error {
+	for i := range tracks {
+		track := &tracks[i]
+
+		walked := 0
+		if track.Walked {
+			walked = 1
+		}
+
+		// OR REPLACE: the dispatcher keeps one record per track, but a save
+		// must not fail over a duplicate it was handed.
+		if _, err := tx.ExecContext(ctx,
+			"INSERT OR REPLACE INTO committed_tracks (track_id, at_ms, reason, walked) VALUES (?, ?, ?, ?)",
+			track.TrackID, track.At.UnixMilli(), track.Reason, walked); err != nil {
+			return fmt.Errorf("save committed track %s: %w", track.TrackID, err)
+		}
+	}
+
+	return nil
+}
+
+func (s *DB) loadCommitted(ctx context.Context) ([]core.CommittedTrack, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT track_id, at_ms, reason, walked FROM committed_tracks ORDER BY at_ms")
+	if err != nil {
+		return nil, fmt.Errorf("read committed tracks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var tracks []core.CommittedTrack
+
+	for rows.Next() {
+		var (
+			track  core.CommittedTrack
+			atMs   int64
+			walked int
+		)
+
+		if err := rows.Scan(&track.TrackID, &atMs, &track.Reason, &walked); err != nil {
+			return nil, fmt.Errorf("read a committed track: %w", err)
+		}
+
+		track.At = time.UnixMilli(atMs)
+		track.Walked = walked != 0
+		tracks = append(tracks, track)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read committed tracks: %w", err)
+	}
+
+	return tracks, nil
 }

@@ -66,7 +66,8 @@ var swissGermanMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Vo dr Rundi freiggä und drzuegtah: [%[2]s vo %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Aus Nächschts: [%[2]s vo %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 Id dr Warteschlange, grad nach däm, wo scho dra isch: [%[2]s vo %[1]s](%[3]s)",
-	"success.duplicate":                    "Isch scho id dr Playlist.",
+	"success.duplicate":                    "Wartet scho oder louft grad. Stimm id dr Warteschlange mit 👍 drfür.",
+	"success.played_recently":              "Isch erscht grad gloffe. Wünsch es i %[1]d Min. nomau oder frag e Admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

@@ -6,11 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,10 +26,6 @@ import (
 	"djalgorhythm/pkg/fuzzy"
 	"djalgorhythm/pkg/text"
 )
-
-// Package-level random number generator for consistent random operations
-// #nosec G404 Music selection doesn't require crypto-secure randomness
-var rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 
 const (
 	// MinValidYear represents the minimum reasonable year for music tracks.
@@ -48,11 +45,17 @@ const (
 	// DefaultPlaylistSearchQuery is the fallback search query when LLM is unavailable.
 	DefaultPlaylistSearchQuery = "popular music playlist"
 	// MaxCandidateTracksPerPlaylist is the number of tracks to sample from each playlist.
-	MaxCandidateTracksPerPlaylist = 2
+	MaxCandidateTracksPerPlaylist = 3
 	// MaxTotalCandidates is the maximum total number of candidate tracks to collect.
-	MaxTotalCandidates = 12
+	MaxTotalCandidates = 16
+	// songOversample is how many more tracks a playlist is sampled for than
+	// are kept from it, since songs the night already had are passed over.
+	songOversample = 2
 	// MaxPlaylistsForCandidates limits playlists used for candidate track collection.
-	MaxPlaylistsForCandidates = 3
+	MaxPlaylistsForCandidates = 4
+	// playlistSearchPages is how many pages of playlist results a
+	// recommendation picks its page from.
+	playlistSearchPages = 4
 	// MaxStyleChecks is how many of the ranked candidates the AI is asked about
 	// before the pick gives up on finding one in no avoided style.
 	MaxStyleChecks = 4
@@ -93,6 +96,38 @@ type Client struct {
 	// for lack of a scope (a token from before user-read-private was asked
 	// for): lookups then go without it, and unplayable songs are not filtered.
 	marketless atomic.Bool
+	// phrases are the AI DJ's last search phrases, which it is told not to
+	// reuse.
+	phrases recentPhrases
+}
+
+// recentPhrasesKept is how many of its last search phrases the AI DJ is told
+// to steer clear of.
+const recentPhrasesKept = 8
+
+// recentPhrases is the AI DJ's last search phrases, oldest first.
+type recentPhrases struct {
+	mu   sync.Mutex
+	list []string
+}
+
+// add records a phrase, forgetting the oldest beyond recentPhrasesKept.
+func (r *recentPhrases) add(phrase string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.list = append(r.list, phrase)
+	if len(r.list) > recentPhrasesKept {
+		r.list = r.list[len(r.list)-recentPhrasesKept:]
+	}
+}
+
+// snapshot is a copy of the phrases.
+func (r *recentPhrases) snapshot() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]string(nil), r.list...)
 }
 
 // errInsufficientScope is how Spotify words a request the token is not
@@ -159,7 +194,7 @@ func NewClient(config *core.SpotifyConfig, logger *zap.Logger, llm core.LLMProvi
 
 // searchWithFiltering performs a Spotify search and filters out empty/invalid results.
 func (c *Client) searchWithFiltering(ctx context.Context, query string,
-	searchType spotify.SearchType) (*spotify.SearchResult, error) {
+	searchType spotify.SearchType, extra ...spotify.RequestOption) (*spotify.SearchResult, error) {
 	if c.client == nil {
 		return nil, errors.New("client not authenticated")
 	}
@@ -171,7 +206,7 @@ func (c *Client) searchWithFiltering(ctx context.Context, query string,
 	var results *spotify.SearchResult
 	err := c.inMarket(func(opts ...spotify.RequestOption) error {
 		var searchErr error
-		results, searchErr = c.client.Search(ctx, normalizedQuery, searchType, opts...)
+		results, searchErr = c.client.Search(ctx, normalizedQuery, searchType, append(opts, extra...)...)
 		return searchErr
 	})
 	if err != nil {
@@ -434,8 +469,9 @@ func (c *Client) SearchTrackByTitleArtist(ctx context.Context, title, artist str
 }
 
 // SearchPlaylist searches for playlists based on a query string.
-func (c *Client) SearchPlaylist(ctx context.Context, query string) ([]core.Playlist, error) {
-	results, err := c.searchWithFiltering(ctx, query, spotify.SearchTypePlaylist)
+func (c *Client) SearchPlaylist(ctx context.Context, query string, page int) ([]core.Playlist, error) {
+	results, err := c.searchWithFiltering(ctx, query, spotify.SearchTypePlaylist,
+		spotify.Limit(MaxPlaylistSearchResults), spotify.Offset(page*MaxPlaylistSearchResults))
 	if err != nil {
 		return nil, fmt.Errorf("playlist search failed: %w", err)
 	}
@@ -849,7 +885,7 @@ func (c *Client) checkSettingsCompliance(state *spotify.PlayerState, compliance 
 // GetRecommendedTrack gets a track ID using LLM-enhanced search based on recent
 // playlist tracks, steered toward the room's mood and away from what it avoids.
 func (c *Client) GetRecommendedTrack(
-	ctx context.Context, steer core.Steering,
+	ctx context.Context, steer *core.Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
@@ -868,7 +904,7 @@ func (c *Client) GetRecommendedTrack(
 	// Get recent tracks for search context (simple approach)
 	recentTracks := c.getRecentTracksForSearch(playlistTracks, RecommendationSeedTracks)
 
-	return c.recommendFrom(ctx, recentTracks, trackIDSet(playlistTracks, nil), &steer)
+	return c.recommendFrom(ctx, recentTracks, c.avoidanceOf(playlistTracks, nil), steer)
 }
 
 // RecommendTrackFor picks a track the way GetRecommendedTrack does, but
@@ -876,7 +912,7 @@ func (c *Client) GetRecommendedTrack(
 // never one of the excluded IDs. It is how a fresh start finds its first song
 // while the playlist is about to be emptied.
 func (c *Client) RecommendTrackFor(
-	ctx context.Context, seeds []core.Track, exclude map[string]bool, steer core.Steering,
+	ctx context.Context, seeds []core.Track, exclude map[string]bool, steer *core.Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	if c.client == nil {
 		return "", "", "", errors.New("client not authenticated")
@@ -886,7 +922,16 @@ func (c *Client) RecommendTrackFor(
 		return "", "", "", errors.New("no tracks to seed a recommendation from")
 	}
 
-	return c.recommendFrom(ctx, seeds, trackIDSet(seeds, exclude), &steer)
+	// The playlist still holds the night's songs; their titles keep their
+	// versions and covers out too. Best effort: the IDs alone still work.
+	known := seeds
+	if playlistTracks, err := c.GetPlaylistTracksWithDetails(ctx, c.targetPlaylist); err == nil {
+		known = append(append([]core.Track(nil), seeds...), playlistTracks...)
+	} else {
+		c.logger.Debug("Could not read the playlist's titles for a fresh start", zap.Error(err))
+	}
+
+	return c.recommendFrom(ctx, seeds, c.avoidanceOf(known, exclude), steer)
 }
 
 // recommendFrom asks for a mood from the seeds, leaning toward the room's
@@ -895,11 +940,11 @@ func (c *Client) RecommendTrackFor(
 // track's own mood. The room's guidance also goes into the ranking, so a
 // candidate that clashes with it ranks lower.
 func (c *Client) recommendFrom(
-	ctx context.Context, seeds []core.Track, exclude map[string]struct{}, steer *core.Steering,
+	ctx context.Context, seeds []core.Track, avoid *avoidance, steer *core.Steering,
 ) (trackID, searchQuery, newTrackMood string, err error) {
 	searchQuery = c.generateSearchQuery(ctx, seeds, steer)
 
-	trackID, err = c.findTrackFromSearch(ctx, searchQuery, rankingQuery(searchQuery, steer), exclude, &steer.Exclusions)
+	trackID, err = c.findTrackFromSearch(ctx, searchQuery, rankingQuery(searchQuery, steer), avoid, &steer.Exclusions)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -907,18 +952,53 @@ func (c *Client) recommendFrom(
 	return trackID, searchQuery, c.generateNewTrackMood(ctx, trackID), nil
 }
 
-// trackIDSet is the IDs of the tracks together with the extra ones.
-func trackIDSet(tracks []core.Track, extra map[string]bool) map[string]struct{} {
-	set := make(map[string]struct{}, len(tracks)+len(extra))
-	for i := range tracks {
-		set[tracks[i].ID] = struct{}{}
+// avoidance is what a recommendation must not pick: the tracks the night
+// already had, by ID, and their songs, by fuzzy.SongKey, so no version or
+// cover of a song the room has heard either. Guests' requests are not held to
+// it; a guest may ask for a song again.
+type avoidance struct {
+	ids   map[string]struct{}
+	songs map[string]struct{}
+}
+
+// avoidanceOf avoids the tracks, and the extra IDs whose titles are unknown.
+func (c *Client) avoidanceOf(tracks []core.Track, extra map[string]bool) *avoidance {
+	avoid := &avoidance{
+		ids:   make(map[string]struct{}, len(tracks)+len(extra)),
+		songs: make(map[string]struct{}, len(tracks)),
 	}
-	for id, excluded := range extra {
-		if excluded {
-			set[id] = struct{}{}
+
+	for i := range tracks {
+		avoid.ids[tracks[i].ID] = struct{}{}
+		if key := c.normalizer.SongKey(tracks[i].Title); key != "" {
+			avoid.songs[key] = struct{}{}
 		}
 	}
-	return set
+
+	for id, excluded := range extra {
+		if excluded {
+			avoid.ids[id] = struct{}{}
+		}
+	}
+
+	return avoid
+}
+
+// newSong reports whether a candidate is a song the avoidance has not met,
+// and marks it met, so the candidates hold one version of each song too.
+func (c *Client) newSong(avoid *avoidance, track *core.Track) bool {
+	key := c.normalizer.SongKey(track.Title)
+	if key == "" {
+		return true
+	}
+
+	if _, met := avoid.songs[key]; met {
+		return false
+	}
+
+	avoid.songs[key] = struct{}{}
+
+	return true
 }
 
 // rankingQuery is what candidates are ranked against: the search phrase and,
@@ -931,10 +1011,14 @@ func rankingQuery(searchQuery string, steer *core.Steering) string {
 	return searchQuery
 }
 
-// fallbackSearch is searched for without an AI to ask: the mood's own search,
-// or something generic.
-func fallbackSearch(mood core.Mood) string {
-	if search := mood.FallbackSearch(); search != "" {
+// fallbackSearch is searched for without an AI to ask: this pick's flavor of
+// the mood, the mood's own search, or something generic.
+func fallbackSearch(steer *core.Steering) string {
+	if steer.Facet != "" {
+		return steer.Facet + " playlist"
+	}
+
+	if search := steer.Mood.FallbackSearch(); search != "" {
 		return search
 	}
 
@@ -942,19 +1026,20 @@ func fallbackSearch(mood core.Mood) string {
 }
 
 // generateSearchQuery generates a search query using LLM, steered toward the
-// room's mood and away from what it avoids, or falls back to the mood's own
-// search.
+// room's mood and away from what it avoids and from its own recent phrases,
+// or falls back to the mood's own search.
 func (c *Client) generateSearchQuery(ctx context.Context, recentTracks []core.Track, steer *core.Steering) string {
 	if c.llm != nil && len(recentTracks) > 0 {
-		phrase, err := c.llm.GenerateTrackMoodToward(ctx, recentTracks, steer.Guidance())
+		phrase, err := c.llm.GenerateTrackMoodToward(ctx, recentTracks, steer.Guidance(), c.phrases.snapshot())
 		if err != nil {
 			c.logger.Warn("Failed to generate track mood, using fallback", zap.Error(err))
-			return fallbackSearch(steer.Mood)
+			return fallbackSearch(steer)
 		}
+		c.phrases.add(phrase)
 		return phrase
 	}
 	c.logger.Debug("Using fallback search query (no LLM or no tracks)")
-	return fallbackSearch(steer.Mood)
+	return fallbackSearch(steer)
 }
 
 // generateNewTrackMood generates mood for a new track or returns a fallback.
@@ -996,7 +1081,7 @@ func (c *Client) getRecentTracksForSearch(playlistTracks []core.Track, count int
 func (c *Client) collectCandidateTracksFromPlaylists(
 	ctx context.Context,
 	playlists []core.Playlist,
-	exclude map[string]struct{},
+	avoid *avoidance,
 	maxCandidates int,
 ) ([]core.Track, error) {
 	// Track seen tracks to avoid duplicates across playlists
@@ -1010,8 +1095,9 @@ func (c *Client) collectCandidateTracksFromPlaylists(
 			break // Early stop when we have enough candidates
 		}
 
-		// Sample tracks from this playlist
-		sample, err := c.GetRandomPlaylistTracks(ctx, playlist, MaxCandidateTracksPerPlaylist, exclude)
+		// Sample tracks from this playlist: more than are kept, since songs
+		// the night already had are passed over.
+		sample, err := c.GetRandomPlaylistTracks(ctx, playlist, MaxCandidateTracksPerPlaylist*songOversample, avoid.ids)
 		if err != nil {
 			c.logger.Debug("Sampling failed",
 				zap.String("playlistID", playlist.ID),
@@ -1020,17 +1106,24 @@ func (c *Client) collectCandidateTracksFromPlaylists(
 			continue
 		}
 
-		// Add unique tracks from this sample
+		// Add unique tracks from this sample, a few per playlist
+		taken := 0
 		for i := range sample {
 			track := &sample[i]
 			if _, duplicate := seen[track.ID]; duplicate {
 				continue
 			}
 			seen[track.ID] = struct{}{}
-			candidates = append(candidates, *track)
 
-			if len(candidates) >= maxCandidates {
-				break // Early stop when we have enough candidates
+			if !c.newSong(avoid, track) {
+				continue
+			}
+
+			candidates = append(candidates, *track)
+			taken++
+
+			if len(candidates) >= maxCandidates || taken >= MaxCandidateTracksPerPlaylist {
+				break
 			}
 		}
 	}
@@ -1096,14 +1189,48 @@ func (c *Client) firstUnavoided(ctx context.Context, ranked []core.Track, styles
 	return core.Track{}, core.ErrAllAvoided
 }
 
+// topPickWeights are the chances of the best-ranked candidates to be the one
+// tried first: the AI's favorite most often, but not every time.
+var topPickWeights = []float64{0.5, 0.3, 0.2}
+
+// withOneOfTopFirst moves one of the top-ranked tracks to the front, chosen by
+// r in [0, 1) against topPickWeights, and keeps the rest in rank order.
+func withOneOfTopFirst(ranked []core.Track, r float64) []core.Track {
+	top := min(len(ranked), len(topPickWeights))
+	if top < 2 { //nolint:mnd // one track leaves nothing to choose
+		return ranked
+	}
+
+	total := 0.0
+	for _, weight := range topPickWeights[:top] {
+		total += weight
+	}
+
+	chosen, cumulative := top-1, 0.0
+	for i, weight := range topPickWeights[:top] {
+		cumulative += weight / total
+		if r < cumulative {
+			chosen = i
+			break
+		}
+	}
+
+	out := make([]core.Track, 0, len(ranked))
+	out = append(out, ranked[chosen])
+	out = append(out, ranked[:chosen]...)
+
+	return append(out, ranked[chosen+1:]...)
+}
+
 // selectRandomPlaylists selects up to maxCount playlists with bias towards earlier playlists.
 func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) []core.Playlist {
 	if len(playlists) <= maxCount {
 		return playlists // Return all if we have fewer than maxCount
 	}
 
-	// Use weighted selection biased towards earlier playlists
-	const decayFactor = 0.5 // Controls bias strength - higher values = more bias
+	// Use weighted selection biased towards earlier playlists, gently: a
+	// strong bias always picked the same top few
+	const decayFactor = 0.2 // Controls bias strength - higher values = more bias
 
 	// Calculate weights using exponential decay
 	weights := make([]float64, len(playlists))
@@ -1120,7 +1247,8 @@ func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) 
 
 	for len(selected) < maxCount {
 		// Generate random value in [0, totalWeight)
-		r := rng.Float64() * totalWeight
+		// #nosec G404 -- picking music needs no cryptographic randomness.
+		r := rand.Float64() * totalWeight
 
 		// Find the selected playlist
 		cumWeight := 0.0
@@ -1144,9 +1272,16 @@ func (c *Client) selectRandomPlaylists(playlists []core.Playlist, maxCount int) 
 // findTrackFromSearch searches for playlists and uses AI to select the best
 // matching track, by no blocked artist and in no avoided style.
 func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery string,
-	exclude map[string]struct{}, keepOut *core.Exclusions) (string, error) {
-	// Search for playlists
-	playlists, err := c.SearchPlaylist(ctx, searchQuery)
+	avoid *avoidance, keepOut *core.Exclusions) (string, error) {
+	// Search for playlists on a random one of the first pages, so the same
+	// phrase does not always lead to the same playlists; the first page when
+	// that one is empty.
+	// #nosec G404 -- picking music needs no cryptographic randomness.
+	page := rand.IntN(playlistSearchPages)
+	playlists, err := c.SearchPlaylist(ctx, searchQuery, page)
+	if err != nil && page > 0 {
+		playlists, err = c.SearchPlaylist(ctx, searchQuery, 0)
+	}
 	if err != nil {
 		return "", fmt.Errorf("playlist search failed: %w", err)
 	}
@@ -1159,7 +1294,7 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery
 	selectedPlaylists := c.selectRandomPlaylists(playlists, MaxPlaylistsForCandidates)
 
 	// Collect candidate tracks from selected playlists
-	candidates, err := c.collectCandidateTracksFromPlaylists(ctx, selectedPlaylists, exclude, MaxTotalCandidates)
+	candidates, err := c.collectCandidateTracksFromPlaylists(ctx, selectedPlaylists, avoid, MaxTotalCandidates)
 	if err != nil {
 		return "", fmt.Errorf("failed to collect candidate tracks: %w", err)
 	}
@@ -1179,7 +1314,11 @@ func (c *Client) findTrackFromSearch(ctx context.Context, searchQuery, rankQuery
 		return "", errors.New("no ranked tracks available")
 	}
 
-	// The best-ranked track in no avoided style.
+	// The best-ranked track in no avoided style, starting from one of the top
+	// few rather than always the first, which was the most famous song in
+	// reach every time.
+	// #nosec G404 -- choosing a song needs no cryptographic randomness.
+	rankedTracks = withOneOfTopFirst(rankedTracks, rand.Float64())
 	selectedTrack, err := c.firstUnavoided(ctx, rankedTracks, keepOut.Styles)
 	if err != nil {
 		return "", err
@@ -1273,7 +1412,8 @@ func (c *Client) generateSamplingPages(total, want int) map[int][]int {
 
 	idxSet := make(map[int]struct{}, budget)
 	for len(idxSet) < budget {
-		idxSet[rng.Intn(total)] = struct{}{}
+		// #nosec G404 -- picking music needs no cryptographic randomness.
+		idxSet[rand.IntN(total)] = struct{}{}
 	}
 
 	// Page coalescing: group indices by page

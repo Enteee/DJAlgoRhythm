@@ -125,8 +125,7 @@ func (d *Dispatcher) addConfirmedTrack(ctx context.Context, msgCtx *MessageConte
 	// Claimed, not merely checked. Between asking and recording lies an
 	// approval round trip, and two people asking for the same track both got
 	// through that gap and both were approved.
-	if !d.dedup.Reserve(trackID) {
-		d.reactDuplicate(ctx, msgCtx, originalMsg)
+	if !d.claimRequest(ctx, msgCtx, originalMsg, trackID) {
 		return
 	}
 

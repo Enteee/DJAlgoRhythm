@@ -22,6 +22,46 @@ func TestEveryMoodIsComplete(t *testing.T) {
 	}
 }
 
+// TestEveryMoodHasFlavorsAndEachComesRound: the AI DJ leans toward a new
+// flavor of the mood on every pick, every one before any comes round again,
+// so its search does not settle on one phrase for a whole night.
+func TestEveryMoodHasFlavorsAndEachComesRound(t *testing.T) {
+	const minFacets = 6
+
+	var cycle facetCycle
+
+	for _, mood := range Moods {
+		facets := mood.Facets()
+		if len(facets) < minFacets {
+			t.Errorf("mood %q has %d flavors, want at least %d", mood, len(facets), minFacets)
+		}
+
+		seen := make(map[string]bool, len(facets))
+		for range facets {
+			seen[cycle.next(mood)] = true
+		}
+
+		if len(seen) != len(facets) {
+			t.Errorf("mood %q: one round gave %d of its %d flavors", mood, len(seen), len(facets))
+		}
+
+		if next := cycle.next(mood); !slices.Contains(facets, next) {
+			t.Errorf("mood %q: the next round gave %q", mood, next)
+		}
+	}
+}
+
+func TestTheFlavorGoesIntoTheGuidance(t *testing.T) {
+	steer := Steering{Mood: MoodChristmas, Facet: "motown and soul christmas",
+		Exclusions: Exclusions{Styles: []string{"schlager"}}}
+
+	guidance := steer.Guidance()
+	if !strings.Contains(guidance, "this time lean toward motown and soul christmas") ||
+		!strings.HasSuffix(guidance, "never play schlager (this overrides the mood)") {
+		t.Fatalf("guidance = %q", guidance)
+	}
+}
+
 func TestTheMoodStartsFromTheFlag(t *testing.T) {
 	dispatcher := newSettingsTestDispatcher(t)
 	dispatcher.config.App.Mood = MoodDinner

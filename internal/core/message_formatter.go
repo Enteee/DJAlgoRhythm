@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"math"
 	"math/rand"
 	"strings"
 	"time"
@@ -104,6 +105,20 @@ func (d *Dispatcher) reactDuplicate(ctx context.Context, msgCtx *MessageContext,
 
 	// Reply with duplicate message
 	d.replyPrivately(ctx, originalMsg, i18n.T("success.duplicate"))
+}
+
+// reactPlayedRecently tells a guest the song they asked for played not long
+// ago, and in how many minutes they may ask again.
+func (d *Dispatcher) reactPlayedRecently(ctx context.Context, msgCtx *MessageContext, originalMsg *chat.Message,
+	wait time.Duration) {
+	msgCtx.State = StateReactDuplicate
+
+	if err := d.frontend.React(ctx, originalMsg.ChatID, originalMsg.ID, thumbsDownReaction); err != nil {
+		d.logger.Error("Failed to react with thumbs down", zap.Error(err))
+	}
+
+	minutes := int(math.Ceil(wait.Minutes()))
+	d.replyPrivately(ctx, originalMsg, i18n.T("success.played_recently", minutes))
 }
 
 // reactError sends error messages.

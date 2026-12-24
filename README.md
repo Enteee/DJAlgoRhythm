@@ -91,7 +91,7 @@ Flags:
       --admin-approval                               Every song needs an admin's OK; admins can switch it in the chat
       --admin-needs-approval                         Require approval even for admins (for testing)
       --big-screen                                   Show the /chat/screen big screen; off, it is black; admins can switch it in the chat (default true)
-      --committed-track-max-age-hours float          How long a played track stays out of the playlist walk before it may come round again, in hours (default 1.5)
+      --committed-track-max-age-hours float          How long after a song played a guest may not ask for it again, in hours (admins need not wait) (default 1.5)
       --community-approval int                       Number of 👍 reactions needed to bypass admin approval (0 disables feature); admins can change it in the chat
       --config string                                config file (default is .env)
       --confirm-admin-timeout-secs int               Admin confirmation timeout in seconds (default 3600)

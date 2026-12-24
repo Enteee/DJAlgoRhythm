@@ -280,7 +280,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 2. **Dispatcher** → processes messages and determines track requests
 3. **LLM Provider** → disambiguates natural language requests
 4. **Spotify Client** → adds tracks to playlist
-5. **Dedup Store** → prevents duplicate additions using Bloom filters + LRU cache
+5. **Dedup Store** → refuses a request for what is already waiting, queued or playing (Bloom filter + LRU cache)
 
 ### Key Components
 
@@ -309,6 +309,16 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
 - **Pending Queue** (`internal/core/pending_queue.go`) - The room's voted queue; persisted through
   `core.QueueStore` by `internal/queuedb` when `--queue-db` is set. The same file keeps who is who
   (`chat.IdentityStore`): names, who has ever been an admin, and which device first joined as whom
+- **Playlist walk and repeats** (`internal/core/playlist_cursor.go`) - With nothing requested the
+  autodj walks the playlist; `committedTracks` is what has left the running order, and the cursor is
+  derived from it (a track's first copy only, so a re-request appended at the tail cannot move it).
+  Records last while their track is in the playlist and are saved with the queue (queuedb schema 9),
+  so neither time nor a restart replays the night; a spent walk hands over to the AI DJ, which
+  never repeats a song in the playlist, in any version or cover (`avoidance`, `fuzzy.SongKey`).
+  The dedup store holds only what is waiting, queued or playing (`followPlayingClaim` releases a
+  song once the next starts); `claimRequest` also makes a guest wait
+  `--committed-track-max-age-hours` (1.5) after a song played before asking for it again, and
+  lets an admin ask at once
 - **Pins** (`internal/chat/webchat/pins.go`, `ui/src/lib/PinnedBar.svelte`, `pins.js`) - An admin
   pins up to three of the room's messages (`pinMessage`/`unpinMessage`; a fourth unpins the oldest).
   Only what everyone sees, never a private message or a prompt, which leaves once answered. A pin
@@ -393,8 +403,9 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   mood, Christmas included, uses the cover's own colours
 - **Mood** (`internal/core/mood.go`, `ui/src/lib/mood.js`, kept equal by `mood_catalog_test.go`) - A
   live setting (`--mood`, default party): Lounge, Dinner, Party, Full Energy, Cooldown, Christmas. The AI DJ
-  gets the mood's guidance in its mood prompt (`GenerateTrackMoodToward`) and its ranking query
-  (`rankingQuery`), and searches the mood's own phrase without an AI. On the wall, each look lists
+  gets the mood's guidance in its mood prompt (`GenerateTrackMoodToward`, with its last phrases to
+  avoid) and its ranking query (`rankingQuery`), leaning each pick toward the next of the mood's
+  flavors (`facets`, `facetCycle`), and searches that flavor without an AI. On the wall, each look lists
   its moods (`LOOK_MOODS`, at least ten per mood, a test checks) and a song hashes into its mood's
   looks; the mood's energy is applied once in `Background.svelte` through `visuals/energy.js`
   (`drive`: pace scales dt and the clock, punch the beat pulse, sway the levels, glow the canvas's
@@ -431,7 +442,7 @@ DJAlgoRhythm is an AI-powered chat-to-Spotify DJ bot built with Go. Key architec
   in the track playback is, for the big screen
 - **Outgoing HTTP** (`internal/netx`) - The one HTTP client every API call uses; it survives the box
   switching uplinks under a running process
-- **Store** (`internal/store`) - Dedup store (Bloom filter + LRU cache)
+- **Store** (`internal/store`) - Dedup store (Bloom filter + LRU cache): what is waiting, queued or playing
 - **HTTP server** (`internal/http`) - Service page, `/healthz`, `/readyz`, `/metrics`
   (`djalgorhythm_playlist_size`); the web chat mounts `/join`, `/chat`, `/chat/ws`, `/chat/screen`
   and the cover proxy `/chat/art/`, and the Spotify login returns to `/callback`

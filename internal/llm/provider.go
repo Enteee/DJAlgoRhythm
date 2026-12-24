@@ -41,7 +41,7 @@ type Client interface {
 	IsPriorityRequest(ctx context.Context, text string) (bool, error)
 	IsHelpRequest(ctx context.Context, text string) (bool, error)
 	GenerateTrackMood(ctx context.Context, tracks []core.Track) (string, error)
-	GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error)
+	GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string, avoid []string) (string, error)
 	ExtractSongQuery(ctx context.Context, userText string) (string, error)
 	NameCrew(ctx context.Context, tracks []core.Track, avoid []string) (string, error)
 	MatchesAvoidedStyle(ctx context.Context, track *core.Track, styles []string) (string, error)
@@ -112,9 +112,11 @@ func (p *Provider) GenerateTrackMood(ctx context.Context, tracks []core.Track) (
 }
 
 // GenerateTrackMoodToward generates a mood description steered toward the
-// room's mood.
-func (p *Provider) GenerateTrackMoodToward(ctx context.Context, tracks []core.Track, guidance string) (string, error) {
-	return p.client.GenerateTrackMoodToward(ctx, tracks, guidance)
+// room's mood and away from the recent phrases in avoid.
+func (p *Provider) GenerateTrackMoodToward(
+	ctx context.Context, tracks []core.Track, guidance string, avoid []string,
+) (string, error) {
+	return p.client.GenerateTrackMoodToward(ctx, tracks, guidance, avoid)
 }
 
 // ExtractSongQuery extracts a search query from user text using the LLM.

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/store"
 )
 
 // newQueueTestDispatcher builds the smallest dispatcher the queue view needs.
@@ -25,6 +27,7 @@ func newQueueTestDispatcher(t *testing.T, spotify SpotifyClient) *Dispatcher {
 		pending:    newPendingQueue(),
 		requesters: newRequesterCache(),
 		committed:  newCommittedTracks(),
+		dedup:      store.NewDedupStore(100, 0.001),
 		// Buffered by one, as in production. A nil channel would make every
 		// wake-up fall through its select's default and vanish silently, which
 		// is exactly the bug these tests are here to catch.

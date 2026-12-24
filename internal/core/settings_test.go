@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"djalgorhythm/internal/flood"
 	"djalgorhythm/internal/i18n"
@@ -86,34 +85,6 @@ func TestAChangeIsLiveAndTold(t *testing.T) {
 	// A flood limit of one lets one message a minute through.
 	if !dispatcher.floodgate.CheckMessage("room", "ana") || dispatcher.floodgate.CheckMessage("room", "ana") {
 		t.Error("the lowered flood limit did not apply to the next messages")
-	}
-}
-
-// TestNoRepeatsLastsAnHourAndAHalf: the default keeps a played track out of
-// the walk for 90 minutes, and lets it come round after.
-func TestNoRepeatsLastsAnHourAndAHalf(t *testing.T) {
-	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
-
-	dispatcher.committed.commit("recent", commitReasonQueued, true)
-	dispatcher.committed.commit("earlier", commitReasonQueued, true)
-
-	dispatcher.committed.mu.Lock()
-	recent := dispatcher.committed.seen["recent"]
-	recent.at = time.Now().Add(-80 * time.Minute)
-	dispatcher.committed.seen["recent"] = recent
-	earlier := dispatcher.committed.seen["earlier"]
-	earlier.at = time.Now().Add(-100 * time.Minute)
-	dispatcher.committed.seen["earlier"] = earlier
-	dispatcher.committed.mu.Unlock()
-
-	dispatcher.sweepCommittedTracks("something-else")
-
-	if !dispatcher.committed.has("recent") {
-		t.Error("a track played 80 minutes ago may come round again already")
-	}
-
-	if dispatcher.committed.has("earlier") {
-		t.Error("a track played 100 minutes ago is still kept out")
 	}
 }
 

@@ -7,8 +7,10 @@ import (
 )
 
 // Playlist Snapshot Loading
-// This module handles loading existing playlist tracks for deduplication, and
-// working out where in the playlist a fresh start should pick up.
+// This module works out, at startup, where in the playlist the walk should
+// pick up. The dedup store is not loaded from the playlist: it holds only what
+// is waiting, queued or playing, so a guest can ask again for a song the night
+// already had.
 
 // playHistoryLookback is how far back into Spotify's play history a fresh start
 // looks. Fifty is all Spotify keeps, so asking for more gains nothing.
@@ -21,14 +23,7 @@ func (d *Dispatcher) loadPlaylistSnapshot(ctx context.Context) error {
 		return err
 	}
 
-	// Extract track IDs for dedup store
-	trackIDs := make([]string, len(tracks))
-	for i := range tracks {
-		trackIDs[i] = tracks[i].ID
-	}
-
-	d.dedup.Load(trackIDs)
-	d.logger.Info("Loaded playlist snapshot", zap.Int("tracks", len(trackIDs)))
+	d.logger.Info("Loaded playlist snapshot", zap.Int("tracks", len(tracks)))
 
 	d.seedCommittedFromHistory(ctx, tracks)
 
@@ -38,10 +33,11 @@ func (d *Dispatcher) loadPlaylistSnapshot(ctx context.Context) error {
 // seedCommittedFromHistory works out what the room has already heard, so that a
 // restart mid-party does not replay the evening.
 //
-// Nothing about the cursor or the committed set is persisted, so this is the only
-// bearing a fresh process has. Spotify's play history is exactly the right
-// evidence and needs no state of our own: whatever of it is in the playlist has
-// been used up, and because the cursor is the *last* such track, the cursor falls
+// The committed set is saved with the queue (restoreQueue merges it after
+// this), but the box may have been off while Spotify played on, and the queue
+// database is optional. Spotify's play history is exactly the right evidence
+// and needs no state of our own: whatever of it is in the playlist has been
+// used up, and because the cursor is the *last* such track, the cursor falls
 // out of that with no separate seeding rule.
 //
 // The history call needs an OAuth scope that tokens issued before this feature

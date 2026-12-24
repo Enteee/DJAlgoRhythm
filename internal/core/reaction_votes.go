@@ -157,9 +157,11 @@ func (d *Dispatcher) handleReaction(ctx context.Context, ev chat.ReactionEvent) 
 
 	entryID, waiting := d.pending.entryIDForTrack(trackID)
 	if !waiting {
-		if d.committed.has(trackID) {
+		if d.committed.has(trackID) && !d.dedup.Has(trackID) {
 			// Already handed to Spotify, or removed by an administrator. Its
-			// order is settled, so there is nothing left to vote on.
+			// order is settled, so there is nothing left to vote on. A song
+			// the night already had can be asked for again: while that
+			// request awaits its answer it holds a claim, and its votes wait.
 			d.logger.Debug("Reaction on a song whose order is already settled",
 				zap.String("trackID", trackID),
 				zap.String("emoji", ev.Emoji))

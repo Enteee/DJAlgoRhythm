@@ -68,7 +68,8 @@ var walliserMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Vo dr Rundi freigä und derzüätah: [%[2]s vo %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Als Nägschts: [%[2]s vo %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 In dr Wartschlanga, grad nach däm, was scho dra isch: [%[2]s vo %[1]s](%[3]s)",
-	"success.duplicate":                    "Isch scho in dr Playlischta.",
+	"success.duplicate":                    "Wartot scho oder lauft grad. Stimm in dr Wartschlanga mit 👍 derfür.",
+	"success.played_recently":              "Isch erscht grad gloffu. Winsch's in %[1]d Min. nomal oder frag a Admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

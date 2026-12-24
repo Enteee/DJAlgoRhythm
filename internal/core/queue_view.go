@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"go.uber.org/zap"
+
+	"djalgorhythm/internal/chat"
 )
 
 // committedCacheTTL is how long the committed head is reused between
@@ -526,13 +528,14 @@ func withoutTrack(tracks []Track, trackID string) []Track {
 }
 
 // releaseRequest lets a track be asked for again, because the request for it
-// came to nothing.
+// came to nothing or the track has played.
 //
 // Reserve and release are a pair. Reserve is what stops two people's requests
 // for the same track both getting through an approval round trip, so anything
 // that abandons a request has to give the claim back — otherwise a track
 // somebody was refused, or that failed to reach the playlist, is unrequestable
-// for the rest of the night with nothing to show why.
+// for the rest of the night with nothing to show why. A track that has
+// finished playing gives its claim back too (followPlayingClaim).
 func (d *Dispatcher) releaseRequest(trackID string) {
 	if trackID == "" {
 		return
@@ -542,6 +545,93 @@ func (d *Dispatcher) releaseRequest(trackID string) {
 
 	d.logger.Debug("Released a claimed track, so it can be asked for again",
 		zap.String("trackID", trackID))
+}
+
+// claimRequest claims a track for a request and reports whether it may go
+// ahead, telling the requester why not when it may not. Refused while the
+// track is waiting, queued or playing, and for a guest while it played less
+// than --committed-track-max-age-hours ago; an admin need not wait. Claimed,
+// not merely checked: between asking and recording lies an approval round
+// trip, and two people asking for the same track both got through that gap.
+func (d *Dispatcher) claimRequest(ctx context.Context, msgCtx *MessageContext, msg *chat.Message, trackID string) bool {
+	if wait := d.requestAgainWait(trackID); wait > 0 && !d.isUserAdmin(ctx, msg) {
+		d.reactPlayedRecently(ctx, msgCtx, msg, wait)
+
+		return false
+	}
+
+	if !d.dedup.Reserve(trackID) {
+		d.reactDuplicate(ctx, msgCtx, msg)
+
+		return false
+	}
+
+	return true
+}
+
+// requestAgainWait is how long until a guest may ask again for a track that
+// has played, 0 when they may now.
+func (d *Dispatcher) requestAgainWait(trackID string) time.Duration {
+	at, played := d.committed.committedAt(trackID)
+	if !played {
+		return 0
+	}
+
+	cooldown := time.Duration(d.config.App.CommittedTrackMaxAgeHours * float64(time.Hour))
+
+	return max(0, time.Until(at.Add(cooldown)))
+}
+
+// playingClaim is the track last seen playing.
+type playingClaim struct {
+	mu      sync.Mutex
+	trackID string
+}
+
+// followPlayingClaim keeps the dedup store to what is waiting, queued or
+// playing: the playing track is claimed, and the one before it goes back once
+// another has started, unless it is waiting or queued again. So a guest can
+// ask for a song the night already had once it has played, and not while it
+// plays. Called from the now-playing poll and the maintenance tick alike; a
+// track change is acted on once.
+func (d *Dispatcher) followPlayingClaim(currentTrackID string) {
+	if currentTrackID == "" || d.dedup == nil {
+		return
+	}
+
+	d.playingClaim.mu.Lock()
+	previous := d.playingClaim.trackID
+	d.playingClaim.trackID = currentTrackID
+	d.playingClaim.mu.Unlock()
+
+	if previous == currentTrackID {
+		return
+	}
+
+	d.dedup.Add(currentTrackID)
+
+	if previous == "" || d.stillInFlight(previous) {
+		return
+	}
+
+	d.releaseRequest(previous)
+}
+
+// stillInFlight reports whether a track is waiting in the room's queue or
+// handed to Spotify and not played yet.
+func (d *Dispatcher) stillInFlight(trackID string) bool {
+	if _, waiting := d.pending.entryIDForTrack(trackID); waiting {
+		return true
+	}
+
+	queued := d.shadowQueueSnapshot()
+	for i := range queued {
+		if queued[i].TrackID == trackID {
+			return true
+		}
+	}
+
+	return false
 }
 
 // PlayQueueEntryNext hands a waiting entry to Spotify straight away, so that it

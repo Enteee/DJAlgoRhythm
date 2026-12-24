@@ -48,7 +48,6 @@ func newWalkTestDispatcher(t *testing.T, spotify *spotifyStub) *Dispatcher {
 	t.Helper()
 
 	dispatcher := newQueueTestDispatcher(t, spotify)
-	dispatcher.config.App.CommittedTrackMaxAgeHours = DefaultCommittedTrackMaxAgeHours
 	dispatcher.config.App.QueuePushLeadSecs = DefaultQueuePushLeadSecs
 
 	return dispatcher
@@ -242,18 +241,23 @@ func TestTheCursorTakesTheFurthestTrackNotTheFirst(t *testing.T) {
 	}
 }
 
-// TestADuplicateInThePlaylistAnchorsOnTheLaterCopy covers a case first-match
-// indexing gets wrong on its own: Spotify serves the same recording under
-// several IDs, and a playlist may hold one ID twice.
-func TestADuplicateInThePlaylistAnchorsOnTheLaterCopy(t *testing.T) {
-	playlist := playlistOf("p1", "dup", "p2", "dup", "p3")
+// TestARequestedAgainCopyDoesNotMoveTheCursor: a guest asks again for a song
+// the walk played earlier, and it is appended again. That copy must not pull
+// the cursor to the tail, which would skip everything in between; the walk
+// carries on where it was, and the copy itself is committed, so it is not
+// offered either.
+func TestARequestedAgainCopyDoesNotMoveTheCursor(t *testing.T) {
+	playlist := playlistOf("p1", "again", "p2", "p3", "again")
 
 	committed := newCommittedTracks()
-	committed.commit("dup", commitReasonQueued, true)
+	committed.commit("p1", commitReasonQueued, true)
+	committed.commit("again", commitReasonQueued, true)
 
-	if got := playlistCursor(playlist, committed.walked()); got != 3 {
-		t.Fatalf("cursor = %d, want 3 (the later copy, so nothing replays)", got)
+	if got := playlistCursor(playlist, committed.walked()); got != 1 {
+		t.Fatalf("cursor = %d, want 1 (the first copy; the requested-again one is not the walk's)", got)
 	}
+
+	assertCandidatesFrom(t, playlist, committed, "p2", "p3")
 }
 
 // TestACursorTrackRemovedFromThePlaylistCostsNothing covers somebody deleting
@@ -296,56 +300,121 @@ func TestOnlyAWalkedCommitMovesTheCursor(t *testing.T) {
 	assertCandidatesFrom(t, playlist, committed, "p1", "p2")
 }
 
-// TestCommittedTracksComeRoundAgainEventually covers the venue that leaves this
-// running for longer than a party. Without eviction the walk eventually has
-// nothing left for ever and the room is on recommendations permanently.
-func TestCommittedTracksComeRoundAgainEventually(t *testing.T) {
-	spotify := &spotifyStub{playlist: playlistOf("old", "playing", "queued")}
+// backdate makes every record look committed that long ago.
+func backdate(committed *committedTracks, ago time.Duration) {
+	committed.mu.Lock()
+	defer committed.mu.Unlock()
+
+	for id, record := range committed.seen {
+		record.at = time.Now().Add(-ago)
+		committed.seen[id] = record
+	}
+}
+
+// TestAPlayedTrackNeverComesRoundWhileInThePlaylist is the replay this
+// replaced: records were forgotten after an hour and a half, the cursor moved
+// back with them, and the walk played the night again from there.
+func TestAPlayedTrackNeverComesRoundWhileInThePlaylist(t *testing.T) {
+	spotify := &spotifyStub{playlist: playlistOf("p1", "p2", "p3", "new")}
 	dispatcher := newWalkTestDispatcher(t, spotify)
 
-	for _, id := range []string{"old", "playing", "queued"} {
+	for _, id := range []string{"p1", "p2", "p3"} {
 		dispatcher.committed.commit(id, commitReasonQueued, true)
 	}
 
-	// Backdate everything past the ceiling.
-	dispatcher.committed.mu.Lock()
-	for id, record := range dispatcher.committed.seen {
-		record.at = time.Now().Add(-time.Duration((DefaultCommittedTrackMaxAgeHours + 1) * float64(time.Hour)))
-		dispatcher.committed.seen[id] = record
-	}
-	dispatcher.committed.mu.Unlock()
+	backdate(dispatcher.committed, 48*time.Hour)
 
-	// "queued" is still with Spotify and "playing" is playing, so neither may be
-	// forgotten however old the record is: the walk would offer them again.
-	dispatcher.addToShadowQueue(track("queued", 3), sourceWalk, "playing")
-	dispatcher.sweepCommittedTracks("playing")
-
-	if dispatcher.committed.has("old") {
-		t.Fatal("an old committed track was never forgotten, so the playlist can never come round")
+	candidates, source, err := dispatcher.nextCandidates(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	for _, id := range []string{"playing", "queued"} {
+	if source != sourceWalk {
+		t.Fatalf("source = %q, want the walk", source)
+	}
+
+	assertCandidates(t, candidates, "new")
+}
+
+// TestASpentPlaylistLeavesTheWalkEmpty: once everything has played the walk
+// offers nothing, which is the signal to ask the AI DJ for a new song rather
+// than playing the night again.
+func TestASpentPlaylistLeavesTheWalkEmpty(t *testing.T) {
+	spotify := &spotifyStub{playlist: playlistOf("p1", "p2")}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	dispatcher.committed.commit("p1", commitReasonQueued, true)
+	dispatcher.committed.commit("p2", commitReasonQueued, false)
+	backdate(dispatcher.committed, 48*time.Hour)
+
+	candidates, _, err := dispatcher.nextCandidates(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertCandidates(t, candidates)
+}
+
+// TestATrackThatLeftThePlaylistIsForgottenAfterANight keeps the set bounded:
+// a fresh start empties the playlist, and what it took out is kept for a
+// night (so the AI DJ does not pick it again straight away), then dropped.
+// A track still in Spotify's queue is kept whatever its age.
+func TestATrackThatLeftThePlaylistIsForgottenAfterANight(t *testing.T) {
+	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
+
+	for _, id := range []string{"gone-old", "queued-old", "kept"} {
+		dispatcher.committed.commit(id, commitReasonQueued, true)
+	}
+
+	backdate(dispatcher.committed, committedOutsideMaxAge+time.Hour)
+	dispatcher.committed.commit("gone-recent", commitReasonQueued, false)
+	dispatcher.addToShadowQueue(track("queued-old", 3), sourceWalk, "kept")
+
+	dispatcher.sweepCommittedTracks(playlistOf("kept"))
+
+	if dispatcher.committed.has("gone-old") {
+		t.Error("a track a night out of the playlist is still recorded")
+	}
+
+	for _, id := range []string{"queued-old", "kept", "gone-recent"} {
 		if !dispatcher.committed.has(id) {
-			t.Fatalf("%q was forgotten while still in play, so the walk can offer it again", id)
+			t.Errorf("%q was forgotten", id)
 		}
 	}
 }
 
-// TestAnUnreadablePlayerSweepsNothing is the guard the priority registry got
-// wrong: it treated an unreadable player as "nothing is playing, clean up
-// freely". Not knowing what is playing is a reason to do nothing.
-func TestAnUnreadablePlayerSweepsNothing(t *testing.T) {
-	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
-	dispatcher.committed.commit("old", commitReasonQueued, true)
+// TestCommittedTracksSurviveASaveAndRestore: the set goes out with the queue's
+// save and comes back merged into what the play history seeded, a track the
+// history already has keeping its record, promoted to walked.
+func TestCommittedTracksSurviveASaveAndRestore(t *testing.T) {
+	before := newCommittedTracks()
+	before.commit("walked", commitReasonQueued, true)
+	before.commit("requested", commitReasonQueued, false)
 
-	dispatcher.committed.mu.Lock()
-	dispatcher.committed.seen["old"] = commitRecord{at: time.Time{}, walked: true}
-	dispatcher.committed.mu.Unlock()
+	select {
+	case <-before.changed:
+	default:
+		t.Fatal("a commit did not ask for a save")
+	}
 
-	dispatcher.sweepCommittedTracks("")
+	after := newCommittedTracks()
+	after.commit("requested", commitReasonHistory, false)
+	after.commit("walked", commitReasonHistory, false)
+	after.restore(before.saved())
 
-	if !dispatcher.committed.has("old") {
-		t.Fatal("swept with no readable player, which is exactly when we know least")
+	if !after.walked()["walked"] {
+		t.Error("the saved walked mark was lost")
+	}
+
+	if after.walked()["requested"] {
+		t.Error("a request became walked")
+	}
+
+	restored := newCommittedTracks()
+	restored.restore(before.saved())
+
+	if restored.size() != 2 || !restored.has("walked") || !restored.has("requested") {
+		t.Fatalf("restored %v", restored.ids())
 	}
 }
 

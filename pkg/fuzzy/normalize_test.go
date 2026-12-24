@@ -309,3 +309,24 @@ func abs64(x float64) float64 {
 	}
 	return x
 }
+
+func TestNormalizer_SongKey(t *testing.T) {
+	n := NewNormalizer()
+
+	for _, tt := range []struct{ title, want string }{
+		{"Last Christmas", "last christmas"},
+		{"Last Christmas - Remastered", "last christmas"},
+		{"Last Christmas (Mine)", "last christmas"},
+		{"All I Want For Christmas Is You - Magical Christmas Mix", "all i want for christmas is you"},
+		{"Wonderful Christmastime - Edited Version / Remastered 2011", "wonderful christmastime"},
+		{"The Christmas Song (Shawn Mendes & Camila Cabello)", "the christmas song"},
+		{"Merry Christmas, Happy Holidays", "merry christmas happy holidays"},
+		{"Titanium x Outside - Medley Version", "titanium x outside"},
+		{"Jean-Michel", "jean michel"},
+		{"(Untitled)", "untitled"},
+	} {
+		if got := n.SongKey(tt.title); got != tt.want {
+			t.Errorf("SongKey(%q) = %q, want %q", tt.title, got, tt.want)
+		}
+	}
+}

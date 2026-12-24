@@ -63,7 +63,8 @@ var germanMessages = map[string]string{
 	"success.community_approved_and_added": "✅ Von der Runde freigegeben und hinzugefügt: [%[2]s von %[1]s](%[3]s)",
 	"success.track_priority_playing":       "🚀 Als Nächstes: [%[2]s von %[1]s](%[3]s)",
 	"success.track_priority_queued":        "🚀 In der Warteschlange, direkt nach dem, was schon dran ist: [%[2]s von %[1]s](%[3]s)",
-	"success.duplicate":                    "Ist schon in der Playlist.",
+	"success.duplicate":                    "Wartet schon oder läuft gerade. Stimm in der Warteschlange mit 👍 dafür.",
+	"success.played_recently":              "Lief erst vor Kurzem. Wünsch ihn in %[1]d Min. nochmal oder frag einen Admin.",
 
 	// Bot status messages
 	"bot.name":     "DJAlgoRhythm",

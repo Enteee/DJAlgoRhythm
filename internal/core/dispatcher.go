@@ -73,6 +73,11 @@ type Dispatcher struct {
 	queueStore QueueStore
 	// persistence is the save loop's lifetime: Stop ends it after a last save.
 	persistence persistenceState
+	// facets hands out the mood's flavors, one per AI DJ pick.
+	facets facetCycle
+	// playingClaim is the track last seen playing, whose claim goes back when
+	// another starts.
+	playingClaim playingClaim
 
 	messageContexts map[string]*MessageContext
 	contextMutex    sync.RWMutex
@@ -352,8 +357,7 @@ func (d *Dispatcher) handleSpotifyLink(ctx context.Context, msgCtx *MessageConte
 	// Claimed, not merely checked. Between asking and recording lies an
 	// approval round trip, and two people asking for the same track both got
 	// through that gap and both were approved.
-	if !d.dedup.Reserve(trackID) {
-		d.reactDuplicate(ctx, msgCtx, originalMsg)
+	if !d.claimRequest(ctx, msgCtx, originalMsg, trackID) {
 		return
 	}
 
@@ -410,8 +414,7 @@ func (d *Dispatcher) handleNonSpotifyLink(ctx context.Context, msgCtx *MessageCo
 
 	// Claimed before prompting, because the prompt is a round trip during which
 	// somebody else can ask for the same track.
-	if !d.dedup.Reserve(track.ID) {
-		d.reactDuplicate(ctx, msgCtx, originalMsg)
+	if !d.claimRequest(ctx, msgCtx, originalMsg, track.ID) {
 		return
 	}
 

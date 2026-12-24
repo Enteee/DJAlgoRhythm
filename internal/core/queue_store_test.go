@@ -116,6 +116,33 @@ func TestRequestsAfterARestartCarryOn(t *testing.T) {
 	}
 }
 
+// TestWhatHasPlayedSurvivesARestart: the walk's record of the night comes
+// back, and a guest's waiting request for a song the night already had is
+// not mistaken for one that played while the box was off.
+func TestWhatHasPlayedSurvivesARestart(t *testing.T) {
+	ctx := context.Background()
+	saved := &memoryQueueStore{}
+
+	before := newQueueTestDispatcher(t, &spotifyStub{})
+	before.SetQueueStore(saved)
+	before.startQueuePersistence(ctx)
+	before.committed.commit("earlier", commitReasonQueued, true)
+	before.enqueueRequest(ctx, track("earlier", 3), "ana", "ana")
+	before.stopQueuePersistence(ctx)
+
+	after := newQueueTestDispatcher(t, &spotifyStub{})
+	after.SetQueueStore(saved)
+	after.restoreQueue(ctx)
+
+	if !after.committed.walked()["earlier"] {
+		t.Error("the walk forgot what it played before the restart")
+	}
+
+	if got := trackIDsOf(after.pending.snapshot()); !reflect.DeepEqual(got, []string{"earlier"}) {
+		t.Fatalf("restored %v, want the request for the earlier song still waiting", got)
+	}
+}
+
 func TestEveryChangeIsSaved(t *testing.T) {
 	ctx := context.Background()
 	saved := &memoryQueueStore{}

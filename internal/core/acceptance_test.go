@@ -3,10 +3,13 @@ package core
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"djalgorhythm/internal/chat"
+	"djalgorhythm/internal/chat/chattest"
 	"djalgorhythm/internal/store"
 )
 
@@ -259,4 +262,112 @@ func TestPlayNextIsHonestWhenSomethingIsAlreadyQueued(t *testing.T) {
 	}
 
 	assertShadow(t, dispatcher, "already", "chosen")
+}
+
+// TestASongThatHasPlayedCanBeAskedForAgain: the dedup store holds only what is
+// waiting, queued or playing. A guest can ask again for a song the night
+// already had once it has finished, not while it plays, and not while it is
+// waiting again.
+func TestASongThatHasPlayedCanBeAskedForAgain(t *testing.T) {
+	ctx := context.Background()
+	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
+
+	if !dispatcher.dedup.Reserve("earlier") {
+		t.Fatal("could not claim the track to set the test up")
+	}
+
+	dispatcher.followPlayingClaim("earlier")
+
+	if dispatcher.dedup.Reserve("earlier") {
+		t.Fatal("a song was asked for again while it played")
+	}
+
+	dispatcher.followPlayingClaim("next")
+
+	if !dispatcher.dedup.Reserve("earlier") {
+		t.Fatal("a song that has played could not be asked for again")
+	}
+
+	// Asked for again and waiting: the next track change must not release it.
+	dispatcher.enqueueRequest(ctx, track("earlier", 3), "ana", "ana")
+	dispatcher.followPlayingClaim("earlier-but-not")
+	dispatcher.followPlayingClaim("another")
+
+	if dispatcher.dedup.Reserve("earlier") {
+		t.Fatal("a waiting request lost its claim")
+	}
+
+	if dispatcher.dedup.Reserve("another") {
+		t.Fatal("the playing song is not claimed")
+	}
+}
+
+// TestAPlaylistSongIsNotADuplicateAfterARestart: the playlist is the night's
+// record, not a list of what may not be asked for. Loading it at startup no
+// longer claims its songs.
+func TestAPlaylistSongIsNotADuplicateAfterARestart(t *testing.T) {
+	spotify := &spotifyStub{playlist: playlistOf("p1", "p2")}
+	dispatcher := newWalkTestDispatcher(t, spotify)
+
+	if err := dispatcher.loadPlaylistSnapshot(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if !dispatcher.dedup.Reserve("p1") {
+		t.Fatal("a song in the playlist was refused as a duplicate")
+	}
+}
+
+// TestAGuestWaitsBeforeAskingForASongAgain: once a song has played a guest may
+// ask for it again only after --committed-track-max-age-hours, and is told
+// how long that is; an admin need not wait. The autodj never replays it.
+func TestAGuestWaitsBeforeAskingForASongAgain(t *testing.T) {
+	ctx := context.Background()
+	dispatcher := newWalkTestDispatcher(t, &spotifyStub{})
+	frontend := chattest.NewFake()
+	frontend.Admins["boss"] = true
+	dispatcher.frontend = frontend
+	dispatcher.config.App.CommittedTrackMaxAgeHours = 1.5
+
+	dispatcher.committed.commit("earlier", commitReasonQueued, true)
+	dispatcher.committed.mu.Lock()
+	record := dispatcher.committed.seen["earlier"]
+	record.at = time.Now().Add(-time.Hour)
+	dispatcher.committed.seen["earlier"] = record
+	dispatcher.committed.mu.Unlock()
+
+	guest := &chat.Message{ID: "m1", ChatID: "room", SenderID: "ana"}
+	if dispatcher.claimRequest(ctx, &MessageContext{}, guest, "earlier") {
+		t.Fatal("a guest asked again for a song that played an hour ago")
+	}
+
+	sent := frontend.Sent()
+	if len(sent) != 1 || sent[0].Message.Keys()[0] != "success.played_recently" {
+		t.Fatalf("the guest was told %+v", sent)
+	}
+
+	if !strings.Contains(sent[0].Text, "30 min") {
+		t.Errorf("the guest was not told how long to wait: %q", sent[0].Text)
+	}
+
+	admin := &chat.Message{ID: "m2", ChatID: "room", SenderID: "boss"}
+	if !dispatcher.claimRequest(ctx, &MessageContext{}, admin, "earlier") {
+		t.Fatal("an admin had to wait")
+	}
+
+	// Waiting again now, so a guest is told it is a duplicate.
+	if dispatcher.claimRequest(ctx, &MessageContext{}, guest, "earlier") {
+		t.Fatal("a guest claimed a song an admin's request holds")
+	}
+
+	dispatcher.committed.mu.Lock()
+	record = dispatcher.committed.seen["earlier"]
+	record.at = time.Now().Add(-2 * time.Hour)
+	dispatcher.committed.seen["earlier"] = record
+	dispatcher.committed.mu.Unlock()
+	dispatcher.dedup.Remove("earlier")
+
+	if !dispatcher.claimRequest(ctx, &MessageContext{}, guest, "earlier") {
+		t.Fatal("a guest could not ask again after the wait")
+	}
 }

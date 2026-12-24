@@ -741,7 +741,7 @@ func TestNameCrewWithNothingTakenSaysNothingAboutIt(t *testing.T) {
 func TestAMoodSteersTheSearchPhrase(t *testing.T) {
 	client, backend := withReply("mellow lounge grooves")
 
-	if _, err := client.GenerateTrackMoodToward(context.Background(), sampleMoodTracks(), "a relaxed lounge"); err != nil {
+	if _, err := client.GenerateTrackMoodToward(context.Background(), sampleMoodTracks(), "a relaxed lounge", nil); err != nil {
 		t.Fatalf("GenerateTrackMoodToward: %v", err)
 	}
 
@@ -759,5 +759,21 @@ func TestAMoodSteersTheSearchPhrase(t *testing.T) {
 
 	if strings.Contains(backend.asked[1].user, "mood:") {
 		t.Errorf("an unsteered prompt mentions a mood: %q", backend.asked[1].user)
+	}
+}
+
+// TestTheSearchPhraseIsToldItsRecentOnes: left alone, each phrase followed
+// from the songs the last one found and settled on one for a whole night.
+func TestTheSearchPhraseIsToldItsRecentOnes(t *testing.T) {
+	client, backend := withReply("motown christmas soul")
+
+	recent := []string{"cozy festive pop sing-alongs", "warm modern holiday pop"}
+	if _, err := client.GenerateTrackMoodToward(context.Background(), sampleMoodTracks(), "christmas", recent); err != nil {
+		t.Fatalf("GenerateTrackMoodToward: %v", err)
+	}
+
+	if !strings.Contains(backend.asked[0].user, "Do not reuse or closely rephrase any of these recent searches: "+
+		"cozy festive pop sing-alongs; warm modern holiday pop.") {
+		t.Fatalf("the prompt does not name the recent phrases:\n%s", backend.asked[0].user)
 	}
 }
